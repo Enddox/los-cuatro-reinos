@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ef8ustvlk71r"
-path="res://.godot/imported/black_pawn.png-4531e12b924d71a74fb0f8226a16a88b.ctex"
+uid="uid://erre22pwmqxm"
+path="res://.godot/imported/blue_warrior.png-18c803f7d2e5ca96c9724f2c9ac8b4c4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pieces/black_pawn.png"
-dest_files=["res://.godot/imported/black_pawn.png-4531e12b924d71a74fb0f8226a16a88b.ctex"]
+source_file="res://assets/units/blue_warrior.png"
+dest_files=["res://.godot/imported/blue_warrior.png-18c803f7d2e5ca96c9724f2c9ac8b4c4.ctex"]
 
 [params]
 

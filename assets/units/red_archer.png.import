@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://t2m0aj7pffis"
-path="res://.godot/imported/white_pawn.png-a607e03979e2fcc9036f818644d8fdde.ctex"
+uid="uid://d03iapxd4h12m"
+path="res://.godot/imported/red_archer.png-36d6eba322f39057f635445a5c70e382.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pieces/white_pawn.png"
-dest_files=["res://.godot/imported/white_pawn.png-a607e03979e2fcc9036f818644d8fdde.ctex"]
+source_file="res://assets/units/red_archer.png"
+dest_files=["res://.godot/imported/red_archer.png-36d6eba322f39057f635445a5c70e382.ctex"]
 
 [params]
 

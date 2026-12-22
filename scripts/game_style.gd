@@ -1,7 +1,7 @@
-class_name ChessStyle
+class_name GameStyle
 extends RefCounted
 
-## Shared pixel-diorama palette and Control styling helpers.
+## Shared pixel-diorama palette and Control styling helpers for Los Cuatro Reinos.
 
 const BG := Color("081018")
 const BG_SOFT := Color(0.030, 0.070, 0.100, 0.92)
@@ -19,6 +19,8 @@ const ACCENT_HOVER := Color("ffc06e")
 const ACCENT_PRESSED := Color("c88634")
 const ACCENT_INK := Color("1a1206")
 const ACCENT_CYAN := Color("63c6dc")
+const TEAM_BLUE := Color("66c2f0")
+const TEAM_RED := Color("f08470")
 const DANGER := Color("e06558")
 const SUCCESS := Color("86d897")
 
@@ -85,18 +87,6 @@ static func make_button(
 	button.add_theme_font_size_override("font_size", font_size)
 	button.add_theme_font_override("font", bold_font(0.35))
 	_apply_button_styles(button, primary)
-	return button
-
-
-static func make_toggle_button(text: String, font_size: int = 14) -> Button:
-	var button := make_button(text, false, 0.0, font_size, 38.0)
-	button.toggle_mode = true
-	button.add_theme_stylebox_override("pressed", flat(ACCENT, 3, ACCENT_HOVER, 2, 8))
-	button.add_theme_stylebox_override("hover_pressed", flat(ACCENT_HOVER, 3, ACCENT_HOVER, 2, 8))
-	button.add_theme_stylebox_override("pressed_focus", flat(ACCENT, 3, ACCENT_HOVER, 2, 8))
-	button.add_theme_color_override("font_pressed_color", ACCENT_INK)
-	button.add_theme_color_override("font_hover_pressed_color", ACCENT_INK)
-	button.add_theme_color_override("font_pressed_focus_color", ACCENT_INK)
 	return button
 
 

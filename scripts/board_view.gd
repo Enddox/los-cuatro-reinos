@@ -1,8 +1,7 @@
-class_name ChessBoardView
+class_name TacticsBoardView
 extends Control
 
-## Isometric 2:1 pixel-art diorama board with extruded slab sides,
-## original pixel-art chess pieces, highlights and click picking.
+## Isometric 2:1 pixel-art diorama map for Los Cuatro Reinos.
 
 signal square_clicked(square: int)
 
@@ -10,48 +9,67 @@ const ORIGIN := Vector2(640.0, 68.0)
 const HALF_W := 58.0
 const HALF_H := 33.0
 const SLAB_THICKNESS := 32.0
-const SPRITE_SCALE := 3.0
 const SPRITE_SIZE := 72.0
 
 const BACKDROP := Color("081018")
 const BACKDROP_LINE := Color(0.07, 0.12, 0.16, 0.55)
 const BACKDROP_GLOW_OUTER := Color("0c1922")
 const BACKDROP_GLOW_INNER := Color("0f202b")
-const LIGHT_TILE := Color("64927b")
-const DARK_TILE := Color("426c5d")
-const TILE_SEAM := Color(0.06, 0.13, 0.11, 0.55)
-const TILE_LIGHT_EDGE := Color(0.64, 0.86, 0.72, 0.55)
-const TILE_DARK_EDGE := Color(0.08, 0.17, 0.14, 0.42)
+
+const GRASS_LIGHT := Color("64927b")
+const GRASS_DARK := Color("426c5d")
+const STONE_LIGHT := Color("747f84")
+const STONE_DARK := Color("5c696f")
+const WATER_LIGHT := Color("3e8ca3")
+const WATER_DARK := Color("2c6d84")
+const WATER_WAVE := Color("93d9e2")
+const WATER_DEEP := Color("1d4d62")
+const DIRT_LIGHT := Color("4e6155")
+const DIRT_DARK := Color("405248")
+
 const MOSS_DARK := Color("29483d")
 const MOSS_LIGHT := Color("86b795")
 const PEBBLE := Color("9bb9a6")
+
+const TILE_SEAM := Color(0.06, 0.13, 0.11, 0.50)
+const TILE_LIGHT_EDGE := Color(0.66, 0.88, 0.74, 0.50)
+const TILE_DARK_EDGE := Color(0.08, 0.17, 0.14, 0.40)
+
 const SLAB_LEFT := Color("43566a")
 const SLAB_LEFT_ALT := Color("3b4d60")
 const SLAB_RIGHT := Color("2b3a49")
 const SLAB_RIGHT_ALT := Color("253341")
 const SLAB_SEAM := Color("1a2732")
 const SLAB_TRIM := Color("62788c")
-const LEGAL_DOT := Color("d4f4e6")
-const LEGAL_DOT_EDGE := Color("15302b")
-const LEGAL_CAPTURE := Color("ff8a6b")
-const LEGAL_CAPTURE_GLOW := Color(1.0, 0.54, 0.42, 0.28)
-const HIGHLIGHT_LAST := Color(0.96, 0.76, 0.32, 0.28)
-const OUTLINE_LAST := Color("e8b955")
-const HIGHLIGHT_SELECTED := Color(0.99, 0.82, 0.38, 0.42)
-const OUTLINE_SELECTED := Color("ffe08a")
-const HIGHLIGHT_CHECK := Color(0.90, 0.22, 0.18, 0.48)
-const OUTLINE_CHECK := Color("ff6b5c")
-const HIGHLIGHT_HOVER := Color(0.45, 0.80, 0.90, 0.16)
-const OUTLINE_HOVER := Color("7fd4e6")
+
+const ROCK_OUTLINE := Color("151b20")
+const ROCK_MID := Color("6c6458")
+const ROCK_LIGHT := Color("978b78")
+const ROCK_SHADE := Color("4a443c")
+const ROCK_MOSS := Color("4f7c60")
+const ROCK_MOSS_LIGHT := Color("76a27b")
+
+const REACHABLE_FILL := Color(0.20, 0.62, 0.85, 0.30)
+const REACHABLE_EDGE := Color("7ad7ee")
+const ATTACK_FILL := Color(0.92, 0.28, 0.22, 0.38)
+const ATTACK_EDGE := Color("ff8068")
+const SELECTED_FILL := Color(0.99, 0.82, 0.38, 0.42)
+const SELECTED_EDGE := Color("ffe08a")
+const HOVER_FILL := Color(0.45, 0.80, 0.90, 0.12)
+const HOVER_EDGE := Color("7fd4e6")
+
+const TEAM_COLORS: Array[Color] = [Color("59b4e8"), Color("ee7966")]
+const HEALTH_HIGH := Color("7fdc7a")
+const HEALTH_MID := Color("f0c05a")
+const HEALTH_LOW := Color("e06558")
 const SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.30)
 
-var engine: ChessEngine = null
+var game: TacticsGame = null
 var selected_square: int = -1
-var legal_targets: Dictionary = {}
-var last_move: ChessMove = null
-var check_square: int = -1
-var flipped: bool = false
+var reachable_tiles: Array[int] = []
+var attack_targets: Dictionary = {}
 var hover_square: int = -1
+var flipped: bool = false
 
 
 func _ready() -> void:
@@ -149,7 +167,7 @@ func _draw() -> void:
 	_draw_slab_sides()
 	_draw_tiles()
 	_draw_highlights()
-	_draw_pieces()
+	_draw_props_and_units()
 
 
 func _draw_backdrop() -> void:
@@ -166,7 +184,6 @@ func _draw_backdrop() -> void:
 	draw_colored_polygon(_board_outline(Vector2(0.0, 14.0), 74.0), BACKDROP_GLOW_OUTER)
 	draw_colored_polygon(_board_outline(Vector2(0.0, 10.0), 34.0), BACKDROP_GLOW_INNER)
 
-	# Sparse pixel dust outside the diorama.
 	for index in 34:
 		var hash_value := (index * 7919 + 104729) & 0x7fffffff
 		var px := float(48 + (hash_value % (int(size.x) - 96)))
@@ -188,37 +205,25 @@ func _draw_slab_sides() -> void:
 			if display_row == 7:
 				var left_corner := center + Vector2(-HALF_W, 0.0)
 				var bottom_corner := center + Vector2(0.0, HALF_H)
-				var face := PackedVector2Array([
-					left_corner,
-					bottom_corner,
-					bottom_corner + thickness,
-					left_corner + thickness,
-				])
-				var base_color := SLAB_LEFT if ((display_row + display_col) & 1) == 0 else SLAB_LEFT_ALT
-				draw_colored_polygon(face, base_color)
-				draw_polyline(
-						PackedVector2Array([left_corner + Vector2(0.0, 3.0), bottom_corner + Vector2(0.0, 3.0)]),
-						SLAB_TRIM, 2.0, false
-				)
+				var face := PackedVector2Array([left_corner, bottom_corner, bottom_corner + thickness, left_corner + thickness])
+				draw_colored_polygon(face, SLAB_LEFT if ((display_row + display_col) & 1) == 0 else SLAB_LEFT_ALT)
+				draw_polyline(PackedVector2Array([left_corner + Vector2(0.0, 3.0), bottom_corner + Vector2(0.0, 3.0)]), SLAB_TRIM, 2.0, false)
 				draw_line(left_corner + thickness * 0.5, bottom_corner + thickness * 0.5, SLAB_SEAM, 1.0)
 				draw_polyline(_closed(face), SLAB_SEAM, 2.0, false)
 			if display_col == 7:
 				var right_corner := center + Vector2(HALF_W, 0.0)
 				var bottom_corner := center + Vector2(0.0, HALF_H)
-				var face := PackedVector2Array([
-					right_corner,
-					bottom_corner,
-					bottom_corner + thickness,
-					right_corner + thickness,
-				])
-				var base_color := SLAB_RIGHT if ((display_row + display_col) & 1) == 1 else SLAB_RIGHT_ALT
-				draw_colored_polygon(face, base_color)
-				draw_polyline(
-						PackedVector2Array([right_corner + Vector2(0.0, 3.0), bottom_corner + Vector2(0.0, 3.0)]),
-						Color(0.29, 0.39, 0.47, 0.9), 2.0, false
-				)
+				var face := PackedVector2Array([right_corner, bottom_corner, bottom_corner + thickness, right_corner + thickness])
+				draw_colored_polygon(face, SLAB_RIGHT if ((display_row + display_col) & 1) == 1 else SLAB_RIGHT_ALT)
+				draw_polyline(PackedVector2Array([right_corner + Vector2(0.0, 3.0), bottom_corner + Vector2(0.0, 3.0)]), Color(0.29, 0.39, 0.47, 0.9), 2.0, false)
 				draw_line(right_corner + thickness * 0.5, bottom_corner + thickness * 0.5, SLAB_SEAM, 1.0)
 				draw_polyline(_closed(face), SLAB_SEAM, 2.0, false)
+
+
+func _terrain_at_display(display_row: int, display_col: int) -> int:
+	if game == null:
+		return TacticsGame.Terrain.GRASS
+	return game.terrain_at_square(_square_from_display(display_row, display_col))
 
 
 func _draw_tiles() -> void:
@@ -226,30 +231,72 @@ func _draw_tiles() -> void:
 		for display_col in 8:
 			var square := _square_from_display(display_row, display_col)
 			var center := _tile_center(display_row, display_col)
-			var is_light := (((square >> 3) + (square & 7)) & 1) == 0
-			var tile_color := LIGHT_TILE if is_light else DARK_TILE
+			var terrain := _terrain_at_display(display_row, display_col)
+			var board_row := square >> 3
+			var board_col := square & 7
+			var is_light := ((board_row + board_col) & 1) == 0
+			var tile_color: Color
+			match terrain:
+				TacticsGame.Terrain.STONE:
+					tile_color = STONE_LIGHT if is_light else STONE_DARK
+				TacticsGame.Terrain.WATER:
+					tile_color = WATER_LIGHT if is_light else WATER_DARK
+				TacticsGame.Terrain.ROCK:
+					tile_color = DIRT_LIGHT if is_light else DIRT_DARK
+				_:
+					tile_color = GRASS_LIGHT if is_light else GRASS_DARK
 			var points := _diamond(center)
 			draw_colored_polygon(points, tile_color)
-			_draw_tile_detail(center, square, tile_color, is_light)
+			_draw_tile_detail(center, square, terrain, tile_color, is_light)
+			var light_edge := TILE_LIGHT_EDGE if terrain != TacticsGame.Terrain.WATER else Color(0.72, 0.92, 0.96, 0.55)
+			var dark_edge := TILE_DARK_EDGE if terrain != TacticsGame.Terrain.WATER else Color(0.07, 0.18, 0.23, 0.55)
 			draw_polyline(
-					PackedVector2Array([
-						center + Vector2(1.0, -HALF_H + 2.0),
-						center + Vector2(-HALF_W + 2.0, 0.0),
-					]),
-					TILE_LIGHT_EDGE, 1.0, false
+					PackedVector2Array([center + Vector2(1.0, -HALF_H + 2.0), center + Vector2(-HALF_W + 2.0, 0.0)]),
+					light_edge, 1.0, false
 			)
 			draw_polyline(
-					PackedVector2Array([
-						center + Vector2(0.0, HALF_H - 1.0),
-						center + Vector2(HALF_W - 2.0, 0.0),
-					]),
-					TILE_DARK_EDGE, 2.0, false
+					PackedVector2Array([center + Vector2(0.0, HALF_H - 1.0), center + Vector2(HALF_W - 2.0, 0.0)]),
+					dark_edge, 2.0, false
 			)
 			draw_polyline(_closed(points), TILE_SEAM, 1.0, false)
 
 
-func _draw_tile_detail(center: Vector2, square: int, tile_color: Color, is_light: bool) -> void:
+func _draw_tile_detail(center: Vector2, square: int, terrain: int, tile_color: Color, is_light: bool) -> void:
 	var state := (square * 7919 + 104729) & 0x7fffffff
+	match terrain:
+		TacticsGame.Terrain.WATER:
+			for index in 3:
+				state = (state * 1103515245 + 12345) & 0x7fffffff
+				var fx := float((state >> 8) % 1000) / 1000.0
+				state = (state * 1103515245 + 12345) & 0x7fffffff
+				var fy := float((state >> 8) % 1000) / 1000.0
+				var dx := (fx - 0.5) * HALF_W * 1.0
+				var dy := (fy - 0.5) * HALF_H * 0.9
+				if absf(dx) / HALF_W + absf(dy) / HALF_H > 0.62:
+					continue
+				var px := roundf(center.x + dx)
+				var py := roundf(center.y + dy)
+				draw_rect(Rect2(px, py, 8.0, 2.0), WATER_WAVE, true)
+				if index == 0:
+					draw_rect(Rect2(px + 10.0, py + 4.0, 5.0, 2.0), WATER_WAVE, true)
+					draw_rect(Rect2(px - 2.0, py + 6.0, 6.0, 2.0), WATER_DEEP, true)
+			return
+		TacticsGame.Terrain.STONE:
+			for index in 2:
+				state = (state * 1103515245 + 12345) & 0x7fffffff
+				var px := roundf(center.x + (float((state >> 8) % 100) / 100.0 - 0.5) * HALF_W * 1.0)
+				var py := roundf(center.y + (float((state >> 16) % 100) / 100.0 - 0.5) * HALF_H * 0.9)
+				draw_rect(Rect2(px, py, 8.0, 2.0), tile_color.lightened(0.16), true)
+				draw_rect(Rect2(px + 8.0, py + 2.0, 2.0, 3.0), tile_color.darkened(0.22), true)
+			return
+		TacticsGame.Terrain.ROCK:
+			for index in 2:
+				state = (state * 1103515245 + 12345) & 0x7fffffff
+				var px := roundf(center.x + (float((state >> 8) % 100) / 100.0 - 0.5) * HALF_W * 0.9)
+				var py := roundf(center.y + (float((state >> 16) % 100) / 100.0 - 0.5) * HALF_H * 0.8)
+				draw_rect(Rect2(px, py, 3.0, 2.0), tile_color.lightened(0.14), true)
+			return
+
 	var count := 2 + state % 3
 	var lighter := tile_color.lightened(0.16)
 	var darker := tile_color.darkened(0.20)
@@ -268,7 +315,6 @@ func _draw_tile_detail(center: Vector2, square: int, tile_color: Color, is_light
 		if kind <= 1:
 			draw_rect(Rect2(px, py, 2.0, 2.0), PEBBLE if is_light else MOSS_LIGHT, true)
 		elif kind <= 3:
-			# Small grass tuft.
 			draw_rect(Rect2(px, py, 2.0, 5.0), MOSS_DARK, true)
 			draw_rect(Rect2(px - 4.0, py + 2.0, 2.0, 4.0), MOSS_DARK, true)
 			draw_rect(Rect2(px + 4.0, py + 1.0, 2.0, 4.0), MOSS_LIGHT if is_light else MOSS_DARK, true)
@@ -278,45 +324,30 @@ func _draw_tile_detail(center: Vector2, square: int, tile_color: Color, is_light
 
 
 func _draw_highlights() -> void:
-	if engine == null:
-		return
-
-	if last_move != null:
-		for square in [last_move.from, last_move.to]:
-			var center := square_center(square)
-			draw_colored_polygon(_diamond(center), HIGHLIGHT_LAST)
-			draw_polyline(_closed(_diamond(center, HALF_W - 2.0, HALF_H - 1.0)), OUTLINE_LAST, 2.0, false)
-
 	if hover_square >= 0 and hover_square != selected_square:
-		var center := square_center(hover_square)
-		draw_colored_polygon(_diamond(center), HIGHLIGHT_HOVER)
-		draw_polyline(_closed(_diamond(center, HALF_W - 2.0, HALF_H - 1.0)), OUTLINE_HOVER, 2.0, false)
+		var hover_center := square_center(hover_square)
+		draw_colored_polygon(_diamond(hover_center), HOVER_FILL)
+		draw_polyline(_closed(_diamond(hover_center, HALF_W - 2.0, HALF_H - 1.0)), HOVER_EDGE, 2.0, false)
 
-	if check_square >= 0:
-		var center := square_center(check_square)
-		draw_colored_polygon(_diamond(center), HIGHLIGHT_CHECK)
-		draw_polyline(_closed(_diamond(center, HALF_W - 2.0, HALF_H - 1.0)), OUTLINE_CHECK, 3.0, false)
+	for square in reachable_tiles:
+		var reach_center := square_center(square)
+		draw_colored_polygon(_diamond(reach_center), REACHABLE_FILL)
+		draw_polyline(_closed(_diamond(reach_center, HALF_W - 2.0, HALF_H - 1.0)), REACHABLE_EDGE, 2.0, false)
+
+	for square_variant in attack_targets.keys():
+		var attack_square := int(square_variant)
+		var attack_center := square_center(attack_square)
+		draw_colored_polygon(_diamond(attack_center), ATTACK_FILL)
+		draw_polyline(_closed(_diamond(attack_center, HALF_W - 2.0, HALF_H - 1.0)), ATTACK_EDGE, 3.0, false)
 
 	if selected_square >= 0:
-		var center := square_center(selected_square)
-		draw_colored_polygon(_diamond(center), HIGHLIGHT_SELECTED)
-		draw_polyline(_closed(_diamond(center, HALF_W - 2.0, HALF_H - 1.0)), OUTLINE_SELECTED, 3.0, false)
-
-	for target_variant in legal_targets.keys():
-		var target := int(target_variant)
-		var move_data: ChessMove = legal_targets[target_variant]
-		var center := square_center(target)
-		if move_data != null and move_data.is_capture():
-			draw_colored_polygon(_diamond(center, HALF_W - 6.0, HALF_H - 3.0), LEGAL_CAPTURE_GLOW)
-			draw_polyline(_closed(_diamond(center, HALF_W - 8.0, HALF_H - 4.0)), LEGAL_CAPTURE, 3.0, false)
-		else:
-			draw_colored_polygon(_diamond(center, 13.0, 7.0), LEGAL_DOT_EDGE)
-			draw_colored_polygon(_diamond(center, 10.0, 5.0), LEGAL_DOT)
-			draw_rect(Rect2(roundf(center.x - 2.0), roundf(center.y - 2.0), 4.0, 2.0), Color(1.0, 1.0, 1.0, 0.75), true)
+		var selected_center := square_center(selected_square)
+		draw_colored_polygon(_diamond(selected_center), SELECTED_FILL)
+		draw_polyline(_closed(_diamond(selected_center, HALF_W - 2.0, HALF_H - 1.0)), SELECTED_EDGE, 3.0, false)
 
 
-func _draw_pieces() -> void:
-	if engine == null:
+func _draw_props_and_units() -> void:
+	if game == null:
 		return
 	for depth_sum in range(0, 15):
 		for display_row in 8:
@@ -324,23 +355,97 @@ func _draw_pieces() -> void:
 			if display_col < 0 or display_col > 7:
 				continue
 			var square := _square_from_display(display_row, display_col)
-			var piece := engine.board[square]
-			if piece == ChessEngine.EMPTY:
-				continue
+			var row := square >> 3
+			var col := square & 7
 			var center := _tile_center(display_row, display_col)
-			_draw_piece_shadow(center)
-			var texture := PieceArt.get_texture(piece)
-			if texture == null:
-				continue
-			var top_left := Vector2(
-					roundf(center.x - SPRITE_SIZE * 0.5),
-					roundf(center.y + 20.0 - SPRITE_SIZE)
-			)
-			draw_texture_rect(texture, Rect2(top_left, Vector2(SPRITE_SIZE, SPRITE_SIZE)), false)
+			if game.terrain_at(row, col) == TacticsGame.Terrain.ROCK:
+				_draw_rock(center, square)
+			var unit := game.unit_at(row, col)
+			if unit != null:
+				_draw_unit(unit, center)
 
 
-func _draw_piece_shadow(center: Vector2) -> void:
+func _draw_rock(center: Vector2, square: int) -> void:
+	var x := roundf(center.x)
+	var y := roundf(center.y)
+	var flip_x := -1.0 if (square & 1) == 1 else 1.0
+
+	# Ground shadow.
+	draw_rect(Rect2(x - 23.0, y + 9.0, 46.0, 8.0), Color(0.0, 0.0, 0.0, 0.26), true)
+	draw_rect(Rect2(x - 16.0, y + 5.0, 32.0, 14.0), Color(0.0, 0.0, 0.0, 0.22), true)
+
+	var outer := PackedVector2Array([
+		Vector2(x - 24.0 * flip_x, y + 14.0), Vector2(x - 22.0 * flip_x, y + 3.0),
+		Vector2(x - 17.0 * flip_x, y - 3.0), Vector2(x - 14.0 * flip_x, y - 16.0),
+		Vector2(x - 8.0 * flip_x, y - 33.0), Vector2(x - 2.0 * flip_x, y - 41.0),
+		Vector2(x + 4.0 * flip_x, y - 31.0), Vector2(x + 9.0 * flip_x, y - 35.0),
+		Vector2(x + 14.0 * flip_x, y - 20.0), Vector2(x + 20.0 * flip_x, y - 10.0),
+		Vector2(x + 23.0 * flip_x, y + 3.0), Vector2(x + 22.0 * flip_x, y + 14.0),
+	])
+	draw_colored_polygon(outer, ROCK_OUTLINE)
+	var inner := PackedVector2Array([
+		Vector2(x - 20.0 * flip_x, y + 12.0), Vector2(x - 18.0 * flip_x, y + 3.0),
+		Vector2(x - 13.0 * flip_x, y - 3.0), Vector2(x - 10.0 * flip_x, y - 15.0),
+		Vector2(x - 6.0 * flip_x, y - 29.0), Vector2(x - 2.0 * flip_x, y - 35.0),
+		Vector2(x + 2.0 * flip_x, y - 27.0), Vector2(x + 8.0 * flip_x, y - 30.0),
+		Vector2(x + 12.0 * flip_x, y - 17.0), Vector2(x + 17.0 * flip_x, y - 8.0),
+		Vector2(x + 19.0 * flip_x, y + 3.0), Vector2(x + 18.0 * flip_x, y + 12.0),
+	])
+	draw_colored_polygon(inner, ROCK_MID)
+	var left_face := PackedVector2Array([
+		Vector2(x - 18.0 * flip_x, y + 3.0), Vector2(x - 13.0 * flip_x, y - 3.0),
+		Vector2(x - 10.0 * flip_x, y - 15.0), Vector2(x - 6.0 * flip_x, y - 29.0),
+		Vector2(x - 2.0 * flip_x, y - 35.0), Vector2(x - 1.0 * flip_x, y - 17.0),
+		Vector2(x - 5.0 * flip_x, y - 2.0), Vector2(x - 9.0 * flip_x, y + 11.0),
+		Vector2(x - 13.0 * flip_x, y + 11.0),
+	])
+	draw_colored_polygon(left_face, ROCK_LIGHT)
+	var right_face := PackedVector2Array([
+		Vector2(x + 4.0 * flip_x, y - 25.0), Vector2(x + 8.0 * flip_x, y - 30.0),
+		Vector2(x + 12.0 * flip_x, y - 17.0), Vector2(x + 17.0 * flip_x, y - 8.0),
+		Vector2(x + 19.0 * flip_x, y + 3.0), Vector2(x + 18.0 * flip_x, y + 12.0),
+		Vector2(x + 10.0 * flip_x, y + 12.0), Vector2(x + 8.0 * flip_x, y - 5.0),
+	])
+	draw_colored_polygon(right_face, ROCK_SHADE)
+	var moss_cap := PackedVector2Array([
+		Vector2(x - 9.0 * flip_x, y - 19.0), Vector2(x - 6.0 * flip_x, y - 29.0),
+		Vector2(x - 2.0 * flip_x, y - 34.0), Vector2(x + 1.0 * flip_x, y - 28.0),
+		Vector2(x - 3.0 * flip_x, y - 24.0),
+	])
+	draw_colored_polygon(moss_cap, ROCK_MOSS)
+	draw_rect(Rect2(x - 6.0 * flip_x - 2.0, y - 28.0, 4.0, 3.0), ROCK_MOSS_LIGHT, true)
+	draw_rect(Rect2(x + 7.0 * flip_x - 1.0, y - 27.0, 3.0, 3.0), ROCK_MOSS, true)
+
+
+func _draw_unit(unit: TacticsUnit, center: Vector2) -> void:
+	_draw_unit_shadow(center)
+	var texture := UnitArt.get_texture(unit.team, unit.unit_class)
+	if texture != null:
+		var top_left := Vector2(roundf(center.x - SPRITE_SIZE * 0.5), roundf(center.y + 20.0 - SPRITE_SIZE))
+		var modulate := Color(1.0, 1.0, 1.0, 1.0) if not unit.done else Color(0.52, 0.58, 0.64, 0.92)
+		draw_texture_rect(texture, Rect2(top_left, Vector2(SPRITE_SIZE, SPRITE_SIZE)), false, modulate)
+	_draw_health_bar(unit, center)
+
+
+func _draw_unit_shadow(center: Vector2) -> void:
 	var x := roundf(center.x)
 	var y := roundf(center.y + 18.0)
 	draw_rect(Rect2(x - 22.0, y - 3.0, 44.0, 6.0), SHADOW_COLOR, true)
 	draw_rect(Rect2(x - 15.0, y - 6.0, 30.0, 12.0), Color(0.0, 0.0, 0.0, 0.24), true)
+
+
+func _draw_health_bar(unit: TacticsUnit, center: Vector2) -> void:
+	var bx := roundf(center.x - 21.0)
+	var by := roundf(center.y - 66.0)
+	draw_rect(Rect2(bx, by, 42.0, 8.0), Color(0.03, 0.06, 0.09, 0.96), true)
+	draw_rect(Rect2(bx + 1.0, by + 1.0, 40.0, 6.0), Color(0.10, 0.16, 0.21, 1.0), true)
+	draw_rect(Rect2(bx + 2.0, by + 2.0, 5.0, 4.0), TEAM_COLORS[unit.team], true)
+	var ratio := float(unit.hp) / float(unit.max_hp)
+	var fill_color := HEALTH_HIGH
+	if ratio <= 0.25:
+		fill_color = HEALTH_LOW
+	elif ratio <= 0.50:
+		fill_color = HEALTH_MID
+	var fill_width := maxi(1, int(roundf(29.0 * ratio)))
+	draw_rect(Rect2(bx + 9.0, by + 2.0, float(fill_width), 4.0), fill_color, true)
+	draw_rect(Rect2(bx + 9.0, by + 2.0, float(fill_width), 1.0), fill_color.lightened(0.28), true)

@@ -1,0 +1,507 @@
+extends SceneTree
+
+## Headless checks for Los Cuatro Reinos: PVP rules, movement, combat, turns and UI flow.
+
+const CS := TacticsGame.UnitClass
+const TM := TacticsGame.Team
+const TR := TacticsGame.Terrain
+
+var _checks := 0
+var _failures := 0
+
+
+func _init() -> void:
+	_run_tests()
+
+
+func _check(condition: bool, message: String) -> void:
+	_checks += 1
+	if not condition:
+		_failures += 1
+		print("FAIL: ", message)
+
+
+func _run_tests() -> void:
+	_check(ProjectSettings.get_setting("application/config/name") == "Los Cuatro Reinos", "project is named Los Cuatro Reinos")
+	_check(not FileAccess.file_exists("res://scripts/chess_ai.gd"), "old chess AI file is removed")
+	_check(not FileAccess.file_exists("res://scripts/tactics_ai.gd"), "no tactics AI script exists")
+	_test_initial_state()
+	_test_terrain()
+	_test_movement()
+	_test_combat_rules()
+	_test_attacks_and_win()
+	_test_turns()
+	await _test_scene_flow()
+	print("TESTS: %d checks, %d failures" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+func _find_unit(game: TacticsGame, team: int, unit_class: int, occurrence: int = 0) -> TacticsUnit:
+	var seen := 0
+	for unit in game.living_units(team):
+		if unit.unit_class == unit_class:
+			if seen == occurrence:
+				return unit
+			seen += 1
+	return null
+
+
+func _test_initial_state() -> void:
+	var game := TacticsGame.new()
+	_check(game.units.size() == 6, "match starts with six units")
+	_check(game.living_units(TM.BLUE).size() == 3 and game.living_units(TM.RED).size() == 3, "three units per team")
+	_check(game.active_team == TM.BLUE and game.turn_number == 1 and game.winner == -1, "blue starts turn 1 with no winner")
+	for team in [TM.BLUE, TM.RED]:
+		var warriors := 0
+		var archers := 0
+		for unit in game.living_units(team):
+			_check(unit.hp == unit.max_hp and not unit.done, "spawned unit starts at full health and ready")
+			if unit.unit_class == CS.WARRIOR:
+				warriors += 1
+				_check(unit.max_hp == 24 and unit.atk == 9 and unit.def == 3, "warrior stats are 24/9/3")
+				_check(unit.move_range == 4 and unit.min_range == 1 and unit.max_range == 1, "warrior moves 4 and attacks at range 1")
+			elif unit.unit_class == CS.ARCHER:
+				archers += 1
+				_check(unit.max_hp == 18 and unit.atk == 8 and unit.def == 1, "archer stats are 18/8/1")
+				_check(unit.move_range == 4 and unit.min_range == 2 and unit.max_range == 2, "archer moves 4 and attacks at range 2")
+		_check(warriors == 2 and archers == 1, "team has two warriors and one archer")
+
+	_check(_find_unit(game, TM.BLUE, CS.WARRIOR, 0).row == 6 and _find_unit(game, TM.BLUE, CS.WARRIOR, 0).col == 2, "blue warrior A spawns at row 6 col 2")
+	_check(_find_unit(game, TM.BLUE, CS.WARRIOR, 1).row == 6 and _find_unit(game, TM.BLUE, CS.WARRIOR, 1).col == 5, "blue warrior B spawns at row 6 col 5")
+	_check(_find_unit(game, TM.BLUE, CS.ARCHER).row == 5 and _find_unit(game, TM.BLUE, CS.ARCHER).col == 4, "blue archer spawns at row 5 col 4")
+	_check(_find_unit(game, TM.RED, CS.WARRIOR, 0).row == 1 and _find_unit(game, TM.RED, CS.WARRIOR, 0).col == 2, "red warrior A spawns at row 1 col 2")
+	_check(_find_unit(game, TM.RED, CS.WARRIOR, 1).row == 1 and _find_unit(game, TM.RED, CS.WARRIOR, 1).col == 5, "red warrior B spawns at row 1 col 5")
+	_check(_find_unit(game, TM.RED, CS.ARCHER).row == 2 and _find_unit(game, TM.RED, CS.ARCHER).col == 3, "red archer spawns at row 2 col 3")
+
+	for unit in game.units:
+		var tile := game.terrain_at(unit.row, unit.col)
+		_check(tile == TR.GRASS or tile == TR.STONE, "spawn tile is walkable")
+		_check(game.unit_at(unit.row, unit.col) == unit, "unit_at finds spawned unit")
+	var ids: Array[int] = []
+	for unit in game.units:
+		_check(not ids.has(unit.id), "unit ids are unique")
+		ids.append(unit.id)
+
+
+func _test_terrain() -> void:
+	var game := TacticsGame.new()
+	_check(game.terrain_at(0, 1) == TR.ROCK and game.terrain_at(7, 6) == TR.ROCK, "rock tiles placed at map corners")
+	_check(game.terrain_at(3, 2) == TR.WATER and game.terrain_at(4, 5) == TR.WATER, "river water tiles placed")
+	_check(game.terrain_at(3, 0) == TR.STONE and game.terrain_at(4, 7) == TR.STONE, "stone bridges placed")
+	_check(not game.is_passable(3, 2) and not game.is_passable(0, 1), "water and rock block movement")
+	_check(game.is_passable(3, 0) and game.is_passable(4, 7), "stone bridges are walkable")
+	_check(game.is_passable(2, 2) and game.terrain_at(2, 2) == TR.GRASS, "grass is walkable")
+	_check(not game.is_passable(-1, 0) and not game.is_passable(8, 0), "out of bounds is not passable")
+
+
+func _test_movement() -> void:
+	var game := TacticsGame.new()
+	var warrior := _find_unit(game, TM.BLUE, CS.WARRIOR, 0)
+	var tiles := game.reachable_tiles(warrior)
+	_check(tiles.size() > 0, "warrior has reachable tiles")
+	_check(not tiles.has(warrior.square_index()), "reachable tiles exclude the starting tile")
+	for square in tiles:
+		var row := square >> 3
+		var col := square & 7
+		_check(game.is_passable(row, col), "reachable tile is passable")
+		_check(game.unit_at(row, col) == null, "reachable tile is unoccupied")
+	_check(tiles.has((5 * 8) + 2), "warrior can step up from spawn")
+	_check(tiles.has((6 * 8) + 1), "warrior can step sideways from spawn")
+	_check(not tiles.has((4 * 8) + 2), "warrior cannot enter river water")
+	_check(not tiles.has((5 * 8) + 4), "warrior cannot enter ally archer tile")
+	_check(not tiles.has((0 * 8) + 0), "warrior cannot move beyond its move range")
+
+	# Blocking: an ally in front stops movement beyond it.
+	var blocker := _find_unit(game, TM.BLUE, CS.ARCHER)
+	blocker.row = 5
+	blocker.col = 2
+	var blocked_tiles := game.reachable_tiles(warrior)
+	_check(not blocked_tiles.has((5 * 8) + 2), "unit cannot move onto blocked tile")
+	_check(blocked_tiles.has((5 * 8) + 1) and blocked_tiles.has((5 * 8) + 3), "unit can route around blocker")
+
+	game.reset()
+	warrior = _find_unit(game, TM.BLUE, CS.WARRIOR, 0)
+	_check(game.move_unit(warrior, 5, 2), "valid move accepted")
+	_check(warrior.row == 5 and warrior.col == 2, "unit position updated after move")
+	_check(not game.move_unit(warrior, 4, 2), "move into water rejected")
+	_check(not game.move_unit(warrior, 6, 5), "move onto occupied tile rejected")
+	_check(not game.move_unit(warrior, 99, 99), "out of bounds move rejected")
+	_check(not game.move_unit(warrior, 2, 2), "move beyond range rejected")
+	_check(game.move_unit(warrior, 5, 1), "second valid move accepted by pure rule")
+
+	warrior.done = true
+	_check(not game.move_unit(warrior, 5, 2), "done unit cannot move")
+	warrior.done = false
+
+
+func _test_combat_rules() -> void:
+	var game := TacticsGame.new()
+	var blue_warrior := _find_unit(game, TM.BLUE, CS.WARRIOR, 0)
+	var blue_archer := _find_unit(game, TM.BLUE, CS.ARCHER)
+	var red_warrior := _find_unit(game, TM.RED, CS.WARRIOR, 0)
+	var red_archer := _find_unit(game, TM.RED, CS.ARCHER)
+
+	# Place units for range checks.
+	blue_warrior.row = 4
+	blue_warrior.col = 0
+	red_warrior.row = 4
+	red_warrior.col = 1
+	_check(game.can_attack(blue_warrior, red_warrior), "warrior attacks adjacent enemy")
+	red_warrior.col = 2
+	_check(not game.can_attack(blue_warrior, red_warrior), "warrior cannot attack at distance 2")
+	red_warrior.col = 1
+
+	blue_archer.row = 4
+	blue_archer.col = 0
+	red_archer.row = 4
+	red_archer.col = 1
+	_check(not game.can_attack(blue_archer, red_archer), "archer cannot attack adjacent enemy")
+	red_archer.col = 2
+	_check(game.can_attack(blue_archer, red_archer), "archer attacks at distance 2")
+	red_archer.row = 5
+	red_archer.col = 1
+	_check(game.can_attack(blue_archer, red_archer), "archer attacks diagonally at Manhattan distance 2")
+	red_archer.row = 4
+	red_archer.col = 3
+	_check(not game.can_attack(blue_archer, red_archer), "archer cannot attack at distance 3")
+	red_archer.row = 4
+	red_archer.col = 2
+	_check(not game.can_attack(blue_archer, blue_warrior), "units cannot attack allies")
+	red_archer.hp = 0
+	_check(not game.can_attack(blue_archer, red_archer), "dead units cannot be attacked")
+	red_archer.hp = red_archer.max_hp
+
+	# Attack range ignores water/rocks because there is no line of sight rule.
+	blue_archer.row = 2
+	blue_archer.col = 3
+	red_archer.row = 4
+	red_archer.col = 3
+	_check(game.terrain_at(3, 3) == TR.WATER, "archer test crosses water")
+	_check(game.can_attack(blue_archer, red_archer), "archer can attack across water")
+
+	_check(game.compute_damage(_find_unit(game, TM.BLUE, CS.WARRIOR, 0), _find_unit(game, TM.RED, CS.WARRIOR, 0)) == 6, "warrior vs warrior damage is 6")
+	_check(game.compute_damage(_find_unit(game, TM.BLUE, CS.ARCHER), _find_unit(game, TM.RED, CS.WARRIOR, 0)) == 5, "archer vs warrior damage is 5")
+	_check(game.compute_damage(_find_unit(game, TM.BLUE, CS.WARRIOR, 0), _find_unit(game, TM.RED, CS.ARCHER)) == 8, "warrior vs archer damage is 8")
+	_check(game.compute_damage(_find_unit(game, TM.BLUE, CS.ARCHER), _find_unit(game, TM.RED, CS.ARCHER)) == 7, "archer vs archer damage is 7")
+	var tank := _find_unit(game, TM.RED, CS.WARRIOR, 1)
+	tank.def = 50
+	_check(game.compute_damage(_find_unit(game, TM.BLUE, CS.WARRIOR, 0), tank) == 1, "damage has a minimum of 1")
+
+
+func _test_attacks_and_win() -> void:
+	var game := TacticsGame.new()
+	var blue_warrior := _find_unit(game, TM.BLUE, CS.WARRIOR, 0)
+	var red_warrior := _find_unit(game, TM.RED, CS.WARRIOR, 0)
+	blue_warrior.row = 4
+	blue_warrior.col = 0
+	red_warrior.row = 4
+	red_warrior.col = 1
+	var targets := game.attack_targets(blue_warrior)
+	_check(targets.has(red_warrior), "attack_targets lists enemy in range")
+
+	var result := game.perform_attack(blue_warrior, red_warrior)
+	_check(bool(result["ok"]) and int(result["damage"]) == 6, "basic attack deals 6 damage")
+	_check(red_warrior.hp == 18, "defender loses HP")
+	_check(blue_warrior.done, "attacker is marked done after attacking")
+	var blocked := game.perform_attack(blue_warrior, red_warrior)
+	_check(not bool(blocked["ok"]) and red_warrior.hp == 18, "done unit cannot attack again")
+
+	blue_warrior.done = false
+	red_warrior.hp = 5
+	result = game.perform_attack(blue_warrior, red_warrior)
+	_check(bool(result["ok"]) and bool(result["defeated"]), "lethal attack reports defeated")
+	_check(red_warrior.hp == 0 and not red_warrior.is_alive(), "defeated unit has 0 HP and is not alive")
+	_check(game.unit_at(4, 1) == null, "defeated unit frees its tile")
+	_check(game.winner == -1, "winner not decided while enemies remain")
+
+	blue_warrior.done = false
+	red_warrior.hp = 1
+	var friendly := game.perform_attack(blue_warrior, _find_unit(game, TM.BLUE, CS.ARCHER))
+	_check(not bool(friendly["ok"]), "friendly fire is rejected")
+
+	# Finish the remaining red units to trigger the win condition.
+	game.reset()
+	var blue_units := game.living_units(TM.BLUE)
+	var red_units := game.living_units(TM.RED)
+	for red in red_units:
+		red.hp = 1
+	blue_units[0].row = 4
+	blue_units[0].col = 0
+	red_units[0].row = 4
+	red_units[0].col = 1
+	blue_units[1].row = 5
+	blue_units[1].col = 0
+	red_units[1].row = 5
+	red_units[1].col = 1
+	result = game.perform_attack(blue_units[0], red_units[0])
+	_check(bool(result["defeated"]) and game.winner == -1, "first defeat does not end match")
+	result = game.perform_attack(blue_units[1], red_units[1])
+	_check(bool(result["defeated"]) and game.winner == -1, "second defeat does not end match")
+	blue_units[2].done = false
+	blue_units[2].row = 2
+	blue_units[2].col = 0
+	red_units[2].row = 2
+	red_units[2].col = 2
+	result = game.perform_attack(blue_units[2], red_units[2])
+	_check(bool(result["ok"]) and bool(result["defeated"]), "final enemy is defeated")
+	_check(game.winner == TM.BLUE and int(result["winner"]) == TM.BLUE, "blue wins after defeating all red units")
+	_check(game.attack_targets(blue_units[2]).is_empty(), "no attack targets remain after victory")
+
+
+func _test_turns() -> void:
+	var game := TacticsGame.new()
+	var blue_warrior := _find_unit(game, TM.BLUE, CS.WARRIOR, 0)
+	game.finish_unit(blue_warrior)
+	_check(blue_warrior.done, "finish_unit marks unit done")
+	_check(not game.all_team_done(TM.BLUE), "team is not fully done with one unit still ready")
+	game.finish_unit(_find_unit(game, TM.BLUE, CS.WARRIOR, 1))
+	game.finish_unit(_find_unit(game, TM.BLUE, CS.ARCHER))
+	_check(game.all_team_done(TM.BLUE), "all_team_done is true when every living unit acted")
+	_check(not game.all_team_done(TM.RED), "other team is not marked done")
+
+	_check(game.end_turn(), "end_turn switches to red")
+	_check(game.active_team == TM.RED and game.turn_number == 2, "red starts turn 2")
+	_check(not _find_unit(game, TM.RED, CS.WARRIOR, 0).done, "red units are ready on their turn")
+	_check(blue_warrior.done, "blue veteran stays done during red turn")
+	_check(game.end_turn(), "end_turn returns to blue")
+	_check(game.active_team == TM.BLUE and game.turn_number == 3, "blue starts turn 3")
+	_check(not blue_warrior.done, "blue units are reset at the start of their turn")
+
+	game.winner = TM.BLUE
+	_check(not game.end_turn(), "end_turn does nothing after a winner exists")
+	_check(game.active_team == TM.BLUE and game.turn_number == 3, "state stays frozen after victory")
+
+
+func _send_action(action_name: String) -> void:
+	var event := InputEventAction.new()
+	event.action = action_name
+	event.pressed = true
+	Input.parse_input_event(event)
+	await process_frame
+	var release := InputEventAction.new()
+	release.action = action_name
+	release.pressed = false
+	Input.parse_input_event(release)
+	await process_frame
+
+
+func _click_board_view(main: TacticsMain, row: int, col: int) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	event.position = main.board_view.square_center(row * 8 + col)
+	main.board_view._gui_input(event)
+	await process_frame
+
+
+func _test_scene_flow() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	_check(scene != null, "main scene loads")
+	if scene == null:
+		return
+	var main: TacticsMain = scene.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+
+	_check(main.screen == TacticsMain.Screen.MENU, "scene starts in menu")
+	_check(main._menu_layer.visible and not main._pause_layer.visible and not main._result_layer.visible, "menu overlay visible and others hidden")
+	_check(main._pause_layer != null and main._result_layer != null, "pause and result overlays exist")
+	_check(main.board_view.game == main.game and main.board_view.game.units.size() == 6, "board view bound to six-unit game")
+	_check(main.board_view.square_at(main.board_view.square_center(0)) == 0, "isometric picking works for top square")
+	for sample in [0, 7, 27, 36, 56, 63]:
+		_check(main.board_view.square_at(main.board_view.square_center(sample)) == sample, "isometric picking round-trips square %d" % sample)
+	main.board_view.flipped = true
+	_check(main.board_view.square_at(main.board_view.square_center(63)) == 63, "flipped isometric picking round-trips bottom square")
+	main.board_view.flipped = false
+
+	main._menu_play_button.pressed.emit()
+	await process_frame
+	_check(main.screen == TacticsMain.Screen.GAME and not main._menu_layer.visible, "play button starts PVP match")
+	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "new match starts with blue turn 1")
+	_check(main._status_label.text == "Turno de Azul" and main._mode_label.text.contains("TURNO 1"), "HUD shows blue turn 1")
+	_check(main._end_turn_button.disabled == false and main.log_lines.has("Turno 1 · Azul"), "end turn enabled and initial log recorded")
+	_check(main.log_lines.size() == 1 and main._info_title.text == "CLASES" and main._info_body.text.contains("ARQUERO"), "initial info shows both classes")
+
+	# Selecting a unit through the real isometric click path.
+	var blue_warrior := _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
+	await _click_board_view(main, blue_warrior.row, blue_warrior.col)
+	_check(main.selected_unit == blue_warrior and main.phase == TacticsMain.Phase.MOVING, "clicking blue warrior selects it")
+	_check(main.reachable_tiles.size() > 0 and main.board_view.reachable_tiles.size() == main.reachable_tiles.size(), "selection shows movement range")
+	_check(main.board_view.selected_square == blue_warrior.square_index(), "board highlights selected square")
+	_check(main._status_label.text == "Mueve o ataca", "status switches to move or attack")
+	_check(main._info_title.text == "SELECCIÓN" and main._info_body.text.contains("Guerrero"), "info panel shows selected warrior")
+
+	# Clicking water cancels the selection without moving.
+	await _click_board_view(main, 4, 2)
+	_check(main.selected_unit == null and main.phase == TacticsMain.Phase.NONE, "clicking an unreachable water tile deselects")
+	_check(blue_warrior.row == 6 and blue_warrior.col == 2 and not blue_warrior.done, "deselecting does not move or spend the unit")
+
+	# Move a warrior: no target in range, so it waits automatically.
+	await _click_board_view(main, 6, 2)
+	_check(main.selected_unit == blue_warrior, "blue warrior selected again")
+	await _click_board_view(main, 5, 2)
+	_check(blue_warrior.row == 5 and blue_warrior.col == 2, "clicking blue reachable tile moves warrior")
+	_check(blue_warrior.done and main.phase == TacticsMain.Phase.NONE and main.selected_unit == null, "unit waits automatically when no target is in range")
+	_check(main.log_lines.has("Guerrero Azul se mueve"), "movement is written to log")
+	_check(main.board_view.selected_square == -1 and main.reachable_tiles.is_empty(), "highlights cleared after action")
+
+	# End turn switches to red and increments the turn.
+	main._end_turn_button.pressed.emit()
+	await process_frame
+	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "end turn switches to red turn 2")
+	_check(main._status_label.text == "Turno de Rojo" and main._mode_label.text.contains("TURNO 2"), "HUD shows red turn 2")
+	_check(main.log_lines.has("Turno 2 · Rojo"), "new turn recorded in log")
+	_check(main._status_label.get_theme_color("font_color") == GameStyle.TEAM_RED, "red turn status uses red team color")
+
+	# Red units can act on their turn; blue done unit cannot.
+	await _click_board_view(main, 6, 2)
+	_check(main.selected_unit == null, "done blue unit cannot be selected during red turn")
+	var red_warrior := _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
+	await _click_board_view(main, red_warrior.row, red_warrior.col)
+	_check(main.selected_unit == red_warrior and main.phase == TacticsMain.Phase.MOVING, "red warrior can be selected on red turn")
+
+	# Escape cancels a selection; Escape again opens pause; Escape closes pause.
+	await _send_action("back")
+	_check(main.selected_unit == null and main.phase == TacticsMain.Phase.NONE and not main._pause_layer.visible, "Escape cancels selection first")
+	await _send_action("back")
+	_check(main._pause_layer.visible, "Escape opens pause when nothing is selected")
+	main._pause_resume_button.pressed.emit()
+	_check(not main._pause_layer.visible, "resume button closes pause")
+
+	# Restart resets everything and flip toggles camera orientation.
+	var blue_archer := _find_unit(main.game, TM.BLUE, CS.ARCHER)
+	main._flip_button.pressed.emit()
+	_check(main.board_view.flipped, "flip button toggles board orientation")
+	main._flip_button.pressed.emit()
+	_check(not main.board_view.flipped, "flip toggles back")
+	main._restart_button.pressed.emit()
+	await process_frame
+	_check(main.game.turn_number == 1 and main.game.active_team == TM.BLUE and main.game.living_units().size() == 6, "restart resets match state")
+	_check(main.log_lines == ["Turno 1 · Azul"] and not main.board_view.flipped, "restart resets log and orientation")
+
+	# UI attack without moving: blue warrior hits adjacent red warrior.
+	blue_warrior = _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
+	red_warrior = _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
+	red_warrior.row = 5
+	red_warrior.col = 2
+	main._sync_board()
+	main._update_ui()
+	await _click_board_view(main, 6, 2)
+	_check(main.selected_unit == blue_warrior and main.attack_targets_by_square.has(red_warrior.square_index()), "adjacent enemy highlighted as attack target")
+	_check(main.board_view.attack_targets.has(red_warrior.square_index()), "board view receives attack targets")
+	await _click_board_view(main, 5, 2)
+	_check(red_warrior.hp == 18 and blue_warrior.done, "attack without moving deals 6 and spends unit")
+	_check(main.phase == TacticsMain.Phase.NONE and main.selected_unit == null, "selection clears after attack")
+	_check(main.log_lines.has("Guerrero Azul ataca a Guerrero Rojo (-6 PV)"), "attack is logged with damage")
+
+	# Move then attack flow: moving next to an enemy enters targeting phase.
+	main._restart_button.pressed.emit()
+	await process_frame
+	blue_warrior = _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
+	red_warrior = _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
+	red_warrior.row = 5
+	red_warrior.col = 1
+	main._sync_board()
+	main._update_ui()
+	await _click_board_view(main, 6, 2)
+	_check(not main.attack_targets_by_square.has(red_warrior.square_index()), "enemy at distance 2 is not targetable before moving")
+	await _click_board_view(main, 5, 2)
+	_check(blue_warrior.row == 5 and blue_warrior.col == 2, "warrior moved next to enemy")
+	_check(main.phase == TacticsMain.Phase.TARGETING and main.selected_unit == blue_warrior, "unit stays selected for attack after moving")
+	_check(main._status_label.text == "Ataca o espera", "status asks to attack or wait")
+	_check(main.attack_targets_by_square.has(red_warrior.square_index()), "enemy becomes targetable after moving")
+	await _click_board_view(main, 5, 1)
+	_check(red_warrior.hp == 18 and blue_warrior.done and main.phase == TacticsMain.Phase.NONE, "clicking red target after moving attacks")
+	_check(main.log_lines.has("Guerrero Azul ataca a Guerrero Rojo (-6 PV)"), "move-then-attack logged")
+
+	# Move then wait with Escape marks the unit done.
+	main._restart_button.pressed.emit()
+	await process_frame
+	blue_warrior = _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
+	red_warrior = _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
+	red_warrior.row = 5
+	red_warrior.col = 1
+	main._sync_board()
+	main._update_ui()
+	await _click_board_view(main, 6, 2)
+	await _click_board_view(main, 5, 2)
+	_check(main.phase == TacticsMain.Phase.TARGETING, "targeting phase before wait")
+	await _send_action("back")
+	_check(main.phase == TacticsMain.Phase.NONE and blue_warrior.done and not main._pause_layer.visible, "Escape waits instead of pausing during targeting")
+	_check(main.log_lines.has("Guerrero Azul espera"), "waiting is logged")
+	await _send_action("end_turn")
+	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "E key ends turn")
+
+	# Archer attacks from distance 2 through the UI.
+	main._restart_button.pressed.emit()
+	await process_frame
+	blue_archer = _find_unit(main.game, TM.BLUE, CS.ARCHER)
+	red_warrior = _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
+	red_warrior.row = 5
+	red_warrior.col = 2
+	main._sync_board()
+	main._update_ui()
+	await _click_board_view(main, 5, 4)
+	_check(main.selected_unit == blue_archer and main.attack_targets_by_square.has(red_warrior.square_index()), "archer targets enemy at distance 2")
+	await _click_board_view(main, 5, 2)
+	_check(red_warrior.hp == 19 and blue_archer.done, "archer attack deals 5 at range 2")
+
+	# Win condition and result overlay.
+	main._restart_button.pressed.emit()
+	await process_frame
+	var blue_units := main.game.living_units(TM.BLUE)
+	var red_units := main.game.living_units(TM.RED)
+	for red in red_units:
+		red.hp = 1
+	red_units[0].row = 5
+	red_units[0].col = 2
+	red_units[1].row = 5
+	red_units[1].col = 5
+	red_units[2].row = 5
+	red_units[2].col = 6
+	blue_units[0].row = 6
+	blue_units[0].col = 2
+	blue_units[1].row = 6
+	blue_units[1].col = 5
+	blue_units[2].row = 5
+	blue_units[2].col = 4
+	main._sync_board()
+	main._update_ui()
+	await _click_board_view(main, 6, 2)
+	await _click_board_view(main, 5, 2)
+	_check(not red_units[0].is_alive() and main.game.winner == -1, "first red unit defeated, match continues")
+	await _click_board_view(main, 6, 5)
+	await _click_board_view(main, 5, 5)
+	_check(not red_units[1].is_alive() and main.game.winner == -1, "second red unit defeated, match continues")
+	await _click_board_view(main, 5, 4)
+	_check(main.attack_targets_by_square.has(red_units[2].square_index()), "blue archer can target last red unit at distance 2")
+	await _click_board_view(main, 5, 6)
+	_check(not red_units[2].is_alive() and main.game.winner == TM.BLUE, "defeating last red unit gives blue the win")
+	_check(main._result_layer.visible and main._result_title.text == "¡VICTORIA DE AZUL!", "victory result overlay appears")
+	_check(main._result_subtitle.text.contains("enemigo") and main._status_label.text == "¡Victoria de Azul!", "result subtitle and status describe victory")
+	_check(main._end_turn_button.disabled, "end turn disabled after victory")
+	_check(main.log_lines.has("¡Victoria de Azul!"), "victory recorded in log")
+	_check(main.game.winner == TM.BLUE and main.board_view.game == main.game, "board stays bound to finished match")
+
+	main._result_new_button.pressed.emit()
+	await process_frame
+	_check(main.screen == TacticsMain.Screen.GAME and not main._result_layer.visible, "new match button hides result overlay")
+	_check(main.game.winner == -1 and main.game.turn_number == 1 and main.game.living_units().size() == 6, "new match resets six units and turn 1")
+	_check(main.log_lines == ["Turno 1 · Azul"], "new match resets log")
+
+	# Pause menu button opens pause, resume returns to game.
+	main._menu_button.pressed.emit()
+	await process_frame
+	_check(main._pause_layer.visible, "MENU HUD button opens pause")
+	main._pause_resume_button.pressed.emit()
+	_check(not main._pause_layer.visible and main.screen == TacticsMain.Screen.GAME, "resume returns to active match")
+
+	# New game key resets and goes back to menu path works.
+	await _send_action("new_game")
+	_check(main.game.turn_number == 1 and main.game.unit_at(6, 2) != null, "N action restarts match")
+
+	main.queue_free()
+	await process_frame
+	await process_frame

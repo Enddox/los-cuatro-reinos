@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dfdsxsd8cis4t"
-path="res://.godot/imported/white_bishop.png-84acf643ec20b32f49a2a66dca25efa4.ctex"
+uid="uid://84pkyammlcu1"
+path="res://.godot/imported/red_warrior.png-06bc3cb3fb03a927b9fa8f6485606a88.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pieces/white_bishop.png"
-dest_files=["res://.godot/imported/white_bishop.png-84acf643ec20b32f49a2a66dca25efa4.ctex"]
+source_file="res://assets/units/red_warrior.png"
+dest_files=["res://.godot/imported/red_warrior.png-06bc3cb3fb03a927b9fa8f6485606a88.ctex"]
 
 [params]
 

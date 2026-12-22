@@ -1,26 +1,37 @@
-# Chess
+# Los Cuatro Reinos
 
-Juego de ajedrez completo en Godot 4.7.2 (1280×720), local y sin dependencias externas. La interfaz y el tablero usan una cámara isométrica 2:1 de diorama pixel-art con piezas propias, inspirada en el estilo visual de los tácticos retro; todo el arte fue creado para este proyecto.
+Táctico PVP por turnos hecho en Godot 4.7.2, local y para dos jugadores en el mismo equipo. Solo hay dos clases, **Guerrero** y **Arquero**, y cada unidad únicamente puede moverse y usar su ataque básico. No hay IA, armas, habilidades ni objetos.
 
-## Qué incluye
+La vista es un diorama pixel-art isométrico 2:1 con piezas y escenarios propios, inspirado en el estilo visual de los tácticos retro.
 
-- **Reglas completas**: movimientos legales de todas las piezas, enroque corto y largo, captura al paso, promoción con elección entre dama, torre, alfil y caballo, jaque, jaque mate y ahogado.
-- **Tablas**: regla de 50 movimientos, triple repetición, material insuficiente y ahogado.
-- **Modos**: 2 jugadores en el mismo equipo y 1 jugador contra la CPU como blancas o como negras.
-- **CPU con tres niveles**: Easy (profundidad 1), Normal (profundidad 2) y Hard (profundidad 3, búsqueda alfa-beta con quiescencia en un hilo aparte para no congelar la interfaz).
-- **Interfaz**: tablero isométrico pixel-art con losas extruidas, musgo, sombras y piezas pixel-art originales de 24×24; selección por clic con casillas legales resaltadas, último movimiento y rey en jaque; historial en notación algebraica (SAN); deshacer; girar el tablero; pausa; menú; pantalla completa. El HUD usa paneles oscuros con bordes azules y acentos ámbar.
-- **Deshacer**: retrocede una jugada en 2 jugadores y la jugada humana más la respuesta de la CPU en modo CPU.
-- **Notación**: el motor genera SAN (incluye desambiguación, enroque, promoción, `+` y `#`) y exporta/importa FEN.
+## Cómo se juega
+
+- **Objetivo**: derrotar a todas las unidades del reino enemigo.
+- **Equipos**: Azul y Rojo se alternan los turnos en el mismo equipo.
+- **Turno**: selecciona una unidad lista y muévela a una casilla azul; después puedes atacar a un enemigo rojo si está en alcance. Si no quieres atacar, haz clic fuera de un objetivo o pulsa `Esc` para esperar. También puedes atacar sin moverte si ya tienes un enemigo en rojo.
+- **Fin del turno**: pulsa `FIN TURNO` o la tecla `E` cuando quieras; las unidades que no actuaron no se gastan.
+- **Terreno**: el agua y las rocas bloquean el movimiento. Los puentes de piedra son transitables. Los ataques no dependen de la línea de visión.
+- Cada unidad puede actuar una vez por turno (mover y atacar cuentan como una sola acción).
+
+### Clases
+
+| Clase | PV | ATQ | DEF | MOV | Alcance |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Guerrero | 24 | 9 | 3 | 4 | 1 (cuerpo a cuerpo) |
+| Arquero | 18 | 8 | 1 | 4 | 2 (a distancia, no puede atacar adyacente) |
+
+El daño de un ataque básico es `max(1, ATQ - DEF)`. Cada equipo empieza con 2 Guerreros y 1 Arquero.
 
 ## Controles
 
 | Acción | Control |
 | --- | --- |
-| Seleccionar pieza y mover | Clic en la pieza y clic en una casilla resaltada |
-| Deshacer | `U` o botón `UNDO` |
-| Nueva partida | `N` o botón `NEW` |
-| Girar tablero | `F` o botón `FLIP` |
-| Pausa / menú | `Esc` o botón `MENU` |
+| Seleccionar unidad / mover / atacar | Clic izquierdo |
+| Esperar o cancelar selección | `Esc` |
+| Pausa | `Esc` sin selección o botón `MENÚ` |
+| Fin del turno | Botón `FIN TURNO` o `E` |
+| Reiniciar partida | Botón `REINICIAR` o `N` |
+| Girar tablero | Botón `GIRAR` o `F` |
 | Pantalla completa | `F11` |
 | Salir desde el menú principal | `Esc` |
 
@@ -28,7 +39,7 @@ Juego de ajedrez completo en Godot 4.7.2 (1280×720), local y sin dependencias e
 
 ```powershell
 $godot = 'D:\Godot\Godot_v4.7.2-stable_win64_console.exe'
-$proj  = 'D:\Godot\Chess'
+$proj  = 'D:\Godot\LosCuatroReinos'
 
 # Importar recursos
 & $godot --headless --path $proj --editor --quit
@@ -36,52 +47,37 @@ $proj  = 'D:\Godot\Chess'
 # Jugar con ventana
 & 'D:\Godot\Godot_v4.7.2-stable_win64.exe' --path $proj
 
-# Reglas, IA, interfaz y flujo de escena
-& $godot --headless --path $proj --script res://tests/test_chess.gd
-
-# Perft profundo de posiciones de referencia
-& $godot --headless --path $proj --script res://tests/test_perft.gd
+# Tests headless
+& $godot --headless --path $proj --script res://tests/test_tactics.gd
 ```
 
 ## Estructura
 
-- `scripts/chess_engine.gd`: motor puro de reglas, generación de movimientos legales, FEN, SAN, historial, repeticiones y perft. Sin nodos.
-- `scripts/chess_move.gd`: datos de una jugada y sus banderas.
-- `scripts/chess_ai.gd`: evaluación material + tablas de posición y búsqueda alfa-beta con quiescencia.
-- `scripts/chess_style.gd`: paleta pixel-diorama y estilos de controles HUD.
-- `scripts/piece_art.gd`: carga de los sprites PNG de piezas con filtro nearest.
-- `scripts/board_view.gd`: cámara isométrica 2:1, losas, decoración de casillas, resaltados, piezas y picking por clic.
-- `scripts/chess_main.gd`: flujo de menú, partida, IA en hilo, promoción, pausa, resultado y HUD.
+- `scripts/tactics_game.gd`: reglas puras PVP, mapa, movimiento BFS, combate, turnos y victoria. Sin nodos ni IA.
+- `scripts/tactics_unit.gd`: datos de una unidad.
+- `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
+- `scripts/board_view.gd`: mapa isométrico 2:1, terreno, rocas, unidades, barras de vida y selección.
+- `scripts/game_style.gd`: paleta y estilos del HUD.
+- `scripts/tactics_main.gd`: flujo de menú, selección, ataques, pausa, resultado y HUD.
 - `scenes/main.tscn`: escena raíz de 1280×720.
-- `assets/pieces/*.png`: 12 sprites pixel-art originales de 24×24 (blancas y negras).
-- `tools/generate_piece_sprites.py`: generador local de los sprites con Pillow.
-- `tests/test_chess.gd`: pruebas headless de reglas, SAN, tablas, IA, picking isométrico y flujo de interfaz.
-- `tests/test_perft.gd`: perft de posiciones estándar (inicio, Kiwipete y posiciones 3 a 6).
+- `assets/units/*.png`: sprites pixel-art originales de Guerrero y Arquero para Azul y Rojo (24×24, escalados ×3).
+- `tools/generate_unit_sprites.py`: generador local de los sprites con Pillow.
+- `tests/test_tactics.gd`: pruebas headless de reglas, combate, turnos, picking isométrico y flujo de interfaz.
 
-## Arte y cámara
+## Arte
 
-El tablero se proyecta en isometría 2:1 (`HALF_W = 58`, `HALF_H = 33`) con una losa de 32 px de grosor, sombra, musgo y detalles pixelados. Las piezas son sprites de 24×24 escalados ×3 con filtro nearest, generados por `tools/generate_piece_sprites.py`. Para regenerarlos:
+Los sprites de unidades se generan con `tools/generate_unit_sprites.py` (Pillow) y se dibujan con filtro nearest. Para regenerarlos:
 
 ```powershell
-python tools/generate_piece_sprites.py
+python tools/generate_unit_sprites.py
 ```
 
 ## Validación
 
-- `test_chess.gd`: 239 comprobaciones, 0 fallos.
-- `test_perft.gd`:
-  - Inicio profundidad 4: 197281.
-  - Kiwipete profundidad 3: 97862.
-  - Posición 3 profundidad 4: 43238.
-  - Posición 4 profundidad 3: 9467.
-  - Posición 5 profundidad 3: 62379.
-  - Posición 6 profundidad 3: 89890.
+- `test_tactics.gd`: 225 comprobaciones, 0 fallos.
+- `--check-only` en los 6 scripts, importación headless y escena headless sin errores.
 
 ## Pendiente de prueba manual
 
-- Partidas completas en la ventana real con ratón y teclado, en especial la CPU en nivel Hard.
-- Revisión visual del escalado y de la pantalla completa en el monitor del usuario.
-
-## Fuera de alcance por ahora
-
-- Reloj de ajedrez, guardado de partidas, exportación PGN a la interfaz, análisis de posiciones y juego online.
+- Partidas PVP completas con ratón y teclado en la ventana real.
+- Valorar el equilibrio de daño, la claridad de los resaltados azul/rojo y el escalado en pantalla completa.
