@@ -322,6 +322,16 @@ func _click_square(main: ChessMain, square_name: String) -> void:
 	main._on_board_square_clicked(ChessEngine.parse_square(square_name))
 
 
+func _click_board_view(main: ChessMain, square_name: String) -> void:
+	var square := ChessEngine.parse_square(square_name)
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	event.position = main.board_view.square_center(square)
+	main.board_view._gui_input(event)
+	await process_frame
+
+
 func _test_scene_flow() -> void:
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	_check(scene != null, "main scene loads")
@@ -339,9 +349,13 @@ func _test_scene_flow() -> void:
 	_check(main.board_view.engine != null and main.board_view.engine.to_fen() == ChessEngine.START_FEN, "menu shows starting position behind overlay")
 	_check(main._menu_buttons.size() == 3 and main._difficulty_buttons.size() == 3, "menu has three modes and three difficulty buttons")
 	_check(main.difficulty == ChessMain.Difficulty.NORMAL and main._difficulty_buttons[1].button_pressed, "normal difficulty selected by default")
-	_check(main.board_view.size.x > 0.0 and main.board_view.square_at(Vector2(35.0, 35.0)) == 0, "board maps top-left click to a8")
+	_check(main.board_view.size.x > 0.0, "board view fills the window")
+	for sample_square in [0, 7, 27, 36, 56, 63]:
+		var center_point: Vector2 = main.board_view.square_center(sample_square)
+		_check(main.board_view.square_at(center_point) == sample_square, "isometric picking round-trips square %d" % sample_square)
 	main.board_view.flipped = true
-	_check(main.board_view.square_at(Vector2(35.0, 35.0)) == 63, "flipped board maps top-left click to h1")
+	var flipped_center: Vector2 = main.board_view.square_center(0)
+	_check(main.board_view.square_at(flipped_center) == 0, "flipped isometric board picks square 0 at its center")
 	main.board_view.flipped = false
 
 	main._difficulty_buttons[0].pressed.emit()
@@ -423,8 +437,9 @@ func _test_scene_flow() -> void:
 	_check(main._mode_label.text.contains("2 PLAYERS"), "mode label names two players")
 	_check(not main._ai_thinking, "no CPU turn in two-player mode")
 
-	_click_square(main, "e2")
-	_click_square(main, "e4")
+	await _click_board_view(main, "e2")
+	_check(main._selected_square == ChessEngine.parse_square("e2"), "isometric board click selects the pawn")
+	await _click_board_view(main, "e4")
 	_check(main.engine.history_san == ["e4"] and main.engine.side_to_move == ChessEngine.BLACK, "2P white move switches turn")
 	_click_square(main, "e7")
 	_click_square(main, "e5")

@@ -53,8 +53,7 @@ var _promotion_buttons: Dictionary = {}
 
 
 func _ready() -> void:
-	_build_header()
-	_build_side_panel()
+	_build_hud()
 	_build_menu_overlay()
 	_build_pause_overlay()
 	_build_result_overlay()
@@ -63,63 +62,118 @@ func _ready() -> void:
 	_show_menu()
 
 
-func _build_header() -> void:
-	var title := ChessStyle.make_label("CHESS", 36, ChessStyle.TEXT)
-	title.position = Vector2(64, 15)
-	title.size = Vector2(200, 48)
-	title.add_theme_font_override("font", ChessStyle.bold_font(0.85))
-	add_child(title)
-
-	var tag := ChessStyle.make_label("COMPLETE CHESS", 12, ChessStyle.ACCENT)
-	tag.position = Vector2(208, 41)
-	tag.size = Vector2(260, 20)
-	tag.add_theme_font_override("font", ChessStyle.bold_font(0.45))
-	add_child(tag)
-
-
-func _build_side_panel() -> void:
+func _make_hud_panel(panel_position: Vector2, panel_size: Vector2, margin_h: int = 12, margin_v: int = 10) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.position = Vector2(648, 80)
-	panel.size = Vector2(320, 560)
+	panel.position = panel_position
+	panel.size = panel_size
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", ChessStyle.flat(ChessStyle.PANEL, 14, ChessStyle.BORDER, 1, 0))
+	panel.add_theme_stylebox_override("panel", ChessStyle.flat(ChessStyle.PANEL, 3, ChessStyle.BORDER, 2, 0))
 	add_child(panel)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
+	margin.add_theme_constant_override("margin_left", margin_h)
+	margin.add_theme_constant_override("margin_right", margin_h)
+	margin.add_theme_constant_override("margin_top", margin_v)
+	margin.add_theme_constant_override("margin_bottom", margin_v)
 	panel.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 4)
 	margin.add_child(vbox)
+	return vbox
 
-	_status_label = ChessStyle.make_label("White to move", 22, ChessStyle.TEXT)
+
+func _build_hud() -> void:
+	# Top-left status HUD.
+	var status_box := _make_hud_panel(Vector2(16, 16), Vector2(360, 116), 14, 10)
+	var header_row := HBoxContainer.new()
+	status_box.add_child(header_row)
+	var brand := ChessStyle.make_label("CHESS", 20, ChessStyle.ACCENT_CYAN)
+	brand.add_theme_font_override("font", ChessStyle.bold_font(0.8))
+	header_row.add_child(brand)
+	var brand_spacer := Control.new()
+	brand_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_row.add_child(brand_spacer)
+	var tag := ChessStyle.make_label("COMPLETE RULES", 10, ChessStyle.TEXT_MUTED)
+	tag.add_theme_font_override("font", ChessStyle.bold_font(0.35))
+	header_row.add_child(tag)
+
+	_status_label = ChessStyle.make_label("White to move", 25, ChessStyle.TEXT)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.custom_minimum_size = Vector2(0, 30)
 	_status_label.add_theme_font_override("font", ChessStyle.bold_font(0.55))
-	vbox.add_child(_status_label)
+	status_box.add_child(_status_label)
 
 	_mode_label = ChessStyle.make_label("", 12, ChessStyle.TEXT_MUTED)
 	_mode_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(_mode_label)
+	status_box.add_child(_mode_label)
 
-	var separator := ColorRect.new()
-	separator.color = ChessStyle.BORDER
-	separator.custom_minimum_size = Vector2(0, 1)
-	vbox.add_child(separator)
+	# Action bar.
+	var action_box := _make_hud_panel(Vector2(16, 140), Vector2(360, 56), 8, 8)
+	action_box.add_theme_constant_override("separation", 0)
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 6)
+	action_box.add_child(action_row)
 
-	var moves_title := ChessStyle.make_label("MOVES", 12, ChessStyle.ACCENT)
-	moves_title.add_theme_font_override("font", ChessStyle.bold_font(0.45))
-	vbox.add_child(moves_title)
+	_undo_button = ChessStyle.make_button("UNDO", false, 0.0, 12, 36.0)
+	_undo_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_undo_button.tooltip_text = "Undo (U)"
+	_undo_button.pressed.connect(_on_undo_pressed)
+	action_row.add_child(_undo_button)
+
+	_flip_button = ChessStyle.make_button("FLIP", false, 0.0, 12, 36.0)
+	_flip_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_flip_button.tooltip_text = "Flip board (F)"
+	_flip_button.pressed.connect(_on_flip_pressed)
+	action_row.add_child(_flip_button)
+
+	_new_button = ChessStyle.make_button("NEW", true, 0.0, 12, 36.0)
+	_new_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_new_button.tooltip_text = "New game (N)"
+	_new_button.pressed.connect(_on_new_game_pressed)
+	action_row.add_child(_new_button)
+
+	_menu_button = ChessStyle.make_button("MENU", false, 0.0, 12, 36.0)
+	_menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_button.tooltip_text = "Pause (Esc)"
+	_menu_button.pressed.connect(_open_pause)
+	action_row.add_child(_menu_button)
+
+	# Top-right rules card.
+	var rules_box := _make_hud_panel(Vector2(1004, 16), Vector2(260, 208), 14, 12)
+	rules_box.add_theme_constant_override("separation", 5)
+	var rules_title := ChessStyle.make_label("RULES ACTIVE", 12, ChessStyle.ACCENT_CYAN)
+	rules_title.add_theme_font_override("font", ChessStyle.bold_font(0.5))
+	rules_box.add_child(rules_title)
+	var rules: Array[String] = [
+		"•  Castling & en passant",
+		"•  Promotion  Q / R / B / N",
+		"•  Check, mate & stalemate",
+		"•  50-move rule",
+		"•  Threefold repetition",
+		"•  Insufficient material",
+	]
+	for rule_text in rules:
+		var rule_label := ChessStyle.make_label(rule_text, 12, Color("9bd4ac"))
+		rules_box.add_child(rule_label)
+	var rules_spacer := Control.new()
+	rules_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rules_box.add_child(rules_spacer)
+	var rules_footer := ChessStyle.make_label("8 x 8  ·  DIORAMA BOARD", 10, ChessStyle.TEXT_DIM)
+	rules_box.add_child(rules_footer)
+
+	# Bottom-right move log.
+	var moves_box := _make_hud_panel(Vector2(1004, 432), Vector2(260, 262), 10, 10)
+	moves_box.add_theme_constant_override("separation", 6)
+	var moves_title := ChessStyle.make_label("MOVE LOG", 12, ChessStyle.ACCENT_CYAN)
+	moves_title.add_theme_font_override("font", ChessStyle.bold_font(0.5))
+	moves_box.add_child(moves_title)
 
 	var moves_panel := PanelContainer.new()
 	moves_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	moves_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	moves_panel.add_theme_stylebox_override("panel", ChessStyle.flat(ChessStyle.BG_SOFT, 8, ChessStyle.BORDER, 1, 8))
-	vbox.add_child(moves_panel)
+	moves_panel.add_theme_stylebox_override("panel", ChessStyle.flat(ChessStyle.BG_SOFT, 2, ChessStyle.BORDER, 1, 8))
+	moves_box.add_child(moves_panel)
 
 	_moves_scroll = ScrollContainer.new()
 	_moves_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -129,42 +183,22 @@ func _build_side_panel() -> void:
 	_moves_grid = GridContainer.new()
 	_moves_grid.columns = 3
 	_moves_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_moves_grid.add_theme_constant_override("h_separation", 6)
-	_moves_grid.add_theme_constant_override("v_separation", 4)
+	_moves_grid.add_theme_constant_override("h_separation", 5)
+	_moves_grid.add_theme_constant_override("v_separation", 3)
 	_moves_scroll.add_child(_moves_grid)
 
-	var row1 := HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 8)
-	vbox.add_child(row1)
-
-	_undo_button = ChessStyle.make_button("UNDO  U", false, 0.0, 14, 40.0)
-	_undo_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_undo_button.pressed.connect(_on_undo_pressed)
-	row1.add_child(_undo_button)
-
-	_flip_button = ChessStyle.make_button("FLIP  F", false, 0.0, 14, 40.0)
-	_flip_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_flip_button.pressed.connect(_on_flip_pressed)
-	row1.add_child(_flip_button)
-
-	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 8)
-	vbox.add_child(row2)
-
-	_new_button = ChessStyle.make_button("NEW  N", true, 0.0, 14, 40.0)
-	_new_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_new_button.pressed.connect(_on_new_game_pressed)
-	row2.add_child(_new_button)
-
-	_menu_button = ChessStyle.make_button("MENU", false, 0.0, 14, 40.0)
-	_menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_menu_button.pressed.connect(_open_pause)
-	row2.add_child(_menu_button)
+	# Bottom-left controls reminder.
+	var hint_box := _make_hud_panel(Vector2(16, 634), Vector2(360, 70), 12, 8)
+	hint_box.add_theme_constant_override("separation", 2)
+	var hint_primary := ChessStyle.make_label("CLICK a piece, then a highlighted tile", 12, ChessStyle.TEXT_MUTED)
+	hint_box.add_child(hint_primary)
+	var hint_secondary := ChessStyle.make_label("U Undo  ·  F Flip  ·  N New  ·  Esc Pause  ·  F11 Fullscreen", 11, ChessStyle.TEXT_DIM)
+	hint_box.add_child(hint_secondary)
 
 
 func _create_overlay(panel_width: float) -> Dictionary:
 	var layer := ColorRect.new()
-	layer.color = Color(0.018, 0.032, 0.048, 0.84)
+	layer.color = Color(0.012, 0.028, 0.042, 0.86)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.visible = false
 	add_child(layer)
@@ -176,7 +210,7 @@ func _create_overlay(panel_width: float) -> Dictionary:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(panel_width, 0)
-	panel.add_theme_stylebox_override("panel", ChessStyle.flat(ChessStyle.PANEL, 18, ChessStyle.BORDER_STRONG, 1, 0))
+	panel.add_theme_stylebox_override("panel", ChessStyle.flat(ChessStyle.PANEL, 4, ChessStyle.BORDER_STRONG, 2, 0))
 	center.add_child(panel)
 
 	var margin := MarginContainer.new()
