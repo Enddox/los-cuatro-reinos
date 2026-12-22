@@ -309,12 +309,33 @@ func _test_scene_flow() -> void:
 	_check(main._menu_layer.visible and not main._pause_layer.visible and not main._result_layer.visible, "menu overlay visible and others hidden")
 	_check(main._pause_layer != null and main._result_layer != null, "pause and result overlays exist")
 	_check(main.board_view.game == main.game and main.board_view.game.units.size() == 6, "board view bound to six-unit game")
-	_check(main.board_view.square_at(main.board_view.square_center(0)) == 0, "isometric picking works for top square")
-	for sample in [0, 7, 27, 36, 56, 63]:
-		_check(main.board_view.square_at(main.board_view.square_center(sample)) == sample, "isometric picking round-trips square %d" % sample)
-	main.board_view.flipped = true
-	_check(main.board_view.square_at(main.board_view.square_center(63)) == 63, "flipped isometric picking round-trips bottom square")
+	const PICK_OFFSETS: Array[Vector2] = [
+		Vector2.ZERO,
+		Vector2(-20.0, -8.0),
+		Vector2(20.0, 8.0),
+		Vector2(-20.0, 8.0),
+		Vector2(20.0, -8.0),
+		Vector2(0.0, 16.0),
+		Vector2(0.0, -16.0),
+	]
+	for test_flipped in [false, true]:
+		main.board_view.flipped = test_flipped
+		for square in 64:
+			var center: Vector2 = main.board_view.square_center(square)
+			var all_inside := true
+			for offset in PICK_OFFSETS:
+				if main.board_view.square_at(center + offset) != square:
+					all_inside = false
+					break
+			_check(all_inside, "isometric picking stays in square %d (flipped=%s)" % [square, str(test_flipped)])
 	main.board_view.flipped = false
+	_check(main.board_view.square_at(Vector2(10.0, 10.0)) == -1, "point outside board returns -1")
+	_check(main.board_view.square_at(main.board_view.square_center(27) + Vector2(20.0, 8.0)) == 27, "offset inside tile 27 stays on tile 27")
+	var hover_event := InputEventMouseMotion.new()
+	hover_event.position = main.board_view.square_center(27) + Vector2(20.0, 8.0)
+	main.board_view._gui_input(hover_event)
+	_check(main.board_view.hover_square == 27, "hovering lower-right area highlights the same tile")
+	main.board_view.hover_square = -1
 
 	main._menu_play_button.pressed.emit()
 	await process_frame

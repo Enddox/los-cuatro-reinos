@@ -131,8 +131,8 @@ func square_center(square: int) -> Vector2:
 func square_at(point: Vector2) -> int:
 	var u := (point.x - ORIGIN.x) / HALF_W
 	var v := (point.y - ORIGIN.y) / HALF_H
-	var display_col := int(floor((u + v - 1.0) * 0.5))
-	var display_row := int(floor((v - 1.0 - u) * 0.5))
+	var display_col := floori((u + v) * 0.5)
+	var display_row := floori((v - u) * 0.5)
 	if display_row < 0 or display_row > 7 or display_col < 0 or display_col > 7:
 		return -1
 	return _square_from_display(display_row, display_col)

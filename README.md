@@ -74,7 +74,7 @@ python tools/generate_unit_sprites.py
 
 ## Validación
 
-- `test_tactics.gd`: 225 comprobaciones, 0 fallos.
+- `test_tactics.gd`: 348 comprobaciones, 0 fallos (incluye picking isométrico en 64 casillas, con 7 puntos interiores por casilla, tablero normal y girado, hover y clic).
 - `--check-only` en los 6 scripts, importación headless y escena headless sin errores.
 
 ## Pendiente de prueba manual
