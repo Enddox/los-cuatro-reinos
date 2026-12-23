@@ -76,6 +76,8 @@ var attack_targets: Dictionary = {}
 var hover_square: int = -1
 var flipped: bool = false
 
+var shake_strength: float = 1.0
+var reduce_flash: bool = false
 var _move_anims: Dictionary = {}
 var _hit_square: int = -1
 var _hit_timer: float = 0.0
@@ -255,7 +257,7 @@ func play_move_animation(unit: TacticsUnit, from_row: int, from_col: int, to_row
 func play_attack_feedback(square: int, damage: int, defeated: bool) -> void:
 	_hit_square = square
 	_hit_timer = HIT_FLASH_DURATION
-	_trauma = 0.78 if defeated else 0.48
+	_trauma = (0.78 if defeated else 0.48) * shake_strength
 	var center := square_center(square)
 	_popups.append({
 		"text": "-%d" % damage,
@@ -468,8 +470,9 @@ func _draw_highlights() -> void:
 	if _hit_timer > 0.0 and _hit_square >= 0:
 		var hit_center := square_center(_hit_square)
 		var flash_alpha := clampf(_hit_timer / HIT_FLASH_DURATION, 0.0, 1.0)
-		draw_colored_polygon(_diamond(hit_center), Color(1.0, 0.86, 0.62, 0.20 + 0.35 * flash_alpha))
-		draw_polyline(_closed(_diamond(hit_center, HALF_W - 2.0, HALF_H - 1.0)), Color(1.0, 0.92, 0.78, 0.35 + 0.65 * flash_alpha), 3.0, false)
+		var flash_scale := 0.35 if reduce_flash else 1.0
+		draw_colored_polygon(_diamond(hit_center), Color(1.0, 0.86, 0.62, (0.20 + 0.35 * flash_alpha) * flash_scale))
+		draw_polyline(_closed(_diamond(hit_center, HALF_W - 2.0, HALF_H - 1.0)), Color(1.0, 0.92, 0.78, (0.35 + 0.65 * flash_alpha) * flash_scale), 3.0, false)
 
 
 func _draw_props_and_units() -> void:
@@ -560,6 +563,7 @@ func _draw_unit(unit: TacticsUnit, center: Vector2, hop: Vector2 = Vector2.ZERO)
 		var modulate := Color(1.0, 1.0, 1.0, 1.0) if not unit.done else Color(0.52, 0.58, 0.64, 0.92)
 		if _hit_timer > 0.0 and _hit_square == unit.square_index():
 			var flash := clampf(_hit_timer / HIT_FLASH_DURATION, 0.0, 1.0)
+			flash *= 0.35 if reduce_flash else 1.0
 			modulate = modulate.lerp(Color(2.1, 1.55, 1.35, 1.0), flash)
 		draw_texture_rect(texture, Rect2(top_left, Vector2(SPRITE_SIZE, SPRITE_SIZE)), false, modulate)
 	_draw_health_bar(unit, visual_center)

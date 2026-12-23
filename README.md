@@ -34,6 +34,7 @@ El daño de un ataque básico es `max(1, ATQ - DEF)`. Cada equipo empieza con 2 
 | Girar tablero | Botón `GIRAR` o `F` |
 | Silenciar / activar audio | `M` |
 | Pantalla completa | `F11` |
+| Ajustes | Botón `AJUSTES` en el menú o la pausa |
 | Salir desde el menú principal | `Esc` |
 
 ## Cómo ejecutarlo
@@ -59,7 +60,8 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 - `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
 - `scripts/board_view.gd`: mapa isométrico 2:1, terreno, rocas, unidades, barras de vida, animación de movimiento, feedback de golpe y selección.
 - `scripts/game_style.gd`: paleta y estilos del HUD.
-- `scripts/tactics_main.gd`: flujo de menú, selección, ataques, audio, pausa, resultado y HUD.
+- `scripts/settings_store.gd`: carga/guardado JSON versionado y seguro de los ajustes.
+- `scripts/tactics_main.gd`: flujo de menú, selección, ataques, audio, pausa, resultado, ajustes y HUD.
 - `scenes/main.tscn`: escena raíz de 1280×720.
 - `assets/units/*.png`: sprites pixel-art originales de Guerrero y Arquero para Azul y Rojo (24×24, escalados ×3).
 - `assets/audio/*.wav`: tema original en bucle y efectos de sonido generados localmente.
@@ -74,9 +76,22 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 - **Feedback**: las unidades saltan al moverse; los ataques muestran daño flotante, partículas, destello en la casilla, flash en la unidad y sacudida corta del tablero.
 - **Arte**: regenerar sprites con `python tools/generate_unit_sprites.py`; regenerar audio con `python tools/generate_audio.py`.
 
+## Ajustes
+
+El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro pestañas. Los cambios se guardan en `user://settings.json` con escritura segura y copia `.bak`, y se aplican al instante.
+
+| Pestaña | Opciones |
+| --- | --- |
+| Audio | Volumen general, música, efectos y silenciar todo (`M`) |
+| Vídeo | Pantalla completa (`F11`) y V-Sync |
+| Juego | Sacudida de pantalla (0–100 %) y reducir destellos |
+| Controles | Reasignar `Fin del turno`, `Girar tablero`, `Nueva partida`, `Silenciar audio` y `Pantalla completa`; si una tecla ya está usada, se intercambian |
+
+`RESTABLECER` devuelve todos los ajustes y teclas a los valores de fábrica. Clic, `Esc` y `Enter`/`Espacio` quedan fijos para mover, atacar, pausar y confirmar.
+
 ## Validación
 
-- `test_tactics.gd`: 362 comprobaciones, 0 fallos (incluye buses de audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento y feedback de ataque).
+- `test_tactics.gd`: 409 comprobaciones, 0 fallos (incluye ajustes, persistencia, rebinding con conflicto, audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento y feedback de ataque).
 - `--check-only` en los 6 scripts, importación headless y escena headless sin errores.
 - Revisión visual en ventana real del menú, banner de turno, movimiento y golpe.
 

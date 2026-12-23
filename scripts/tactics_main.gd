@@ -25,9 +25,21 @@ const SFX_BUS := &"SFX"
 const MUSIC_BUS_LINEAR := 0.30
 const MUSIC_BUS_DUCKED_LINEAR := 0.14
 const SFX_BUS_LINEAR := 0.85
+const MUSIC_DUCK_FACTOR := 0.46
+const RESERVED_KEYS: Array[int] = [
+	KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB,
+]
+const REBIND_LABELS := {
+	&"end_turn": "Fin del turno",
+	&"flip": "Girar tablero",
+	&"new_game": "Nueva partida",
+	&"mute": "Silenciar audio",
+	&"toggle_fullscreen": "Pantalla completa",
+}
 
 @onready var board_view: TacticsBoardView = $BoardView
 
+var settings_path: String = SettingsStore.DEFAULT_PATH
 var game := TacticsGame.new()
 var screen: Screen = Screen.MENU
 var phase: Phase = Phase.NONE
@@ -51,19 +63,38 @@ var _menu_button: Button
 
 var _menu_layer: ColorRect
 var _menu_play_button: Button
+var _menu_settings_button: Button
+var _menu_hint_label: Label
 var _pause_layer: ColorRect
 var _pause_resume_button: Button
+var _pause_settings_button: Button
 var _result_layer: ColorRect
 var _result_title: Label
 var _result_subtitle: Label
 var _result_new_button: Button
 
+var _hint_secondary: Label
 var _hint_tertiary: Label
 var _turn_banner: Label
 var _banner_tween: Tween = null
 var _audio_muted: bool = false
 var _quitting: bool = false
 var _sfx_rng := RandomNumberGenerator.new()
+var _settings: Dictionary = {}
+var _settings_dirty: bool = false
+var _settings_save_timer: Timer = null
+var _music_ducked: bool = false
+var _settings_layer: ColorRect
+var _settings_prev_focus: Control = null
+var _settings_tab: int = 0
+var _settings_tab_buttons: Array[Button] = []
+var _settings_tab_panels: Array[Control] = []
+var _settings_sliders: Dictionary = {}
+var _settings_value_labels: Dictionary = {}
+var _settings_toggles: Dictionary = {}
+var _settings_key_buttons: Dictionary = {}
+var _rebind_status_label: Label
+var _rebind_action: StringName = &""
 var _music_player: AudioStreamPlayer
 var _ui_click_player: AudioStreamPlayer
 var _select_player: AudioStreamPlayer
@@ -79,12 +110,18 @@ var _audio_players: Array[AudioStreamPlayer] = []
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	_sfx_rng.seed = 20261222
+	_load_settings()
+	_apply_keybindings()
 	_build_hud()
 	_build_turn_banner()
 	_setup_audio()
 	_build_menu_overlay()
 	_build_pause_overlay()
 	_build_result_overlay()
+	_build_settings_overlay()
+	_setup_settings_save_timer()
+	_apply_accessibility_settings()
+	_apply_video_settings()
 	board_view.square_clicked.connect(_on_board_square_clicked)
 	_show_menu()
 
@@ -98,6 +135,7 @@ func _quit_game() -> void:
 	if _quitting:
 		return
 	_quitting = true
+	_flush_settings_save()
 	_clear_turn_banner()
 	for player in _audio_players:
 		if player != null:
@@ -107,11 +145,165 @@ func _quit_game() -> void:
 
 
 func _exit_tree() -> void:
+	_flush_settings_save()
 	for player in _audio_players:
 		if player != null:
 			player.stop()
 			player.stream = null
 	_audio_players.clear()
+
+
+func _load_settings() -> void:
+	_settings = SettingsStore.load_settings(settings_path)
+	_audio_muted = bool(_settings["audio"]["muted"])
+
+
+func _save_settings() -> void:
+	if _settings.is_empty():
+		return
+	var error: Error = SettingsStore.save_settings(_settings, settings_path)
+	_settings_dirty = false
+	if error != OK:
+		push_warning("No se pudo guardar %s: %s" % [settings_path, error_string(error)])
+
+
+func _settings_are_dirty() -> bool:
+	return _settings_dirty
+
+
+func _mark_settings_dirty() -> void:
+	_settings_dirty = true
+	if _settings_save_timer == null:
+		return
+	if _settings_save_timer.is_stopped():
+		_settings_save_timer.start()
+	else:
+		_settings_save_timer.start()
+
+
+func _flush_settings_save() -> void:
+	if _settings_dirty:
+		_save_settings()
+
+
+func _setup_settings_save_timer() -> void:
+	_settings_save_timer = Timer.new()
+	_settings_save_timer.one_shot = true
+	_settings_save_timer.wait_time = 0.25
+	_settings_save_timer.timeout.connect(_flush_settings_save)
+	add_child(_settings_save_timer)
+
+
+func _apply_audio_settings() -> void:
+	var master_index := AudioServer.get_bus_index(&"Master")
+	if master_index != -1:
+		var master_gain := pow(clampf(float(_settings["audio"]["master"]) / 100.0, 0.0, 1.0), 2.0)
+		AudioServer.set_bus_mute(master_index, master_gain <= 0.0)
+		AudioServer.set_bus_volume_linear(master_index, maxf(master_gain, 0.0001))
+	var music_index := AudioServer.get_bus_index(MUSIC_BUS)
+	if music_index != -1:
+		var music_gain := pow(clampf(float(_settings["audio"]["music"]) / 100.0, 0.0, 1.0), 2.0)
+		if _music_ducked:
+			music_gain *= MUSIC_DUCK_FACTOR
+		AudioServer.set_bus_mute(music_index, _audio_muted or music_gain <= 0.0)
+		AudioServer.set_bus_volume_linear(music_index, maxf(music_gain, 0.0001))
+	var sfx_index := AudioServer.get_bus_index(SFX_BUS)
+	if sfx_index != -1:
+		var sfx_gain := pow(clampf(float(_settings["audio"]["sfx"]) / 100.0, 0.0, 1.0), 2.0)
+		AudioServer.set_bus_mute(sfx_index, _audio_muted or sfx_gain <= 0.0)
+		AudioServer.set_bus_volume_linear(sfx_index, maxf(sfx_gain, 0.0001))
+	_update_hint_labels()
+
+
+func _apply_accessibility_settings() -> void:
+	if board_view == null:
+		return
+	board_view.shake_strength = clampf(float(_settings["accessibility"]["shake"]) / 100.0, 0.0, 1.0)
+	board_view.reduce_flash = bool(_settings["accessibility"]["reduce_flash"])
+
+
+func _apply_video_settings() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if bool(_settings["video"]["fullscreen"]):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_vsync_mode(
+			DisplayServer.VSYNC_ENABLED if bool(_settings["video"]["vsync"]) else DisplayServer.VSYNC_DISABLED
+	)
+
+
+func _settings_key(action: StringName) -> int:
+	var controls: Dictionary = _settings.get("controls", {})
+	return int(controls.get(String(action), int(SettingsStore.DEFAULT_KEYS.get(String(action), 0))))
+
+
+func _key_label(keycode: int) -> String:
+	var label := OS.get_keycode_string(keycode)
+	return label if not label.is_empty() else "?"
+
+
+func _apply_keybindings() -> void:
+	for action in SettingsStore.REBINDABLE_ACTIONS:
+		_bind_action_key(action, _settings_key(action))
+
+
+func _bind_action_key(action: StringName, keycode: int) -> void:
+	if keycode <= 0:
+		return
+	var updated := false
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			var key_event := event as InputEventKey
+			key_event.physical_keycode = keycode
+			key_event.keycode = 0
+			key_event.unicode = 0
+			updated = true
+			break
+	if not updated:
+		var key_event := InputEventKey.new()
+		key_event.physical_keycode = keycode
+		InputMap.action_add_event(action, key_event)
+
+
+func _assign_rebind(action: StringName, new_key: int) -> bool:
+	if RESERVED_KEYS.has(new_key):
+		_rebind_status_label.text = "Tecla reservada para menús. Elige otra."
+		return false
+	var controls: Dictionary = _settings["controls"]
+	var old_key := _settings_key(action)
+	if new_key == old_key:
+		_rebind_status_label.text = "%s: %s (sin cambios)" % [REBIND_LABELS[action], _key_label(new_key)]
+		return true
+	for other in SettingsStore.REBINDABLE_ACTIONS:
+		if other == action:
+			continue
+		if _settings_key(other) == new_key:
+			controls[String(other)] = old_key
+			_bind_action_key(other, old_key)
+			break
+	controls[String(action)] = new_key
+	_bind_action_key(action, new_key)
+	_rebind_status_label.text = "%s: %s" % [REBIND_LABELS[action], _key_label(new_key)]
+	_refresh_settings_controls()
+	_update_hint_labels()
+	_save_settings()
+	return true
+
+
+func _reset_settings_defaults() -> void:
+	_settings = SettingsStore.defaults()
+	_audio_muted = bool(_settings["audio"]["muted"])
+	_rebind_action = &""
+	_apply_keybindings()
+	_apply_audio_settings()
+	_apply_accessibility_settings()
+	_apply_video_settings()
+	_refresh_settings_controls()
+	_rebind_status_label.text = "Ajustes restablecidos."
+	_update_hint_labels()
+	_save_settings()
 
 
 func _make_hud_panel(panel_position: Vector2, panel_size: Vector2, margin_h: int = 12, margin_v: int = 10) -> VBoxContainer:
@@ -224,8 +416,8 @@ func _build_hud() -> void:
 	hint_box.add_theme_constant_override("separation", 2)
 	var hint_primary := GameStyle.make_label("CLIC: elige unidad y casilla azul o enemigo rojo", 11, GameStyle.TEXT_MUTED)
 	hint_box.add_child(hint_primary)
-	var hint_secondary := GameStyle.make_label("Esc: esperar / cancelar / pausa  ·  E: fin del turno", 11, GameStyle.TEXT_DIM)
-	hint_box.add_child(hint_secondary)
+	_hint_secondary = GameStyle.make_label("Esc: esperar / cancelar / pausa  ·  E: fin del turno", 11, GameStyle.TEXT_DIM)
+	hint_box.add_child(_hint_secondary)
 	_hint_tertiary = GameStyle.make_label("N: reiniciar  ·  F: girar  ·  M: sonido  ·  F11: pantalla completa", 11, GameStyle.TEXT_DIM)
 	hint_box.add_child(_hint_tertiary)
 
@@ -294,7 +486,7 @@ func _setup_audio() -> void:
 	_defeat_player = _create_audio_player("Defeat", DEFEAT_STREAM, SFX_BUS)
 	_turn_player = _create_audio_player("Turn", TURN_STREAM, SFX_BUS)
 	_victory_player = _create_audio_player("Victory", VICTORY_STREAM, SFX_BUS)
-	_update_audio_hint()
+	_apply_audio_settings()
 
 
 func _create_audio_player(node_name: String, stream: AudioStream, bus: StringName, polyphony: int = 2) -> AudioStreamPlayer:
@@ -323,30 +515,41 @@ func _play_music() -> void:
 
 
 func _duck_music(ducked: bool) -> void:
-	var index := AudioServer.get_bus_index(MUSIC_BUS)
-	if index == -1:
-		return
-	AudioServer.set_bus_volume_linear(index, MUSIC_BUS_DUCKED_LINEAR if ducked else MUSIC_BUS_LINEAR)
+	_music_ducked = ducked
+	_apply_audio_settings()
 
 
 func _toggle_audio_muted() -> void:
-	_audio_muted = not _audio_muted
-	for bus in [MUSIC_BUS, SFX_BUS]:
-		var index := AudioServer.get_bus_index(bus)
-		if index != -1:
-			AudioServer.set_bus_mute(index, _audio_muted)
-	_update_audio_hint()
-	if not _audio_muted:
+	_set_audio_muted(not _audio_muted)
+
+
+func _set_audio_muted(muted: bool) -> void:
+	_audio_muted = muted
+	_settings["audio"]["muted"] = muted
+	_apply_audio_settings()
+	_refresh_settings_controls()
+	_save_settings()
+	if not muted:
 		_play_sfx(_ui_click_player, 0.02)
 
 
-func _update_audio_hint() -> void:
-	if _hint_tertiary == null:
-		return
-	if _audio_muted:
-		_hint_tertiary.text = "N: reiniciar  ·  F: girar  ·  M: activar sonido  ·  F11"
-	else:
-		_hint_tertiary.text = "N: reiniciar  ·  F: girar  ·  M: silenciar  ·  F11: pantalla completa"
+func _update_hint_labels() -> void:
+	var end_key := _key_label(_settings_key(&"end_turn"))
+	var new_key := _key_label(_settings_key(&"new_game"))
+	var flip_key := _key_label(_settings_key(&"flip"))
+	var mute_key := _key_label(_settings_key(&"mute"))
+	var full_key := _key_label(_settings_key(&"toggle_fullscreen"))
+	if _hint_secondary != null:
+		_hint_secondary.text = "Esc: esperar / cancelar / pausa  ·  %s: fin del turno" % end_key
+	if _hint_tertiary != null:
+		var mute_verb := "activar sonido" if _audio_muted else "silenciar"
+		_hint_tertiary.text = "%s: reiniciar  ·  %s: girar  ·  %s: %s  ·  %s: pantalla" % [new_key, flip_key, mute_key, mute_verb, full_key]
+	if _menu_hint_label != null:
+		_menu_hint_label.text = (
+			"Clic para mover y atacar  ·  Esc pausa/cancelar  ·  %s fin del turno\n" % end_key
+			+ "%s reiniciar  ·  %s girar  ·  %s sonido  ·  F11 pantalla completa\n" % [new_key, flip_key, mute_key]
+			+ "Esc en este menú cierra el juego"
+		)
 
 
 func _create_overlay(panel_width: float) -> Dictionary:
@@ -405,6 +608,10 @@ func _build_menu_overlay() -> void:
 	_menu_play_button.pressed.connect(_on_menu_play_pressed)
 	vbox.add_child(_menu_play_button)
 
+	_menu_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 16, 42.0)
+	_menu_settings_button.pressed.connect(_on_menu_settings_pressed)
+	vbox.add_child(_menu_settings_button)
+
 	var rules_title := GameStyle.make_label("CÓMO SE JUEGA", 12, GameStyle.ACCENT_CYAN)
 	rules_title.add_theme_font_override("font", GameStyle.bold_font(0.45))
 	vbox.add_child(rules_title)
@@ -425,14 +632,14 @@ func _build_menu_overlay() -> void:
 	bottom_spacer.custom_minimum_size = Vector2(0, 4)
 	vbox.add_child(bottom_spacer)
 
-	var hint := GameStyle.make_label(
+	_menu_hint_label = GameStyle.make_label(
 			"Clic para mover y atacar  ·  Esc pausa/cancelar  ·  E fin del turno\nN reiniciar  ·  F girar  ·  M sonido  ·  F11 pantalla completa\nEsc en este menú cierra el juego",
 			12,
 			GameStyle.TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_CENTER
 	)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(hint)
+	_menu_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_menu_hint_label)
 
 
 func _build_pause_overlay() -> void:
@@ -450,6 +657,10 @@ func _build_pause_overlay() -> void:
 	_pause_resume_button = GameStyle.make_button("CONTINUAR", true, 0.0, 17, 46.0)
 	_pause_resume_button.pressed.connect(_close_pause)
 	vbox.add_child(_pause_resume_button)
+
+	_pause_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 17, 46.0)
+	_pause_settings_button.pressed.connect(_on_pause_settings_pressed)
+	vbox.add_child(_pause_settings_button)
 
 	var restart_button := GameStyle.make_button("REINICIAR PARTIDA", false, 0.0, 17, 46.0)
 	restart_button.pressed.connect(_on_restart_pressed)
@@ -486,6 +697,336 @@ func _build_result_overlay() -> void:
 	vbox.add_child(main_menu_button)
 
 
+func _build_settings_overlay() -> void:
+	var built := _create_overlay(820.0)
+	_settings_layer = built["layer"] as ColorRect
+	var vbox := built["vbox"] as VBoxContainer
+	vbox.add_theme_constant_override("separation", 10)
+
+	var title := GameStyle.make_label("AJUSTES", 38, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	title.add_theme_font_override("font", GameStyle.bold_font(0.85))
+	vbox.add_child(title)
+
+	var subtitle := GameStyle.make_label("AUDIO  ·  VÍDEO  ·  JUEGO  ·  CONTROLES", 12, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	subtitle.add_theme_font_override("font", GameStyle.bold_font(0.4))
+	vbox.add_child(subtitle)
+
+	var tabs_row := HBoxContainer.new()
+	tabs_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(tabs_row)
+	var tab_names: Array[String] = ["AUDIO", "VÍDEO", "JUEGO", "CONTROLES"]
+	for index in 4:
+		var tab_button := GameStyle.make_toggle_button(tab_names[index], 13)
+		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab_button.pressed.connect(_on_settings_tab_pressed.bind(index))
+		tabs_row.add_child(tab_button)
+		_settings_tab_buttons.append(tab_button)
+
+	var content_panel := PanelContainer.new()
+	content_panel.custom_minimum_size = Vector2(0, 326)
+	content_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_panel.add_theme_stylebox_override("panel", GameStyle.flat(GameStyle.BG_SOFT, 2, GameStyle.BORDER, 1, 16))
+	vbox.add_child(content_panel)
+
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, 294)
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_panel.add_child(holder)
+
+	for _index in 4:
+		var tab_panel := VBoxContainer.new()
+		tab_panel.add_theme_constant_override("separation", 12)
+		tab_panel.visible = false
+		holder.add_child(tab_panel)
+		tab_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_settings_tab_panels.append(tab_panel)
+
+	# Audio tab.
+	var audio_tab := _settings_tab_panels[0] as VBoxContainer
+	_add_settings_slider(audio_tab, "master", "Volumen general")
+	_add_settings_slider(audio_tab, "music", "Música")
+	_add_settings_slider(audio_tab, "sfx", "Efectos de sonido")
+	_add_settings_toggle(audio_tab, "muted", "Silenciar todo (M)")
+	var audio_note := GameStyle.make_label(
+			"El volumen se aplica al instante. La música baja durante la pausa.",
+			12,
+			GameStyle.TEXT_MUTED
+	)
+	audio_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	audio_tab.add_child(audio_note)
+
+	# Video tab.
+	var video_tab := _settings_tab_panels[1] as VBoxContainer
+	_add_settings_toggle(video_tab, "fullscreen", "Pantalla completa")
+	_add_settings_toggle(video_tab, "vsync", "Sincronización vertical (V-Sync)")
+	var video_note := GameStyle.make_label(
+			"Ventana 1280 × 720 con escalado adaptable. F11 también alterna pantalla completa.",
+			12,
+			GameStyle.TEXT_MUTED
+	)
+	video_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	video_tab.add_child(video_note)
+
+	# Game accessibility tab.
+	var game_tab := _settings_tab_panels[2] as VBoxContainer
+	_add_settings_slider(game_tab, "shake", "Sacudida de pantalla")
+	_add_settings_toggle(game_tab, "reduce_flash", "Reducir destellos")
+	var game_note := GameStyle.make_label(
+			"Ajustes de accesibilidad para el feedback de combate. El daño y los avisos siguen siendo visibles.",
+			12,
+			GameStyle.TEXT_MUTED
+	)
+	game_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	game_tab.add_child(game_note)
+
+	# Controls tab.
+	var controls_tab := _settings_tab_panels[3] as VBoxContainer
+	controls_tab.add_theme_constant_override("separation", 8)
+	var fixed_note := GameStyle.make_label(
+			"Fijos: Clic = mover/atacar · Esc = esperar/cancelar/pausa · Enter/Espacio = confirmar",
+			12,
+			GameStyle.TEXT_MUTED
+	)
+	fixed_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls_tab.add_child(fixed_note)
+	for action in SettingsStore.REBINDABLE_ACTIONS:
+		_add_settings_key_row(controls_tab, action)
+	_rebind_status_label = GameStyle.make_label(
+			"Pulsa un botón de tecla para reasignarla. Esc cancela.",
+			12,
+			GameStyle.TEXT_MUTED
+	)
+	_rebind_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls_tab.add_child(_rebind_status_label)
+
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 10)
+	vbox.add_child(footer)
+	var footer_spacer := Control.new()
+	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(footer_spacer)
+	var reset_button := GameStyle.make_button("RESTABLECER", false, 170.0, 15, 42.0)
+	reset_button.pressed.connect(_on_settings_reset_pressed)
+	footer.add_child(reset_button)
+	var close_button := GameStyle.make_button("CERRAR", true, 170.0, 15, 42.0)
+	close_button.pressed.connect(_close_settings)
+	footer.add_child(close_button)
+	_refresh_settings_controls()
+
+
+func _add_settings_slider(parent: VBoxContainer, key: String, label_text: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	parent.add_child(row)
+	var label := GameStyle.make_label(label_text, 14, GameStyle.TEXT)
+	label.custom_minimum_size.x = 190.0
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 100.0
+	slider.step = 1.0
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size = Vector2(0.0, 28.0)
+	slider.value = _settings_slider_value(key)
+	slider.value_changed.connect(_on_settings_slider_changed.bind(key))
+	row.add_child(slider)
+	var value_label := GameStyle.make_label("%d%%" % int(round(slider.value)), 13, GameStyle.ACCENT)
+	value_label.custom_minimum_size.x = 56.0
+	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(value_label)
+	_settings_sliders[key] = slider
+	_settings_value_labels[key] = value_label
+
+
+func _add_settings_toggle(parent: VBoxContainer, key: String, label_text: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	parent.add_child(row)
+	var label := GameStyle.make_label(label_text, 14, GameStyle.TEXT)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var button := GameStyle.make_toggle_button("NO", 13)
+	button.custom_minimum_size = Vector2(110.0, 36.0)
+	button.pressed.connect(_on_settings_toggle_pressed.bind(key))
+	row.add_child(button)
+	_settings_toggles[key] = button
+
+
+func _add_settings_key_row(parent: VBoxContainer, action: StringName) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	parent.add_child(row)
+	var label := GameStyle.make_label(String(REBIND_LABELS.get(action, String(action))), 13, GameStyle.TEXT)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var button := GameStyle.make_button(_key_label(_settings_key(action)), false, 190.0, 12, 32.0)
+	button.pressed.connect(_on_rebind_button_pressed.bind(action))
+	row.add_child(button)
+	_settings_key_buttons[String(action)] = button
+
+
+func _settings_slider_value(key: String) -> float:
+	if key == "shake":
+		return float(_settings["accessibility"]["shake"])
+	return float(_settings["audio"][key])
+
+
+func _settings_toggle_value(key: String) -> bool:
+	match key:
+		"muted": return bool(_settings["audio"]["muted"])
+		"fullscreen": return bool(_settings["video"]["fullscreen"])
+		"vsync": return bool(_settings["video"]["vsync"])
+		"reduce_flash": return bool(_settings["accessibility"]["reduce_flash"])
+	return false
+
+
+func _refresh_settings_tabs() -> void:
+	for index in _settings_tab_buttons.size():
+		_settings_tab_buttons[index].set_pressed_no_signal(index == _settings_tab)
+		_settings_tab_panels[index].visible = index == _settings_tab
+
+
+func _refresh_settings_controls() -> void:
+	if _settings.is_empty():
+		return
+	for key in _settings_sliders.keys():
+		var slider: HSlider = _settings_sliders[key]
+		var value := _settings_slider_value(str(key))
+		slider.set_value_no_signal(value)
+		var value_label: Label = _settings_value_labels[key]
+		value_label.text = "%d%%" % int(round(value))
+	for key in _settings_toggles.keys():
+		var toggle: Button = _settings_toggles[key]
+		var enabled := _settings_toggle_value(str(key))
+		toggle.set_pressed_no_signal(enabled)
+		toggle.text = "SÍ" if enabled else "NO"
+	for action in SettingsStore.REBINDABLE_ACTIONS:
+		var button: Button = _settings_key_buttons.get(String(action), null)
+		if button != null:
+			if _rebind_action == action:
+				button.text = "PULSA UNA TECLA..."
+			else:
+				button.text = _key_label(_settings_key(action))
+	_update_hint_labels()
+
+
+func _on_settings_tab_pressed(index: int) -> void:
+	_settings_tab = index
+	if _rebind_action != &"":
+		_rebind_action = &""
+		_rebind_status_label.text = "Asignación cancelada."
+	_play_sfx(_ui_click_player, 0.02)
+	_refresh_settings_tabs()
+	_refresh_settings_controls()
+
+
+func _on_settings_slider_changed(value: float, key: String) -> void:
+	if key == "shake":
+		_settings["accessibility"]["shake"] = value
+		_apply_accessibility_settings()
+	else:
+		_settings["audio"][key] = value
+		_apply_audio_settings()
+	var label: Label = _settings_value_labels.get(key, null)
+	if label != null:
+		label.text = "%d%%" % int(round(value))
+	_mark_settings_dirty()
+
+
+func _on_settings_toggle_pressed(key: String) -> void:
+	var button: Button = _settings_toggles.get(key, null)
+	if button == null:
+		return
+	var pressed := button.button_pressed
+	_play_sfx(_ui_click_player, 0.02)
+	match key:
+		"muted":
+			_set_audio_muted(pressed)
+		"fullscreen":
+			_settings["video"]["fullscreen"] = pressed
+			_apply_video_settings()
+			_refresh_settings_controls()
+			_save_settings()
+		"vsync":
+			_settings["video"]["vsync"] = pressed
+			_apply_video_settings()
+			_refresh_settings_controls()
+			_save_settings()
+		"reduce_flash":
+			_settings["accessibility"]["reduce_flash"] = pressed
+			_apply_accessibility_settings()
+			_refresh_settings_controls()
+			_save_settings()
+
+
+func _on_rebind_button_pressed(action: StringName) -> void:
+	if _rebind_status_label == null:
+		return
+	_rebind_action = action
+	_rebind_status_label.text = "Pulsa una tecla para «%s». Esc cancela." % REBIND_LABELS.get(action, String(action))
+	_play_sfx(_ui_click_player, 0.02)
+	_refresh_settings_controls()
+
+
+func _on_settings_reset_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	_reset_settings_defaults()
+	_refresh_settings_tabs()
+
+
+func _open_settings(return_focus: Control) -> void:
+	_settings_prev_focus = return_focus
+	_settings_tab = 0
+	_rebind_action = &""
+	if _rebind_status_label != null:
+		_rebind_status_label.text = "Pulsa un botón de tecla para reasignarla. Esc cancela."
+	_refresh_settings_tabs()
+	_refresh_settings_controls()
+	_settings_layer.visible = true
+	if _settings_tab_buttons.size() > 0:
+		_settings_tab_buttons[0].call_deferred("grab_focus")
+
+
+func _close_settings() -> void:
+	if _rebind_action != &"":
+		_rebind_action = &""
+	_refresh_settings_controls()
+	_flush_settings_save()
+	_settings_layer.visible = false
+	if _settings_prev_focus != null and is_instance_valid(_settings_prev_focus):
+		_settings_prev_focus.call_deferred("grab_focus")
+
+
+func _on_menu_settings_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	_open_settings(_menu_settings_button)
+
+
+func _on_pause_settings_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	_open_settings(_pause_settings_button)
+
+
+func _input(event: InputEvent) -> void:
+	if _rebind_action == &"":
+		return
+	if event is InputEventKey:
+		var key_event := event as InputEventKey
+		if not key_event.pressed or key_event.echo:
+			return
+		get_viewport().set_input_as_handled()
+		var keycode := key_event.physical_keycode if key_event.physical_keycode != 0 else key_event.keycode
+		var action := _rebind_action
+		_rebind_action = &""
+		if keycode == KEY_ESCAPE:
+			_rebind_status_label.text = "Asignación cancelada."
+		else:
+			_assign_rebind(action, keycode)
+		_refresh_settings_controls()
+
+
 func _show_menu() -> void:
 	screen = Screen.MENU
 	game.reset()
@@ -493,6 +1034,9 @@ func _show_menu() -> void:
 	_clear_selection()
 	board_view.clear_effects()
 	_clear_turn_banner()
+	if _settings_layer != null:
+		_settings_layer.visible = false
+	_rebind_action = &""
 	_pause_layer.visible = false
 	_result_layer.visible = false
 	_menu_layer.visible = true
@@ -508,6 +1052,9 @@ func _start_game() -> void:
 	_menu_layer.visible = false
 	_pause_layer.visible = false
 	_result_layer.visible = false
+	if _settings_layer != null:
+		_settings_layer.visible = false
+	_rebind_action = &""
 	screen = Screen.GAME
 	game.reset()
 	_flipped = false
@@ -825,11 +1372,15 @@ func _close_pause() -> void:
 	_update_ui()
 
 
+func _set_fullscreen(enabled: bool) -> void:
+	_settings["video"]["fullscreen"] = enabled
+	_apply_video_settings()
+	_refresh_settings_controls()
+	_save_settings()
+
+
 func _toggle_fullscreen() -> void:
-	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	else:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	_set_fullscreen(not bool(_settings["video"]["fullscreen"]))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -839,6 +1390,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("mute"):
 		_toggle_audio_muted()
+		return
+
+	if _settings_layer.visible:
+		if event.is_action_pressed("back"):
+			_close_settings()
 		return
 
 	if screen == Screen.MENU:

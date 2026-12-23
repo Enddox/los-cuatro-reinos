@@ -31,6 +31,7 @@ func _run_tests() -> void:
 	_test_combat_rules()
 	_test_attacks_and_win()
 	_test_turns()
+	_test_settings_store()
 	await _test_scene_flow()
 	print("TESTS: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -294,12 +295,62 @@ func _click_board_view(main: TacticsMain, row: int, col: int) -> void:
 	await process_frame
 
 
+func _cleanup_settings_files(path: String) -> void:
+	for suffix in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(path + suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+
+
+func _action_has_physical_key(action: StringName, keycode: int) -> bool:
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey and (event as InputEventKey).physical_keycode == keycode:
+			return true
+	return false
+
+
+func _test_settings_store() -> void:
+	var path := "user://test_settings_store_reinos.json"
+	_cleanup_settings_files(path)
+	var defaults := SettingsStore.defaults()
+	_check(int(defaults["version"]) == 1, "settings defaults are versioned")
+	_check(is_equal_approx(float(defaults["audio"]["master"]), 85.0), "default master volume is 85")
+	_check(int(defaults["controls"]["flip"]) == KEY_F and int(defaults["controls"]["end_turn"]) == KEY_E, "default keybindings match project")
+	_check(SettingsStore.save_settings(defaults, path) == OK, "settings save succeeds")
+	_check(FileAccess.file_exists(path), "settings file exists after save")
+	var first_load := SettingsStore.load_settings(path)
+	_check(is_equal_approx(float(first_load["audio"]["master"]), 85.0) and bool(first_load["video"]["vsync"]), "settings load round-trips defaults")
+	var changed := SettingsStore.defaults()
+	changed["audio"]["master"] = 40.0
+	changed["accessibility"]["shake"] = 25.0
+	changed["controls"]["flip"] = KEY_R
+	_check(SettingsStore.save_settings(changed, path) == OK, "second settings save succeeds")
+	var loaded := SettingsStore.load_settings(path)
+	_check(is_equal_approx(float(loaded["audio"]["master"]), 40.0) and is_equal_approx(float(loaded["accessibility"]["shake"]), 25.0), "settings load returns updated values")
+	_check(int(loaded["controls"]["flip"]) == KEY_R, "settings load returns rebound key")
+	var broken := FileAccess.open(path, FileAccess.WRITE)
+	broken.store_string("{not valid json")
+	broken.close()
+	var backup_load := SettingsStore.load_settings(path)
+	_check(is_equal_approx(float(backup_load["audio"]["master"]), 85.0), "corrupt settings fall back to backup")
+	var clamped := SettingsStore.normalize({
+		"version": 1,
+		"audio": {"master": 300.0, "music": -10.0, "sfx": 50.0, "muted": 1},
+		"controls": {"flip": 0},
+	})
+	_check(is_equal_approx(float(clamped["audio"]["master"]), 100.0) and is_equal_approx(float(clamped["audio"]["music"]), 0.0), "normalize clamps slider ranges")
+	_check(bool(clamped["audio"]["muted"]) and int(clamped["controls"]["flip"]) == KEY_F, "normalize fills missing or invalid settings")
+	_cleanup_settings_files(path)
+
+
 func _test_scene_flow() -> void:
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	_check(scene != null, "main scene loads")
 	if scene == null:
 		return
+	var test_settings_path := "user://test_settings_reinos_scene.json"
+	_cleanup_settings_files(test_settings_path)
 	var main: TacticsMain = scene.instantiate()
+	main.settings_path = test_settings_path
 	root.add_child(main)
 	await process_frame
 	await process_frame
@@ -319,6 +370,80 @@ func _test_scene_flow() -> void:
 	_check(main._audio_muted and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")) and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"SFX")), "M action mutes both buses")
 	await _send_action("mute")
 	_check(not main._audio_muted and not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "M action unmutes buses")
+
+	# Settings overlay: audio, video, accessibility and rebinding.
+	_check(main._settings_layer != null and not main._settings_layer.visible, "settings overlay exists and starts hidden")
+	_check(main._menu_settings_button != null and main._pause_settings_button != null, "menu and pause have settings buttons")
+	main._menu_settings_button.pressed.emit()
+	await process_frame
+	await process_frame
+	_check(main._settings_layer.visible and main._settings_tab_buttons.size() == 4 and main._settings_tab_panels.size() == 4, "settings opens from menu with four tabs")
+	_check(main.get_viewport().gui_get_focus_owner() == main._settings_tab_buttons[0], "settings focuses first tab on open")
+	var master_slider: HSlider = main._settings_sliders["master"]
+	master_slider.value = 50.0
+	_check(is_equal_approx(float(main._settings["audio"]["master"]), 50.0), "master slider updates settings")
+	var master_index := AudioServer.get_bus_index(&"Master")
+	_check(absf(db_to_linear(AudioServer.get_bus_volume_db(master_index)) - 0.25) < 0.01, "master slider maps squared gain")
+	_check((main._settings_value_labels["master"] as Label).text == "50%", "slider value label updates")
+	main._settings_sliders["music"].value = 0.0
+	_check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "music slider at zero mutes music bus")
+	main._settings_sliders["music"].value = 55.0
+	_check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "music slider above zero unmutes music")
+	var muted_button: Button = main._settings_toggles["muted"]
+	muted_button.button_pressed = true
+	muted_button.pressed.emit()
+	_check(main._audio_muted and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"SFX")), "mute toggle mutes audio")
+	_check((main._settings_toggles["muted"] as Button).text == "SÍ", "mute toggle shows active state")
+	muted_button.button_pressed = false
+	muted_button.pressed.emit()
+	_check(not main._audio_muted and not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"SFX")), "mute toggle unmutes audio")
+	main._settings_tab_buttons[2].pressed.emit()
+	_check(main._settings_tab == 2 and main._settings_tab_panels[2].visible and not main._settings_tab_panels[0].visible, "game tab switches panel")
+	main._settings_sliders["shake"].value = 0.0
+	_check(is_zero_approx(main.board_view.shake_strength), "shake slider reaches board view")
+	var flash_button: Button = main._settings_toggles["reduce_flash"]
+	flash_button.button_pressed = true
+	flash_button.pressed.emit()
+	_check(main.board_view.reduce_flash and bool(main._settings["accessibility"]["reduce_flash"]), "reduce flash reaches board view")
+	main._settings_tab_buttons[1].pressed.emit()
+	var fullscreen_button: Button = main._settings_toggles["fullscreen"]
+	fullscreen_button.button_pressed = true
+	fullscreen_button.pressed.emit()
+	_check(bool(main._settings["video"]["fullscreen"]), "fullscreen toggle updates setting")
+	var vsync_button: Button = main._settings_toggles["vsync"]
+	vsync_button.button_pressed = false
+	vsync_button.pressed.emit()
+	_check(not bool(main._settings["video"]["vsync"]), "vsync toggle updates setting")
+	main._settings_tab_buttons[3].pressed.emit()
+	_check(main._settings_tab == 3 and main._settings_key_buttons.size() == 5, "controls tab shows five rebindable actions")
+	main._on_rebind_button_pressed(&"flip")
+	var rebind_key := InputEventKey.new()
+	rebind_key.pressed = true
+	rebind_key.keycode = KEY_R
+	rebind_key.physical_keycode = KEY_R
+	main._input(rebind_key)
+	_check(main._settings_key(&"flip") == KEY_R and _action_has_physical_key(&"flip", KEY_R), "rebinding flip to R updates settings and InputMap")
+	_check(not _action_has_physical_key(&"flip", KEY_F), "old flip binding is replaced")
+	main._assign_rebind(&"end_turn", KEY_R)
+	_check(main._settings_key(&"end_turn") == KEY_R and main._settings_key(&"flip") == KEY_E, "conflicting rebind swaps keys")
+	_check(_action_has_physical_key(&"end_turn", KEY_R) and _action_has_physical_key(&"flip", KEY_E), "swapped keys reach InputMap")
+	_check(not main._assign_rebind(&"flip", KEY_ESCAPE) and main._rebind_status_label.text.contains("reservada"), "escape is reserved with feedback")
+	_check(main._hint_tertiary.text.contains("E") and main._hint_tertiary.text.contains("girar"), "HUD hint reflects rebound keys")
+	main._save_settings()
+	_check(FileAccess.file_exists(test_settings_path), "settings file written")
+	var stored := SettingsStore.load_settings(test_settings_path)
+	_check(is_equal_approx(float(stored["audio"]["master"]), 50.0) and int(stored["controls"]["end_turn"]) == KEY_R, "saved settings persist changes")
+	main._on_settings_reset_pressed()
+	_check(is_equal_approx(float(main._settings["audio"]["master"]), 85.0) and main._settings_key(&"flip") == KEY_F and main._settings_key(&"end_turn") == KEY_E, "reset restores audio and key defaults")
+	_check(is_equal_approx(main.board_view.shake_strength, 1.0) and not main.board_view.reduce_flash, "reset restores accessibility defaults")
+	_check(_action_has_physical_key(&"flip", KEY_F) and _action_has_physical_key(&"end_turn", KEY_E), "reset restores InputMap defaults")
+	_check(not bool(main._settings["video"]["fullscreen"]) and bool(main._settings["video"]["vsync"]), "reset restores video defaults")
+	await _send_action("back")
+	await process_frame
+	await process_frame
+	_check(not main._settings_layer.visible and main.screen == TacticsMain.Screen.MENU, "Escape closes settings back to menu")
+	_check(main.get_viewport().gui_get_focus_owner() == main._menu_settings_button, "focus returns to menu settings button")
+
 	const PICK_OFFSETS: Array[Vector2] = [
 		Vector2.ZERO,
 		Vector2(-20.0, -8.0),
@@ -529,10 +654,18 @@ func _test_scene_flow() -> void:
 	_check(main.game.winner == -1 and main.game.turn_number == 1 and main.game.living_units().size() == 6, "new match resets six units and turn 1")
 	_check(main.log_lines == ["Turno 1 · Azul"], "new match resets log")
 
-	# Pause menu button opens pause, resume returns to game.
+	# Pause menu button opens pause; settings can be opened over pause and resume returns to game.
 	main._menu_button.pressed.emit()
 	await process_frame
 	_check(main._pause_layer.visible, "MENU HUD button opens pause")
+	main._pause_settings_button.pressed.emit()
+	await process_frame
+	_check(main._settings_layer.visible and main._pause_layer.visible, "settings opens on top of pause")
+	await _send_action("back")
+	await process_frame
+	await process_frame
+	_check(not main._settings_layer.visible and main._pause_layer.visible, "closing settings returns to pause")
+	_check(main.get_viewport().gui_get_focus_owner() == main._pause_settings_button, "focus returns to pause settings button")
 	main._pause_resume_button.pressed.emit()
 	_check(not main._pause_layer.visible and main.screen == TacticsMain.Screen.GAME, "resume returns to active match")
 
@@ -541,5 +674,7 @@ func _test_scene_flow() -> void:
 	_check(main.game.turn_number == 1 and main.game.unit_at(6, 2) != null, "N action restarts match")
 
 	main.queue_free()
+	await create_timer(0.25).timeout
 	await process_frame
 	await process_frame
+	_cleanup_settings_files(test_settings_path)
