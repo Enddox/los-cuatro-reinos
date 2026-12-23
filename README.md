@@ -1,17 +1,17 @@
 # Los Cuatro Reinos
 
-Táctico PVP por turnos hecho en Godot 4.8, local y para dos jugadores en el mismo equipo. Solo hay dos clases, **Guerrero** y **Arquero**, y cada unidad únicamente puede moverse y usar su ataque básico. No hay IA, armas, habilidades ni objetos.
+Táctico PVP por turnos para dos jugadores en el mismo equipo, hecho en Godot 4.8. El Reino del Alba (Azul) y el Reino del Ocaso (Rojo) se disputan el campo con dos clases, **Guerrero** y **Arquero**, y un único ataque básico. No hay IA, armas, habilidades ni objetos.
 
-La vista es un diorama pixel-art isométrico 2:1 con piezas y escenarios propios, inspirado en el estilo visual de los tácticos retro.
+La vista es un diorama pixel-art isométrico 2:1 con piezas y escenarios propios.
 
 ## Cómo se juega
 
 - **Objetivo**: derrotar a todas las unidades del reino enemigo.
-- **Equipos**: Azul y Rojo se alternan los turnos en el mismo equipo.
-- **Turno**: selecciona una unidad lista y muévela a una casilla azul; después puedes atacar a un enemigo rojo si está en alcance. Si no quieres atacar, haz clic fuera de un objetivo o pulsa `Esc` para esperar. También puedes atacar sin moverte si ya tienes un enemigo en rojo.
-- **Fin del turno**: pulsa `FIN TURNO` o la tecla `E` cuando quieras; las unidades que no actuaron no se gastan.
+- **Turnos**: Azul y Rojo se alternan en el mismo equipo.
+- **Acción de unidad**: selecciona una unidad lista y muévela a una casilla azul; después puedes atacar a un enemigo rojo si está en alcance. Si no quieres atacar, haz clic fuera de un objetivo o pulsa `Esc` para esperar. También puedes atacar sin moverte si ya tienes un enemigo en rojo.
+- **Fin del turno**: pulsa `FIN TURNO` o `E`; las unidades que no actuaron no se gastan.
 - **Terreno**: el agua y las rocas bloquean el movimiento. Los puentes de piedra son transitables. Los ataques no dependen de la línea de visión.
-- Cada unidad puede actuar una vez por turno (mover y atacar cuentan como una sola acción).
+- Cada unidad puede actuar una vez por turno.
 
 ### Clases
 
@@ -32,6 +32,7 @@ El daño de un ataque básico es `max(1, ATQ - DEF)`. Cada equipo empieza con 2 
 | Fin del turno | Botón `FIN TURNO` o `E` |
 | Reiniciar partida | Botón `REINICIAR` o `N` |
 | Girar tablero | Botón `GIRAR` o `F` |
+| Silenciar / activar audio | `M` |
 | Pantalla completa | `F11` |
 | Salir desde el menú principal | `Esc` |
 
@@ -56,28 +57,30 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 - `scripts/tactics_game.gd`: reglas puras PVP, mapa, movimiento BFS, combate, turnos y victoria. Sin nodos ni IA.
 - `scripts/tactics_unit.gd`: datos de una unidad.
 - `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
-- `scripts/board_view.gd`: mapa isométrico 2:1, terreno, rocas, unidades, barras de vida y selección.
+- `scripts/board_view.gd`: mapa isométrico 2:1, terreno, rocas, unidades, barras de vida, animación de movimiento, feedback de golpe y selección.
 - `scripts/game_style.gd`: paleta y estilos del HUD.
-- `scripts/tactics_main.gd`: flujo de menú, selección, ataques, pausa, resultado y HUD.
+- `scripts/tactics_main.gd`: flujo de menú, selección, ataques, audio, pausa, resultado y HUD.
 - `scenes/main.tscn`: escena raíz de 1280×720.
 - `assets/units/*.png`: sprites pixel-art originales de Guerrero y Arquero para Azul y Rojo (24×24, escalados ×3).
-- `tools/generate_unit_sprites.py`: generador local de los sprites con Pillow.
-- `tests/test_tactics.gd`: pruebas headless de reglas, combate, turnos, picking isométrico y flujo de interfaz.
+- `assets/audio/*.wav`: tema original en bucle y efectos de sonido generados localmente.
+- `tools/generate_unit_sprites.py`: generador local de sprites con Pillow.
+- `tools/generate_audio.py`: generador local del tema y los SFX con Python estándar.
+- `tests/test_tactics.gd`: pruebas headless de reglas, combate, turnos, audio, animaciones, picking isométrico y flujo de interfaz.
 
-## Arte
+## Identidad y presentación
 
-Los sprites de unidades se generan con `tools/generate_unit_sprites.py` (Pillow) y se dibujan con filtro nearest. Para regenerarlos:
-
-```powershell
-python tools/generate_unit_sprites.py
-```
+- **Reinos**: Azul es el Reino del Alba y Rojo el Reino del Ocaso. El HUD y el banner de turno usan esos nombres.
+- **Audio**: tema de 16 compases a 100 BPM con flauta, laúd, bajo y percusión; efectos para seleccionar, mover, disparar, golpear, derrota, cambio de turno y victoria. La música se reproduce en bucle, baja al pausar y se puede silenciar con `M`.
+- **Feedback**: las unidades saltan al moverse; los ataques muestran daño flotante, partículas, destello en la casilla, flash en la unidad y sacudida corta del tablero.
+- **Arte**: regenerar sprites con `python tools/generate_unit_sprites.py`; regenerar audio con `python tools/generate_audio.py`.
 
 ## Validación
 
-- `test_tactics.gd`: 348 comprobaciones, 0 fallos (incluye picking isométrico en 64 casillas, con 7 puntos interiores por casilla, tablero normal y girado, hover y clic).
+- `test_tactics.gd`: 362 comprobaciones, 0 fallos (incluye buses de audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento y feedback de ataque).
 - `--check-only` en los 6 scripts, importación headless y escena headless sin errores.
+- Revisión visual en ventana real del menú, banner de turno, movimiento y golpe.
 
 ## Pendiente de prueba manual
 
-- Partidas PVP completas con ratón y teclado en la ventana real.
-- Valorar el equilibrio de daño, la claridad de los resaltados azul/rojo y el escalado en pantalla completa.
+- Partidas PVP completas con ratón y teclado, escuchando música y efectos en tus altavoces.
+- Valorar equilibrio de daño, volumen percibido, intensidad de la sacudida y escalado en pantalla completa.

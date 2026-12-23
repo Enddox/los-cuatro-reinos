@@ -7,7 +7,24 @@ enum Screen { MENU, GAME }
 enum Phase { NONE, MOVING, TARGETING }
 
 const TEAM_LABELS: Array[String] = ["Azul", "Rojo"]
+const REALM_NAMES: Array[String] = ["Reino del Alba", "Reino del Ocaso"]
 const TEAM_COLORS: Array[Color] = [GameStyle.TEAM_BLUE, GameStyle.TEAM_RED]
+
+const MUSIC_STREAM: AudioStream = preload("res://assets/audio/theme.wav")
+const UI_CLICK_STREAM: AudioStream = preload("res://assets/audio/ui_click.wav")
+const SELECT_STREAM: AudioStream = preload("res://assets/audio/select.wav")
+const MOVE_STREAM: AudioStream = preload("res://assets/audio/move.wav")
+const ARROW_STREAM: AudioStream = preload("res://assets/audio/arrow.wav")
+const HIT_STREAM: AudioStream = preload("res://assets/audio/hit.wav")
+const DEFEAT_STREAM: AudioStream = preload("res://assets/audio/defeat.wav")
+const TURN_STREAM: AudioStream = preload("res://assets/audio/turn.wav")
+const VICTORY_STREAM: AudioStream = preload("res://assets/audio/victory.wav")
+
+const MUSIC_BUS := &"Music"
+const SFX_BUS := &"SFX"
+const MUSIC_BUS_LINEAR := 0.30
+const MUSIC_BUS_DUCKED_LINEAR := 0.14
+const SFX_BUS_LINEAR := 0.85
 
 @onready var board_view: TacticsBoardView = $BoardView
 
@@ -41,14 +58,60 @@ var _result_title: Label
 var _result_subtitle: Label
 var _result_new_button: Button
 
+var _hint_tertiary: Label
+var _turn_banner: Label
+var _banner_tween: Tween = null
+var _audio_muted: bool = false
+var _quitting: bool = false
+var _sfx_rng := RandomNumberGenerator.new()
+var _music_player: AudioStreamPlayer
+var _ui_click_player: AudioStreamPlayer
+var _select_player: AudioStreamPlayer
+var _move_player: AudioStreamPlayer
+var _arrow_player: AudioStreamPlayer
+var _hit_player: AudioStreamPlayer
+var _defeat_player: AudioStreamPlayer
+var _turn_player: AudioStreamPlayer
+var _victory_player: AudioStreamPlayer
+var _audio_players: Array[AudioStreamPlayer] = []
+
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	_sfx_rng.seed = 20261222
 	_build_hud()
+	_build_turn_banner()
+	_setup_audio()
 	_build_menu_overlay()
 	_build_pause_overlay()
 	_build_result_overlay()
 	board_view.square_clicked.connect(_on_board_square_clicked)
 	_show_menu()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit_game()
+
+
+func _quit_game() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	_clear_turn_banner()
+	for player in _audio_players:
+		if player != null:
+			player.stop()
+	await get_tree().create_timer(0.15).timeout
+	get_tree().quit()
+
+
+func _exit_tree() -> void:
+	for player in _audio_players:
+		if player != null:
+			player.stop()
+			player.stream = null
+	_audio_players.clear()
 
 
 func _make_hud_panel(panel_position: Vector2, panel_size: Vector2, margin_h: int = 12, margin_v: int = 10) -> VBoxContainer:
@@ -163,8 +226,127 @@ func _build_hud() -> void:
 	hint_box.add_child(hint_primary)
 	var hint_secondary := GameStyle.make_label("Esc: esperar / cancelar / pausa  ·  E: fin del turno", 11, GameStyle.TEXT_DIM)
 	hint_box.add_child(hint_secondary)
-	var hint_tertiary := GameStyle.make_label("N: reiniciar  ·  F: girar  ·  F11: pantalla completa", 11, GameStyle.TEXT_DIM)
-	hint_box.add_child(hint_tertiary)
+	_hint_tertiary = GameStyle.make_label("N: reiniciar  ·  F: girar  ·  M: sonido  ·  F11: pantalla completa", 11, GameStyle.TEXT_DIM)
+	hint_box.add_child(_hint_tertiary)
+
+
+func _build_turn_banner() -> void:
+	_turn_banner = GameStyle.make_label("", 46, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_turn_banner.position = Vector2(140, 270)
+	_turn_banner.size = Vector2(1000, 72)
+	_turn_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_turn_banner.add_theme_font_override("font", GameStyle.bold_font(0.95))
+	_turn_banner.add_theme_constant_override("outline_size", 10)
+	_turn_banner.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.06, 0.95))
+	_turn_banner.modulate.a = 0.0
+	add_child(_turn_banner)
+
+
+func _show_turn_banner(team: int) -> void:
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+	_turn_banner.text = "TURNO DEL ALBA" if team == TacticsGame.Team.BLUE else "TURNO DEL OCASO"
+	_turn_banner.add_theme_color_override("font_color", TEAM_COLORS[team])
+	_turn_banner.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_banner_tween = create_tween()
+	_banner_tween.set_ignore_time_scale(true)
+	_banner_tween.tween_property(_turn_banner, "modulate:a", 1.0, 0.15)
+	_banner_tween.tween_interval(0.5)
+	_banner_tween.tween_property(_turn_banner, "modulate:a", 0.0, 0.3)
+
+
+func _clear_turn_banner() -> void:
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+	if _turn_banner != null:
+		_turn_banner.modulate.a = 0.0
+
+
+func _ensure_bus(bus_name: StringName, volume_linear: float) -> void:
+	var index := AudioServer.get_bus_index(bus_name)
+	if index == -1:
+		AudioServer.add_bus()
+		index = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(index, bus_name)
+		AudioServer.set_bus_send(index, &"Master")
+	AudioServer.set_bus_volume_linear(index, volume_linear)
+
+
+func _configure_music_loop() -> void:
+	var wav := MUSIC_STREAM as AudioStreamWAV
+	if wav == null:
+		return
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = int(round(wav.get_length() * wav.mix_rate))
+
+
+func _setup_audio() -> void:
+	_ensure_bus(MUSIC_BUS, MUSIC_BUS_LINEAR)
+	_ensure_bus(SFX_BUS, SFX_BUS_LINEAR)
+	_configure_music_loop()
+	_music_player = _create_audio_player("Music", MUSIC_STREAM, MUSIC_BUS)
+	_ui_click_player = _create_audio_player("UiClick", UI_CLICK_STREAM, SFX_BUS, 4)
+	_select_player = _create_audio_player("Select", SELECT_STREAM, SFX_BUS, 3)
+	_move_player = _create_audio_player("Move", MOVE_STREAM, SFX_BUS, 3)
+	_arrow_player = _create_audio_player("Arrow", ARROW_STREAM, SFX_BUS, 3)
+	_hit_player = _create_audio_player("Hit", HIT_STREAM, SFX_BUS, 4)
+	_defeat_player = _create_audio_player("Defeat", DEFEAT_STREAM, SFX_BUS)
+	_turn_player = _create_audio_player("Turn", TURN_STREAM, SFX_BUS)
+	_victory_player = _create_audio_player("Victory", VICTORY_STREAM, SFX_BUS)
+	_update_audio_hint()
+
+
+func _create_audio_player(node_name: String, stream: AudioStream, bus: StringName, polyphony: int = 2) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.name = node_name
+	player.stream = stream
+	player.bus = bus
+	player.max_polyphony = polyphony
+	add_child(player)
+	_audio_players.append(player)
+	return player
+
+
+func _play_sfx(player: AudioStreamPlayer, pitch_variation: float = 0.035) -> void:
+	if player == null or _audio_muted:
+		return
+	player.pitch_scale = 1.0 + _sfx_rng.randf_range(-pitch_variation, pitch_variation)
+	player.play()
+
+
+func _play_music() -> void:
+	if _music_player == null:
+		return
+	if not _music_player.playing:
+		_music_player.play()
+
+
+func _duck_music(ducked: bool) -> void:
+	var index := AudioServer.get_bus_index(MUSIC_BUS)
+	if index == -1:
+		return
+	AudioServer.set_bus_volume_linear(index, MUSIC_BUS_DUCKED_LINEAR if ducked else MUSIC_BUS_LINEAR)
+
+
+func _toggle_audio_muted() -> void:
+	_audio_muted = not _audio_muted
+	for bus in [MUSIC_BUS, SFX_BUS]:
+		var index := AudioServer.get_bus_index(bus)
+		if index != -1:
+			AudioServer.set_bus_mute(index, _audio_muted)
+	_update_audio_hint()
+	if not _audio_muted:
+		_play_sfx(_ui_click_player, 0.02)
+
+
+func _update_audio_hint() -> void:
+	if _hint_tertiary == null:
+		return
+	if _audio_muted:
+		_hint_tertiary.text = "N: reiniciar  ·  F: girar  ·  M: activar sonido  ·  F11"
+	else:
+		_hint_tertiary.text = "N: reiniciar  ·  F: girar  ·  M: silenciar  ·  F11: pantalla completa"
 
 
 func _create_overlay(panel_width: float) -> Dictionary:
@@ -207,7 +389,7 @@ func _build_menu_overlay() -> void:
 	vbox.add_child(title)
 
 	var subtitle := GameStyle.make_label(
-			"TÁCTICO PVP  ·  2 JUGADORES  ·  GUERRERO Y ARQUERO",
+			"EL ALBA CONTRA EL OCASO  ·  TÁCTICO PVP  ·  2 JUGADORES",
 			13,
 			GameStyle.ACCENT,
 			HORIZONTAL_ALIGNMENT_CENTER
@@ -244,7 +426,7 @@ func _build_menu_overlay() -> void:
 	vbox.add_child(bottom_spacer)
 
 	var hint := GameStyle.make_label(
-			"Clic para mover y atacar  ·  Esc pausa/cancelar  ·  E fin del turno\nN reiniciar  ·  F girar  ·  F11 pantalla completa  ·  Esc en este menú cierra el juego",
+			"Clic para mover y atacar  ·  Esc pausa/cancelar  ·  E fin del turno\nN reiniciar  ·  F girar  ·  M sonido  ·  F11 pantalla completa\nEsc en este menú cierra el juego",
 			12,
 			GameStyle.TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_CENTER
@@ -309,10 +491,14 @@ func _show_menu() -> void:
 	game.reset()
 	_flipped = false
 	_clear_selection()
+	board_view.clear_effects()
+	_clear_turn_banner()
 	_pause_layer.visible = false
 	_result_layer.visible = false
 	_menu_layer.visible = true
 	log_lines.clear()
+	_duck_music(false)
+	_play_music()
 	_sync_board()
 	_update_ui()
 	_menu_play_button.call_deferred("grab_focus")
@@ -326,10 +512,16 @@ func _start_game() -> void:
 	game.reset()
 	_flipped = false
 	_clear_selection()
+	board_view.clear_effects()
+	_clear_turn_banner()
 	log_lines.clear()
 	_append_log("Turno 1 · Azul")
+	_duck_music(false)
+	_play_music()
+	_play_sfx(_turn_player, 0.0)
 	_sync_board()
 	_update_ui()
+	_show_turn_banner(game.active_team)
 
 
 func _clear_selection() -> void:
@@ -376,7 +568,7 @@ func _update_ui() -> void:
 	if screen == Screen.MENU:
 		_mode_label.text = "PVP LOCAL · 2 JUGADORES"
 	else:
-		_mode_label.text = "PVP LOCAL · TURNO %d · EQUIPO %s" % [game.turn_number, TEAM_LABELS[game.active_team].to_upper()]
+		_mode_label.text = "PVP LOCAL · TURNO %d · %s" % [game.turn_number, REALM_NAMES[game.active_team].to_upper()]
 
 	var active := screen == Screen.GAME
 	_end_turn_button.disabled = not active or game.winner != -1
@@ -454,6 +646,7 @@ func _select_unit(unit: TacticsUnit) -> void:
 	phase = Phase.MOVING
 	reachable_tiles = game.reachable_tiles(unit)
 	_compute_attack_targets(unit)
+	_play_sfx(_select_player, 0.025)
 	_sync_board()
 	_update_ui()
 
@@ -489,9 +682,13 @@ func _on_board_square_clicked(square: int) -> void:
 		if reachable_tiles.has(square):
 			var row := square >> 3
 			var col := square & 7
+			var from_row := selected_unit.row
+			var from_col := selected_unit.col
 			if game.move_unit(selected_unit, row, col):
 				var mover := selected_unit
 				_append_log("%s se mueve" % _piece_label(mover))
+				_play_sfx(_move_player, 0.05)
+				board_view.play_move_animation(mover, from_row, from_col, row, col)
 				reachable_tiles.clear()
 				_compute_attack_targets(mover)
 				if attack_targets_by_square.is_empty():
@@ -519,17 +716,27 @@ func _on_board_square_clicked(square: int) -> void:
 
 
 func _perform_attack(attacker: TacticsUnit, defender: TacticsUnit) -> void:
+	var defender_square := defender.square_index()
+	var attacker_class := attacker.unit_class
 	var result := game.perform_attack(attacker, defender)
 	if not bool(result["ok"]):
 		return
 	var damage := int(result["damage"])
+	var defeated := bool(result["defeated"])
 	var text := "%s ataca a %s (-%d PV)" % [_piece_label(attacker), _piece_label(defender), damage]
-	if bool(result["defeated"]):
+	if defeated:
 		text = "%s derrota a %s (-%d PV)" % [_piece_label(attacker), _piece_label(defender), damage]
 	_append_log(text)
+	if attacker_class == TacticsGame.UnitClass.ARCHER:
+		_play_sfx(_arrow_player, 0.05)
+	_play_sfx(_hit_player, 0.04)
+	if defeated:
+		_play_sfx(_defeat_player, 0.02)
+	board_view.play_attack_feedback(defender_square, damage, defeated)
 	_clear_selection()
 	if game.winner != -1:
 		_append_log("¡Victoria de %s!" % TEAM_LABELS[game.winner])
+		_play_sfx(_victory_player, 0.0)
 		_sync_board()
 		_update_ui()
 		_show_result_overlay()
@@ -555,6 +762,11 @@ func _on_end_turn_pressed() -> void:
 	_clear_selection()
 	if game.end_turn():
 		_append_log("Turno %d · %s" % [game.turn_number, TEAM_LABELS[game.active_team]])
+		_play_sfx(_turn_player)
+		_sync_board()
+		_update_ui()
+		_show_turn_banner(game.active_team)
+		return
 	_sync_board()
 	_update_ui()
 
@@ -562,12 +774,14 @@ func _on_end_turn_pressed() -> void:
 func _on_restart_pressed() -> void:
 	if screen != Screen.GAME:
 		return
+	_play_sfx(_ui_click_player, 0.02)
 	_start_game()
 
 
 func _on_flip_pressed() -> void:
 	if screen != Screen.GAME:
 		return
+	_play_sfx(_ui_click_player, 0.02)
 	_flipped = not _flipped
 	board_view.flipped = _flipped
 	board_view.queue_redraw()
@@ -578,7 +792,7 @@ func _show_result_overlay() -> void:
 		return
 	_result_title.text = "¡VICTORIA DE %s!" % TEAM_LABELS[game.winner].to_upper()
 	_result_title.add_theme_color_override("font_color", TEAM_COLORS[game.winner])
-	_result_subtitle.text = "Todas las unidades del reino enemigo han caído en %d turnos." % game.turn_number
+	_result_subtitle.text = "El %s conquista el campo de batalla en %d turnos." % [REALM_NAMES[game.winner], game.turn_number]
 	_result_layer.visible = true
 	_result_new_button.call_deferred("grab_focus")
 
@@ -592,16 +806,22 @@ func _open_pause() -> void:
 		_clear_selection()
 	_sync_board()
 	_update_ui()
+	_play_sfx(_ui_click_player, 0.02)
+	_duck_music(true)
+	_clear_turn_banner()
 	_pause_layer.visible = true
 	_pause_resume_button.call_deferred("grab_focus")
 
 
 func _on_menu_play_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
 	_start_game()
 
 
 func _close_pause() -> void:
+	_play_sfx(_ui_click_player, 0.02)
 	_pause_layer.visible = false
+	_duck_music(false)
 	_update_ui()
 
 
@@ -617,9 +837,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_fullscreen()
 		return
 
+	if event.is_action_pressed("mute"):
+		_toggle_audio_muted()
+		return
+
 	if screen == Screen.MENU:
 		if event.is_action_pressed("back"):
-			get_tree().quit()
+			_quit_game()
 		return
 
 	if _pause_layer.visible:

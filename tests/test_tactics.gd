@@ -309,6 +309,16 @@ func _test_scene_flow() -> void:
 	_check(main._menu_layer.visible and not main._pause_layer.visible and not main._result_layer.visible, "menu overlay visible and others hidden")
 	_check(main._pause_layer != null and main._result_layer != null, "pause and result overlays exist")
 	_check(main.board_view.game == main.game and main.board_view.game.units.size() == 6, "board view bound to six-unit game")
+	_check(AudioServer.get_bus_index(&"Music") != -1 and AudioServer.get_bus_index(&"SFX") != -1, "Music and SFX buses exist")
+	_check(main._music_player != null and main._music_player.playing, "theme music starts playing")
+	_check(main._music_player.bus == &"Music" and main._hit_player.bus == &"SFX", "audio players routed to buses")
+	var music_wav := main._music_player.stream as AudioStreamWAV
+	_check(music_wav != null and music_wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and music_wav.loop_end > 0, "theme music loops")
+	_check(main._hint_tertiary.text.contains("silenciar"), "hint shows mute key")
+	await _send_action("mute")
+	_check(main._audio_muted and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")) and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"SFX")), "M action mutes both buses")
+	await _send_action("mute")
+	_check(not main._audio_muted and not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "M action unmutes buses")
 	const PICK_OFFSETS: Array[Vector2] = [
 		Vector2.ZERO,
 		Vector2(-20.0, -8.0),
@@ -341,6 +351,7 @@ func _test_scene_flow() -> void:
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and not main._menu_layer.visible, "play button starts PVP match")
 	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "new match starts with blue turn 1")
+	_check(main._turn_banner.text == "TURNO DEL ALBA", "turn banner announces the blue realm")
 	_check(main._status_label.text == "Turno de Azul" and main._mode_label.text.contains("TURNO 1"), "HUD shows blue turn 1")
 	_check(main._end_turn_button.disabled == false and main.log_lines.has("Turno 1 · Azul"), "end turn enabled and initial log recorded")
 	_check(main.log_lines.size() == 1 and main._info_title.text == "CLASES" and main._info_body.text.contains("ARQUERO"), "initial info shows both classes")
@@ -364,6 +375,7 @@ func _test_scene_flow() -> void:
 	_check(main.selected_unit == blue_warrior, "blue warrior selected again")
 	await _click_board_view(main, 5, 2)
 	_check(blue_warrior.row == 5 and blue_warrior.col == 2, "clicking blue reachable tile moves warrior")
+	_check(not main.board_view._move_anims.is_empty(), "movement starts a visual move animation")
 	_check(blue_warrior.done and main.phase == TacticsMain.Phase.NONE and main.selected_unit == null, "unit waits automatically when no target is in range")
 	_check(main.log_lines.has("Guerrero Azul se mueve"), "movement is written to log")
 	_check(main.board_view.selected_square == -1 and main.reachable_tiles.is_empty(), "highlights cleared after action")
@@ -373,6 +385,8 @@ func _test_scene_flow() -> void:
 	await process_frame
 	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "end turn switches to red turn 2")
 	_check(main._status_label.text == "Turno de Rojo" and main._mode_label.text.contains("TURNO 2"), "HUD shows red turn 2")
+	_check(main._mode_label.text.contains("REINO DEL OCASO"), "HUD names the red realm")
+	_check(main._turn_banner.text == "TURNO DEL OCASO", "turn banner announces the red realm")
 	_check(main.log_lines.has("Turno 2 · Rojo"), "new turn recorded in log")
 	_check(main._status_label.get_theme_color("font_color") == GameStyle.TEAM_RED, "red turn status uses red team color")
 
@@ -415,6 +429,8 @@ func _test_scene_flow() -> void:
 	await _click_board_view(main, 5, 2)
 	_check(red_warrior.hp == 18 and blue_warrior.done, "attack without moving deals 6 and spends unit")
 	_check(main.phase == TacticsMain.Phase.NONE and main.selected_unit == null, "selection clears after attack")
+	_check(not main.board_view._popups.is_empty() and main.board_view._trauma > 0.0, "attack starts damage popup, particles and shake feedback")
+	_check(main.board_view._popups[0]["text"] == "-6", "damage popup shows the damage dealt")
 	_check(main.log_lines.has("Guerrero Azul ataca a Guerrero Rojo (-6 PV)"), "attack is logged with damage")
 
 	# Move then attack flow: moving next to an enemy enters targeting phase.
@@ -501,7 +517,8 @@ func _test_scene_flow() -> void:
 	await _click_board_view(main, 5, 6)
 	_check(not red_units[2].is_alive() and main.game.winner == TM.BLUE, "defeating last red unit gives blue the win")
 	_check(main._result_layer.visible and main._result_title.text == "¡VICTORIA DE AZUL!", "victory result overlay appears")
-	_check(main._result_subtitle.text.contains("enemigo") and main._status_label.text == "¡Victoria de Azul!", "result subtitle and status describe victory")
+	_check(main._result_subtitle.text.contains("Reino del Alba") and main._result_subtitle.text.contains("conquista"), "result subtitle names the winning realm")
+	_check(main._status_label.text == "¡Victoria de Azul!", "status announces blue victory")
 	_check(main._end_turn_button.disabled, "end turn disabled after victory")
 	_check(main.log_lines.has("¡Victoria de Azul!"), "victory recorded in log")
 	_check(main.game.winner == TM.BLUE and main.board_view.game == main.game, "board stays bound to finished match")
