@@ -1,6 +1,6 @@
 # Los Cuatro Reinos
 
-Táctico PVP por turnos hecho en Godot 4.7.2, local y para dos jugadores en el mismo equipo. Solo hay dos clases, **Guerrero** y **Arquero**, y cada unidad únicamente puede moverse y usar su ataque básico. No hay IA, armas, habilidades ni objetos.
+Táctico PVP por turnos hecho en Godot 4.8, local y para dos jugadores en el mismo equipo. Solo hay dos clases, **Guerrero** y **Arquero**, y cada unidad únicamente puede moverse y usar su ataque básico. No hay IA, armas, habilidades ni objetos.
 
 La vista es un diorama pixel-art isométrico 2:1 con piezas y escenarios propios, inspirado en el estilo visual de los tácticos retro.
 
@@ -38,14 +38,14 @@ El daño de un ataque básico es `max(1, ATQ - DEF)`. Cada equipo empieza con 2 
 ## Cómo ejecutarlo
 
 ```powershell
-$godot = 'D:\Godot\Godot_v4.7.2-stable_win64_console.exe'
+$godot = 'D:\Godot\Godot_v4.8-stable_win64_console.exe'
 $proj  = 'D:\Godot\LosCuatroReinos'
 
 # Importar recursos
 & $godot --headless --path $proj --editor --quit
 
 # Jugar con ventana
-& 'D:\Godot\Godot_v4.7.2-stable_win64.exe' --path $proj
+& 'D:\Godot\Godot_v4.8-stable_win64.exe' --path $proj
 
 # Tests headless
 & $godot --headless --path $proj --script res://tests/test_tactics.gd
