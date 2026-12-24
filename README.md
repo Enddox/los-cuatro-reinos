@@ -104,7 +104,7 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 474 comprobaciones, 0 fallos (incluye ajustes, persistencia, rebinding con conflicto, audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento, feedback de ataque, fin de turno automático con bloqueo de entrada y cadena de equipos bloqueados, empate sin bucle, e identidad gótica: texturas, fuentes, estilos y paleta).
+- `test_tactics.gd`: 482 comprobaciones, 0 fallos (incluye ajustes, persistencia, rebinding con conflicto, audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento, feedback de ataque, fin de turno automático para Azul y Rojo con bloqueo de entrada y cadena de equipos bloqueados, empate sin bucle, e identidad gótica: texturas, fuentes, estilos y paleta).
 - `--check-only` en los 7 scripts, importación headless y escena headless sin errores.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
 - Revisión visual en ventana real del menú, partida, selección, ataque, pausa, ajustes (4 pestañas), banner de turno y resultado.

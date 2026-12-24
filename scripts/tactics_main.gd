@@ -1347,8 +1347,10 @@ func _check_auto_end_turn() -> void:
 		return
 	if game.team_has_actions(game.active_team):
 		return
+	# The other team's done flags are stale from its previous turn; ignore them to see
+	# whether it will have anything to do after the switch.
 	# If neither side can act, automatic switching would bounce forever; keep the manual button.
-	if not game.team_has_actions(TacticsGame.other_team(game.active_team)):
+	if not game.team_has_actions(TacticsGame.other_team(game.active_team), true):
 		return
 	_auto_end_pending = true
 	_clear_selection()

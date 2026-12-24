@@ -214,9 +214,9 @@ func can_attack(attacker: TacticsUnit, defender: TacticsUnit) -> bool:
 	return distance >= attacker.min_range and distance <= attacker.max_range
 
 
-func attack_targets(unit: TacticsUnit) -> Array[TacticsUnit]:
+func attack_targets(unit: TacticsUnit, ignore_done: bool = false) -> Array[TacticsUnit]:
 	var targets: Array[TacticsUnit] = []
-	if unit == null or not unit.is_alive() or unit.done:
+	if unit == null or not unit.is_alive() or (unit.done and not ignore_done):
 		return targets
 	for other in units:
 		if can_attack(unit, other):
@@ -268,14 +268,16 @@ func all_team_done(team: int) -> bool:
 	return any
 
 
-func unit_has_action(unit: TacticsUnit) -> bool:
-	if unit == null or not unit.is_alive() or unit.done:
+func unit_has_action(unit: TacticsUnit, ignore_done: bool = false) -> bool:
+	if unit == null or not unit.is_alive():
 		return false
-	return not reachable_tiles(unit).is_empty() or not attack_targets(unit).is_empty()
+	if unit.done and not ignore_done:
+		return false
+	return not reachable_tiles(unit).is_empty() or not attack_targets(unit, ignore_done).is_empty()
 
 
-func team_has_actions(team: int) -> bool:
+func team_has_actions(team: int, ignore_done: bool = false) -> bool:
 	for unit in units:
-		if unit.team == team and unit_has_action(unit):
+		if unit.team == team and unit_has_action(unit, ignore_done):
 			return true
 	return false

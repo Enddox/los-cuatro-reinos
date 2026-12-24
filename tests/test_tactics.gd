@@ -305,6 +305,14 @@ func _test_auto_end_rules() -> void:
 		"two fully blocked teams have no actions for either side"
 	)
 
+	var stale := TacticsGame.new()
+	for unit in stale.living_units(TM.BLUE):
+		stale.finish_unit(unit)
+	stale.end_turn()
+	_check(not stale.team_has_actions(TM.BLUE), "previous team's stale done flags hide its next-turn actions")
+	_check(stale.team_has_actions(TM.BLUE, true), "ignoring done flags reveals the previous team's next-turn actions")
+	_check(stale.unit_has_action(_find_unit(stale, TM.BLUE, CS.WARRIOR, 0), true), "unit_has_action can look past done flags")
+
 
 func _send_action(action_name: String) -> void:
 	var event := InputEventAction.new()
@@ -830,6 +838,23 @@ func _test_auto_end_flow() -> void:
 		if unit.done:
 			red_ready = false
 	_check(red_ready, "new active team starts with fresh units")
+
+	# Red's last move must also auto-end even though blue still carries stale done flags.
+	var red_leader := _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
+	for unit in main.game.living_units(TM.RED):
+		if unit != red_leader:
+			main.game.finish_unit(unit)
+	main._sync_board()
+	main._update_ui()
+	await _click_board_view(main, 1, 2)
+	await _click_board_view(main, 2, 2)
+	_check(red_leader.done and main._auto_end_pending, "red's last move also schedules automatic end of turn")
+	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "red turn stays active during its auto-end delay")
+	await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
+	await process_frame
+	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 3, "automatic end turn passes back to blue turn 3")
+	_check(main._turn_banner.text == "TURNO DEL ALBA", "automatic red end announces the blue turn banner")
+	_check(main.log_lines.has("Turno 3 · Azul"), "automatic red end is written to the log")
 
 	# Last action is an attack: feedback plays, then the turn switches by itself.
 	main._restart_button.pressed.emit()
