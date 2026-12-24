@@ -29,12 +29,10 @@ const CRIMSON := Color("70201f")
 const BUTTON_TEXT_HOVER := Color("fff3d6")
 
 const UI_DIR := "res://assets/ui/"
-const FONT_DIR := "res://assets/fonts/"
-const TITLE_FONT := preload("res://assets/fonts/PirataOne-Regular.ttf")
-const HEADING_FONT := preload("res://assets/fonts/GrenzeGotisch.ttf")
-const BODY_FONT := preload("res://assets/fonts/CrimsonText-Regular.ttf")
-const BODY_BOLD_FONT := preload("res://assets/fonts/CrimsonText-SemiBold.ttf")
-const BODY_ITALIC_FONT := preload("res://assets/fonts/CrimsonText-Italic.ttf")
+const SYSTEM_FONT_NAMES: Array[String] = [
+	"Segoe UI", "Roboto", "Noto Sans", "Arial", "DejaVu Sans", "sans-serif",
+]
+static var _system_fonts: Dictionary = {}
 const PANEL_TEXTURE := preload("res://assets/ui/panel.png")
 const INSET_TEXTURE := preload("res://assets/ui/panel_inset.png")
 const RIBBON_TEXTURE := preload("res://assets/ui/ribbon.png")
@@ -54,21 +52,28 @@ const SLIDER_MARGIN_V := 4
 const HEADING_WEIGHT := 650
 
 
+static func _system_font(weight: int = 400, italic: bool = false) -> Font:
+	var key := "%d:%s" % [weight, "1" if italic else "0"]
+	if not _system_fonts.has(key):
+		var font := SystemFont.new()
+		font.font_names = PackedStringArray(SYSTEM_FONT_NAMES)
+		font.font_weight = clampi(weight, 100, 900)
+		font.font_italic = italic
+		font.allow_system_fallback = true
+		_system_fonts[key] = font
+	return _system_fonts[key]
+
+
 static func title_font() -> Font:
-	return TITLE_FONT
+	return _system_font(700, false)
 
 
 static func heading_font(weight: int = HEADING_WEIGHT) -> Font:
-	var font := FontVariation.new()
-	font.base_font = HEADING_FONT
-	font.variation_opentype = {"wght": weight}
-	return font
+	return _system_font(weight, false)
 
 
 static func body_font(italic: bool = false, bold: bool = false) -> Font:
-	if italic:
-		return BODY_ITALIC_FONT
-	return BODY_BOLD_FONT if bold else BODY_FONT
+	return _system_font(700 if bold else 400, italic)
 
 
 static func make_label(

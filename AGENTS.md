@@ -26,7 +26,7 @@ El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están 
 | `scripts/online_session.gd` | RPCs ENet de lobby, intenciones y snapshots |
 | `scripts/tactics_main.gd` | Menú, lobby, HUD, menú de acciones, flujo de turnos, ajustes y online |
 | `scripts/board_view.gd` | Tablero isométrico Dark Gothic, resaltados, animaciones y feedback |
-| `scripts/game_style.gd` | Paleta, fuentes OFL y skin 9-patch de piedra/oro/carmesí |
+| `scripts/game_style.gd` | Paleta, fuente del sistema por defecto y skin 9-patch de piedra/oro/carmesí |
 | `tests/test_tactics.gd` | Suite headless principal (reglas, aventura, UI, ajustes, identidad) |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | Integración en línea host + cliente headless |
 | `tests/test_update.gd` + `tests/update_fixture_server.py` | Pruebas del actualizador: release, SHA-256, ZIP, script Windows y flujo UI |
@@ -65,7 +65,7 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 3. **Sin regresiones en PVP clásico**: `PRUEBA LOCAL · PVP` mantiene turnos por equipo, sin menú de acciones, sin puntos gastables ni iniciativa. Los cambios de aventura no deben tocar ese contrato.
 4. **Aventura por unidad**: cada héroe, enemigo, compañero IA e invocación tiene `initiative`; el orden se reconstruye cada ronda por `INIC` descendente (empates: azul antes que rojo y luego id). Terminar una unidad solo avanza a la siguiente unidad de la cola. Las invocaciones se insertan con su propia `INIC` y actúan en un turno separado.
 5. **Online autoritativo**: el anfitrión valida todo. Un cliente solo puede ordenar sus propias unidades y solo cuando la unidad activa es suya. El snapshot incluye ronda, unidad activa, cola de turnos, `INIC`, puntos de movimiento y estado de acción. Cualquier campo nuevo debe viajar en `to_snapshot()`/`apply_snapshot()`.
-6. **Identidad Dark Gothic**: la UI, el tablero y los assets deben seguir la paleta de piedra oscura, oro viejo y carmesí; sin cian, rejilla tecnológica ni estética sci-fi. Las fuentes OFL viven en `assets/fonts/` con sus licencias.
+6. **Identidad Dark Gothic**: la UI, el tablero y los assets deben seguir la paleta de piedra oscura, oro viejo y carmesí; sin cian, rejilla tecnológica ni estética sci-fi. La interfaz usa la fuente del sistema por defecto (`SystemFont`); los archivos OFL de `assets/fonts/` se conservan sin uso activo.
 7. **Diseño aplazado**: no implementar el Game Master ni el reclutamiento en batalla sin que el usuario lo pida; mantener las notas en `todo.md`. El Mercenario sigue reservado para fuera de combate.
 8. **Git primero**: antes de editar, revisar `git status` y respetar trabajo local. Para revertir, comparar o integrar, usar git; no reescribir archivos a ciegas.
 9. **Prosa**: changelogs, notas de release y README se redactan con `@humanizer` (claros, sin relleno ni frases de marketing).

@@ -1839,9 +1839,15 @@ func _test_gothic_identity() -> void:
 		"CrimsonText-SemiBold.ttf", "OFL-PirataOne.txt", "OFL-GrenzeGotisch.txt", "OFL-CrimsonText.txt",
 	]:
 		_check(FileAccess.file_exists("res://assets/fonts/" + font_file), "font asset exists: " + font_file)
-	_check(GameStyle.title_font().get_font_name().contains("Pirata"), "title font is Pirata One")
-	_check(GameStyle.heading_font().get_font_name().contains("Grenze"), "heading font is Grenze Gotisch")
-	_check(GameStyle.body_font().get_font_name().contains("Crimson"), "body font is Crimson Text")
+	_check(GameStyle.title_font() is SystemFont, "title font is the system default font")
+	_check(GameStyle.heading_font() is SystemFont, "heading font is the system default font")
+	_check(GameStyle.body_font() is SystemFont, "body font is the system default font")
+	_check(
+		not GameStyle.title_font().get_font_name().contains("Pirata")
+		and not GameStyle.heading_font().get_font_name().contains("Grenze")
+		and not GameStyle.body_font().get_font_name().contains("Crimson"),
+		"UI fonts no longer use the old gothic typefaces"
+	)
 	var panel := GameStyle.panel_style()
 	_check(panel is StyleBoxTexture and panel.texture != null, "panel style uses generated gothic texture")
 	_check(GameStyle.inset_style() is StyleBoxTexture, "inset style uses generated texture")
@@ -1890,11 +1896,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.3.0", "project version is 0.3.0 for the updater")
+	_check(UpdateService.current_version() == "0.3.1", "project version is 0.3.1 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.3.0\"") and presets.contains("version/code=4"),
-		"Android export version matches project version 0.3.0 (code 4)"
+		presets.contains("version/name=\"0.3.1\"") and presets.contains("version/code=5"),
+		"Android export version matches project version 0.3.1 (code 5)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
@@ -1920,9 +1926,9 @@ func _test_scene_flow() -> void:
 	_check(main._menu_layer.visible and not main._pause_layer.visible and not main._result_layer.visible, "menu overlay visible and others hidden")
 	_check(main._pause_layer != null and main._result_layer != null, "pause and result overlays exist")
 	_check(main._turn_banner.get_node_or_null("Ribbon") != null, "turn banner sits on a gothic ribbon")
-	_check(main._turn_banner.get_theme_font("font").get_font_name().contains("Pirata"), "turn banner uses blackletter display font")
-	_check(main._status_label.get_theme_font("font").get_font_name().contains("Grenze"), "HUD headings use gothic heading font")
-	_check(main._log_label.get_theme_font("font").get_font_name().contains("Crimson"), "HUD body text uses Crimson Text")
+	_check(main._turn_banner.get_theme_font("font") is SystemFont, "turn banner uses the system default font")
+	_check(main._status_label.get_theme_font("font") is SystemFont, "HUD headings use the system default font")
+	_check(main._log_label.get_theme_font("font") is SystemFont, "HUD body text uses the system default font")
 	_check(main.board_view.game == main.game and main.board_view.game.units.size() == 6, "board view bound to six-unit game")
 	_check(AudioServer.get_bus_index(&"Music") != -1 and AudioServer.get_bus_index(&"SFX") != -1, "Music and SFX buses exist")
 	_check(main._music_player != null and main._music_player.playing, "theme music starts playing")
