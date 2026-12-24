@@ -39,9 +39,9 @@
     },
     {
       "id": "font-pirata-one",
-      "role": "display blackletter for titles and turn banner",
+      "role": "display blackletter for titles and turn banner; not loaded by UI; excluded from exports",
       "path": "assets/fonts/PirataOne-Regular.ttf",
-      "status": "in-use",
+      "status": "legacy-unused",
       "source": {
         "kind": "third-party-open-font",
         "url_or_tool": "https://github.com/google/fonts/tree/main/ofl/pirataone",
@@ -53,9 +53,9 @@
     },
     {
       "id": "font-grenze-gotisch",
-      "role": "gothic headings, buttons and labels",
+      "role": "gothic headings, buttons and labels; not loaded by UI; excluded from exports",
       "path": "assets/fonts/GrenzeGotisch.ttf",
-      "status": "in-use",
+      "status": "legacy-unused",
       "source": {
         "kind": "third-party-open-font",
         "url_or_tool": "https://github.com/google/fonts/tree/main/ofl/grenzegotisch",
@@ -67,9 +67,9 @@
     },
     {
       "id": "font-crimson-text",
-      "role": "body serif for rules, hints, logs and settings",
+      "role": "body serif for rules, hints, logs and settings; not loaded by UI; excluded from exports",
       "path": "assets/fonts/CrimsonText-Regular.ttf",
-      "status": "in-use",
+      "status": "legacy-unused",
       "source": {
         "kind": "third-party-open-font",
         "url_or_tool": "https://github.com/google/fonts/tree/main/ofl/crimsontext",
