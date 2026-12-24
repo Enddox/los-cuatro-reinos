@@ -41,6 +41,7 @@ func _run_tests() -> void:
 	_test_enemy_ai()
 	_test_settings_store()
 	_test_gothic_identity()
+	_test_update_metadata()
 	await _test_scene_flow()
 	await _test_auto_end_flow()
 	await _test_adventure_local_flow()
@@ -1888,6 +1889,19 @@ func _test_gothic_identity() -> void:
 	_check(icon.contains("#c9a24a") and not icon.contains("#63c6dc"), "app icon uses the old-gold gothic palette")
 
 
+func _test_update_metadata() -> void:
+	_check(UpdateService.current_version() == "0.3.0", "project version is 0.3.0 for the updater")
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	_check(
+		presets.contains("version/name=\"0.3.0\"") and presets.contains("version/code=4"),
+		"Android export version matches project version 0.3.0 (code 4)"
+	)
+	_check(
+		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
+		"Android export requests install package permission for APK updates"
+	)
+
+
 func _test_scene_flow() -> void:
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	_check(scene != null, "main scene loads")
@@ -1924,6 +1938,8 @@ func _test_scene_flow() -> void:
 	# Settings overlay: audio, video, accessibility and rebinding.
 	_check(main._settings_layer != null and not main._settings_layer.visible, "settings overlay exists and starts hidden")
 	_check(main._menu_settings_button != null and main._pause_settings_button != null, "menu and pause have settings buttons")
+	_check(main._menu_update_button != null and main._menu_update_button.text == "ACTUALIZAR", "main menu has the ACTUALIZAR button")
+	_check(main._update_layer != null and not main._update_layer.visible and main._update_progress_bar != null, "update overlay exists and starts hidden")
 	main._menu_settings_button.pressed.emit()
 	await process_frame
 	await process_frame

@@ -132,6 +132,26 @@ intento de otro jugador o fuera de turno. Cada jugador recibe su propio turno se
 iniciativa de su héroe (también con 3 o 4 jugadores) y las invocaciones tienen turnos aparte.
 `AVENTURA LOCAL · 1 JUGADOR` permite probar la aventura sin red con un solo héroe.
 
+## Actualización automática
+
+El menú principal incluye el botón `ACTUALIZAR`. Al pulsarlo, el juego consulta la última
+release de GitHub, compara la versión instalada con la publicada y:
+
+- Si ya está al día, muestra `Ya tienes la última versión (vX.Y.Z)`.
+- Si hay una versión nueva, descarga el asset de la plataforma con barra de progreso y
+  verifica su SHA-256 antes de instalar. La fuente del hash es el `digest` del asset en la
+  API de GitHub o, como respaldo, las líneas `SHA-256  archivo` de las notas de la release.
+- **Windows**: descarga el ZIP de la release, lo extrae en `user://updates/staged` y lanza un
+  actualizador de PowerShell que espera el cierre del juego, reemplaza
+  `LosCuatroReinos.exe`, `.pck` y `LEEME.txt` (con copia de seguridad y restauración si algo
+  falla) y vuelve a abrir la nueva versión. Los ajustes en `user://` se conservan.
+- **Android**: descarga el APK arm64, verifica el SHA-256 y abre el instalador del sistema
+  (FileProvider de Godot + permiso `REQUEST_INSTALL_PACKAGES`); el usuario confirma la
+  instalación en el diálogo de Android.
+- Si falla la red, el hash o la descarga, el panel muestra el error sin romper el juego.
+- La versión instalada se lee de `application/config/version` en `project.godot` y debe
+  coincidir con `export_presets.cfg` (`version/name` y `version/code`).
+
 ## Controles
 
 | Acción | Control |
@@ -149,6 +169,7 @@ iniciativa de su héroe (también con 3 o 4 jugadores) y las invocaciones tienen
 | Silenciar / activar audio | `M` |
 | Pantalla completa | `F11` |
 | Ajustes | Botón `AJUSTES` en el menú o la pausa |
+| Buscar e instalar actualización | Botón `ACTUALIZAR` en el menú principal |
 | Salir de la sala / del menú principal | `Esc` |
 
 ## Cómo ejecutarlo
@@ -174,6 +195,9 @@ python tools/generate_gothic_ui.py
 
 # Test de integración de desconexión, pausa, reconexión y continuar sin jugador
 & $godot --headless --path $proj --script res://tests/test_disconnect.gd
+
+# Test del actualizador (servidor local, SHA-256, ZIP, script Windows y UI)
+& $godot --headless --path $proj --script res://tests/test_update.gd
 
 # Exportar para Windows (requiere plantillas de exportación 4.8)
 & $godot --headless --path $proj --export-release "Windows Desktop" build/windows/LosCuatroReinos.exe
@@ -208,11 +232,15 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 - `scripts/game_style.gd`: paleta Dark Gothic, fuentes OFL, skin 9-patch y estilos del HUD,
   menús y campos de texto.
 - `scripts/settings_store.gd`: carga/guardado JSON versionado y seguro de los ajustes.
-- `scripts/tactics_main.gd`: menú, sala de espera (1 o 2 jugadores locales, compañero IA),
-  menú contextual de acciones junto a la unidad y submenú de habilidades de clase, flujo PVP
-  clásico por equipo, flujo de aventura por turnos individuales de iniciativa (local y en
-  línea), resolución automática de turnos de IA aliada/enemiga, audio, pausa, resultado,
-  ajustes y HUD con unidad activa y ronda.
+- `scripts/update_service.gd`: actualizador contra GitHub Releases: comparación de versiones,
+  parseo de assets/SHA-256, descarga con progreso, extracción ZIP, script de reemplazo para
+  Windows y apertura del instalador en Android.
+- `scripts/tactics_main.gd`: menú (con botón `ACTUALIZAR` y panel de progreso), sala de espera
+  (1 o 2 jugadores locales, compañero IA), menú contextual de acciones junto a la unidad y
+  submenú de habilidades de clase, flujo PVP clásico por equipo, flujo de aventura por turnos
+  individuales de iniciativa (local y en línea), resolución automática de turnos de IA
+  aliada/enemiga, pausa por desconexión, audio, pausa, resultado, ajustes y HUD con unidad
+  activa y ronda.
 - `scenes/main.tscn`: escena raíz de 1280×720.
 - `assets/units/*.png`: sprites pixel-art originales de Guerrero, Arquero y Mago para Azul y Rojo (24×24, escalados ×3).
 - `assets/ui/*.png`: skin 9-patch original (paneles, botones, ribbon, sliders, divisor) generada por `tools/generate_gothic_ui.py`.
@@ -226,6 +254,7 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 - `tests/test_tactics.gd`: pruebas headless de reglas, aventura, IA, procedural, red básica, audio, animaciones, picking isométrico, identidad visual y flujos de interfaz.
 - `tests/test_multiplayer.gd` y `tests/net_client.gd`: integración en línea real con dos procesos (host + cliente headless).
 - `tests/test_disconnect.gd` y `tests/net_reconnect_client.gd`: integración real de desconexión, pausa, espera, reconexión y retirada de unidades al continuar sin el jugador.
+- `tests/test_update.gd`, `tests/update_fixture_server.py`: pruebas del actualizador con servidor HTTP local (versiones, release, SHA-256, ZIP, script PowerShell en carpetas temporales y flujo del botón `ACTUALIZAR`).
 
 ## Identidad y presentación
 
@@ -253,12 +282,13 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 802 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica).
+- `test_tactics.gd`: 807 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica, metadatos de actualización y botón ACTUALIZAR en el menú).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (36 + 52 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
+- `test_update.gd` + `update_fixture_server.py`: 62 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales y flujo del botón `ACTUALIZAR` (actualización, al día y error) con servidor local simulado.
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
-- Revisión visual en ventana real del menú, sala de espera, aventura local, menú de acciones/submenú Habilidades y PVP local.
+- Revisión visual en ventana real del menú con `ACTUALIZAR`, panel de actualización, sala de espera, aventura local, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
 
 ## Pendiente de prueba manual
 

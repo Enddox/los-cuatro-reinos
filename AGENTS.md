@@ -19,6 +19,7 @@ El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están 
 | `scripts/tactics_game.gd` | Reglas PVP puras: mapa, movimiento BFS, combate, turnos por equipo |
 | `scripts/tactics_unit.gd` | Unidad: clase, raza, dueño, tipo, etiqueta, `initiative`, `move_left`, `attacked` |
 | `scripts/adventure_data.gd` | Razas, clases, modificadores, `INIC`, habilidades e invocaciones |
+| `scripts/update_service.gd` | Actualizador GitHub Releases: versiones, descarga SHA-256, ZIP, script Windows y Android |
 | `scripts/adventure_game.gd` | Aventura: héroes, enemigos, cola de iniciativa, suma de invocaciones, snapshot |
 | `scripts/enemy_ai.gd` | IA simple para enemigos y compañero |
 | `scripts/battlefield_generator.gd` | Generador procedural determinista con conectividad BFS |
@@ -28,6 +29,7 @@ El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están 
 | `scripts/game_style.gd` | Paleta, fuentes OFL y skin 9-patch de piedra/oro/carmesí |
 | `tests/test_tactics.gd` | Suite headless principal (reglas, aventura, UI, ajustes, identidad) |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | Integración en línea host + cliente headless |
+| `tests/test_update.gd` + `tests/update_fixture_server.py` | Pruebas del actualizador: release, SHA-256, ZIP, script Windows y flujo UI |
 | `export_presets.cfg` | Presets Windows Desktop y Android; versión Android en `version/name` y `version/code` |
 | `changelogs/` | Un registro por versión publicada |
 
@@ -70,12 +72,14 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 
 ## Versionado y releases
 
-- La versión publicada se refleja en `export_presets.cfg` (`version/name="X.Y.Z"` y `version/code` entero creciente) y en el tag `vX.Y.Z`. El historial vive en `changelogs/`.
+- La versión publicada se refleja en `project.godot` (`application/config/version`), en
+  `export_presets.cfg` (`version/name="X.Y.Z"` y `version/code` entero creciente) y en el tag
+  `vX.Y.Z`; las tres deben coincidir. El historial vive en `changelogs/`.
 - Un arreglo o cambio publicado avanza la versión de parche (`v0.1.2`, `v0.1.3`, …); una funcionalidad nueva puede avanzar minor (`v0.2.0`). **Nunca se reemplaza un release ya publicado**: si hay que corregir, se publica una versión nueva.
 - Assets por release:
   - Windows: `LosCuatroReinos-X.Y.Z-windows-x64.zip` con `LosCuatroReinos.exe`, `LosCuatroReinos.pck` y `LEEME.txt` actualizado.
   - Android: `LosCuatroReinos-X.Y.Z-android-arm64-debug.apk`, firmado en modo debug.
-- Antes de publicar: exportar, abrir el `.exe` exportado y comprobar que la ventana responde; verificar el APK con `aapt2 dump badging` y `apksigner verify`; calcular SHA-256 de ambos assets; comprobar que las URLs de descarga respondan `HTTP 200`.
+- Antes de publicar: exportar, abrir el `.exe` exportado y comprobar que la ventana responde; verificar el APK con `aapt2 dump badging` y `apksigner verify` (incluido `REQUEST_INSTALL_PACKAGES`); calcular SHA-256 de ambos assets e incluir las líneas `SHA-256  nombre-del-archivo` en las notas de la release (el actualizador las usa como respaldo si GitHub no devuelve `digest`); comprobar que las URLs de descarga respondan `HTTP 200`. Ejecutar también `tests/test_update.gd` cuando el cambio afecte al actualizador, la versión o el empaquetado.
 - Notas de release: incluir cambios, cómo jugar, controles actualizados, verificación, SHA-256 y limitaciones conocidas. Usar `gh release create vX.Y.Z ... --notes-file ...`. Generar las notas en UTF-8 sin BOM y no reescribirlas con `Get-Content -Raw` + `Set-Content -Encoding UTF8` en PowerShell (interpreta UTF-8 como ANSI y produce doble codificación en acentos y guiones largos): usar Python o `[IO.File]::ReadAllText/WriteAllText` con UTF-8 sin BOM. Después de publicar o editar, verificar el cuerpo con `gh release view vX.Y.Z --json body` y confirmar que no contiene secuencias de doble codificación (caracteres `U+00C3`, `U+00E2` o `U+00C2` aislados).
 - Changelogs: crear `changelogs/game/vX.Y.Z.md` con fecha, componente, versión, cambios y verificación; actualizar la tabla de `changelogs/README.md`. Un changelog solo menciona lo que cambió; no escribir líneas de "sin cambios en…". Todos los archivos de texto del repo y de las releases se guardan en UTF-8 sin BOM.
 

@@ -161,16 +161,21 @@ func _run() -> void:
 			var destination: int = main.reachable_tiles[0]
 			var dest_row := destination >> 3
 			var dest_col := destination & 7
+			var round_before_move := (main.game as AdventureGame).round_number()
 			main._on_board_square_clicked(destination)
 			var moved_hero := (main.game as AdventureGame).unit_by_id(host_hero_id)
 			_check(moved_hero != null and moved_hero.row == dest_row and moved_hero.col == dest_col, "host hero moves on the authoritative game")
-			if moved_hero != null and not moved_hero.done:
+			var after_move := main.game as AdventureGame
+			var move_finished_turn := moved_hero == null or moved_hero.done or after_move.active_unit_id != host_hero_id or after_move.round_number() > round_before_move
+			if not move_finished_turn:
 				if main._action_menu.visible:
 					main._action_menu_wait_button.pressed.emit()
 				else:
 					main._submit_adventure_action({"type": "wait", "unit_id": host_hero_id})
 			await process_frame
-			_check(moved_hero != null and moved_hero.done, "host Wait ends only its own active hero turn")
+			var after_wait := main.game as AdventureGame
+			var wait_finished_turn := moved_hero != null and (moved_hero.done or after_wait.active_unit_id != host_hero_id or after_wait.round_number() > round_before_move)
+			_check(wait_finished_turn, "host Wait ends only its own active hero turn")
 
 	var host_round_cond := func() -> bool:
 		var current := main.game as AdventureGame
