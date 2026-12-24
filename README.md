@@ -25,10 +25,14 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
   solo anfitrión se añade un compañero IA (Elfo Arquero) para mantener el 2v2.
 - **Un héroe por jugador**: cada jugador controla únicamente a su héroe; solo puede
   seleccionar y mover sus propias unidades. Los enemigos son del bando enemigo con IA.
-- **Invocaciones**: el Mago puede invocar Espíritus en casillas violetas adyacentes (máximo
-  2 por dueño, 10 PV, 5 ATQ, 1 DEF, 4 MOV, alcance 1); invocar gasta la acción del mago. No
-  hay reclutamiento en batalla: el reclutamiento de NPCs queda para fuera de combate (ver
-  `todo.md`). Los Espíritus invocados son unidades propias del jugador que los invocó.
+- **Habilidades de clase**: cada clase tiene una habilidad propia que gasta la acción del
+  turno (igual que atacar; una acción por turno): **Guerrero — Segundo aliento** (recupera
+  6 PV; no disponible a PV completo), **Arquero — Disparo certero** (ataque a alcance 2 con
+  +2 de daño que ignora DEF) y **Mago — Invocar Espíritu** (invoca un Espíritu en casilla
+  adyacente libre; máx. 2 por dueño; 10 PV, 5 ATQ, 1 DEF, 4 MOV, alcance 1, unidad propia del
+  jugador). Las habilidades se eligen en `HABILIDADES` dentro del menú de la unidad; las que
+  necesitan objetivo resaltan enemigos (rojo) o casillas (violeta). No hay reclutamiento en
+  batalla: queda para fuera de combate (ver `todo.md`).
 - **Turnos por ronda**: en la ronda de héroes cada jugador actúa con su héroe y sus
   invocaciones (en cualquier orden). Cuando la parte humana no tiene ninguna acción posible,
   actúa el compañero IA (si existe) y después la IA enemiga, con una breve pausa y bloqueo de
@@ -38,14 +42,15 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
   puntos puedes moverte 2 casillas, atacar y luego usar los 2 puntos restantes para seguir
   moviéndote; también puedes moverte, atacar y volver a moverte en el mismo turno. La unidad
   solo se agota cuando gasta todos sus puntos y no le queda acción, o al pulsar `ESPERAR`.
-  El ataque (o invocar, para el Mago) es una acción aparte que se puede usar una vez por
-  turno; atacar no consume puntos de movimiento, solo marca la acción como usada.
+  Atacar o usar una habilidad es una acción aparte que se puede usar una vez por turno; no
+  consume puntos de movimiento, solo marca la acción como usada.
 - **Menú de acciones**: al hacer clic en una unidad propia se abre un menú pequeño junto a
   ella con `MOVER (n)` (muestra los puntos restantes), `ATACAR` (si hay enemigos al alcance),
-  `INVOCAR` (solo Mago, si quedan Espíritus y hay casilla libre), `ESPERAR` y `CANCELAR`.
-  Al elegir una acción se resaltan las casillas válidas (azul mover, rojo atacar, violeta
-  invocar); `Esc` vuelve al menú y `Esc` de nuevo o `CANCELAR` cierra la selección. Tras
-  moverte o atacar, si a la unidad le quedan puntos o acción, el menú se reabre para seguir.
+  `HABILIDADES` (abre la lista de habilidades de la clase con su descripción; se desactiva si
+  ya usaste la acción), `ESPERAR` y `CANCELAR`. Al elegir una acción se resaltan las casillas
+  válidas (azul mover, rojo atacar, violeta invocar); `Esc` vuelve al menú y `Esc` de nuevo o
+  `CANCELAR` cierra la selección. Tras moverte, atacar o usar una habilidad, si a la unidad le
+  quedan puntos o acción, el menú se reabre para seguir.
 - **Terreno procedural**: cada partida usa una semilla; el generador coloca estanque,
   adoquines, rocas y zonas de salida (héroes abajo, enemigos arriba), y garantiza por BFS que
   todos los puntos estén conectados. Los enemigos (2 en el 2v2; uno por héroe si hay más de
@@ -64,10 +69,10 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
 
 ### Clases
 
-| Clase | PV | ATQ | DEF | MOV | Alcance | Especial |
+| Clase | PV | ATQ | DEF | MOV | Alcance | Habilidad (gasta la acción) |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Guerrero | 24 | 9 | 3 | 4 | 1 (cuerpo a cuerpo) | — |
-| Arquero | 18 | 8 | 1 | 4 | 2 (no adyacente) | — |
+| Guerrero | 24 | 9 | 3 | 4 | 1 (cuerpo a cuerpo) | Segundo aliento: recupera 6 PV |
+| Arquero | 18 | 8 | 1 | 4 | 2 (no adyacente) | Disparo certero: ataque a alcance 2 con +2 de daño e ignora DEF |
 | Mago | 14 | 7 | 0 | 4 | 1–2 (magia) | Invocar Espíritu (10 PV, 5 ATQ, 1 DEF, 4 MOV, alcance 1; máx. 2) |
 
 Los modificadores de raza se suman a la clase; el daño de un ataque básico es
@@ -108,7 +113,8 @@ red con un solo héroe.
 | Acción | Control |
 | --- | --- |
 | Seleccionar unidad propia (abre el menú de acciones) | Clic izquierdo |
-| Elegir acción en el menú (Mover / Atacar / Invocar / Esperar / Cancelar) | Clic en el botón |
+| Elegir acción en el menú (Mover / Atacar / Habilidades / Esperar / Cancelar) | Clic en el botón |
+| Elegir habilidad de la clase (lista de Habilidades) | Clic en el botón |
 | Elegir casilla azul (mover), roja (atacar) o violeta (invocar) | Clic izquierdo |
 | Volver al menú / cancelar selección | `Esc` |
 | Pausa | `Esc` sin selección o botón `MENÚ` |
@@ -147,11 +153,12 @@ python tools/generate_gothic_ui.py
 - `scripts/tactics_game.gd`: reglas puras tácticas: mapa, movimiento BFS, combate, turnos,
   victoria y consultas de acciones (`team_has_actions`, `unit_has_action`).
 - `scripts/tactics_unit.gd`: datos de una unidad (clase, raza, dueño, tipo, etiqueta).
-- `scripts/adventure_data.gd`: razas, clases, Espíritu y Mercenario con sus estadísticas.
+- `scripts/adventure_data.gd`: razas, clases, habilidades de clase (Segundo aliento, Disparo
+  certero, Invocar Espíritu), Espíritu y Mercenario con sus estadísticas.
 - `scripts/battlefield_generator.gd`: generador procedural determinista con conectividad BFS.
 - `scripts/adventure_game.gd`: reglas de aventura (`AdventureGame extends TacticsGame`):
-  héroes (jugadores y compañero IA), enemigos, puntos de movimiento gastables, invocación,
-  acciones por lado humano/IA, victoria/derrota y snapshot/apply_snapshot.
+  héroes (jugadores y compañero IA), enemigos, puntos de movimiento gastables, habilidades de
+  clase e invocación, acciones por lado humano/IA, victoria/derrota y snapshot/apply_snapshot.
 - `scripts/enemy_ai.gd`: IA enemiga simple.
 - `scripts/online_session.gd`: sesión ENet host/cliente con RPC de lobby, intenciones y snapshots.
 - `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
@@ -162,8 +169,9 @@ python tools/generate_gothic_ui.py
   menús y campos de texto.
 - `scripts/settings_store.gd`: carga/guardado JSON versionado y seguro de los ajustes.
 - `scripts/tactics_main.gd`: menú, sala de espera (1 o 2 jugadores locales, compañero IA),
-  menú contextual de acciones junto a la unidad, flujo PVP local, flujo de aventura local y
-  en línea, fases de IA aliada/enemiga, audio, pausa, resultado, ajustes y HUD.
+  menú contextual de acciones junto a la unidad y submenú de habilidades de clase, flujo PVP
+  local, flujo de aventura local y en línea, fases de IA aliada/enemiga, audio, pausa,
+  resultado, ajustes y HUD.
 - `scenes/main.tscn`: escena raíz de 1280×720.
 - `assets/units/*.png`: sprites pixel-art originales de Guerrero, Arquero y Mago para Azul y Rojo (24×24, escalados ×3).
 - `assets/ui/*.png`: skin 9-patch original (paneles, botones, ribbon, sliders, divisor) generada por `tools/generate_gothic_ui.py`.
@@ -203,8 +211,8 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 701 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases, generador procedural 2v2 con conectividad, invocación, IA simple, snapshot con puntos de movimiento, PVP local, aventura local con Mago, compañero IA y ronda enemiga, modo local de 2 jugadores en la misma PC, 2v2 sin reclutamiento en batalla, puntos de movimiento gastables en varios tramos con ataque intermedio, menú contextual de acciones y sus modos de objetivo, lobby local y hosting, ajustes, audio, picking, identidad gótica).
-- `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (27 + 38 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio, propiedad de unidades, menú de acciones en cliente, invocar con puntos restantes, mover gastando puntos, esperar, IA enemiga y ronda 2 sincronizada con puntos restaurados, cierre del anfitrión y vuelta al menú.
+- `test_tactics.gd`: 746 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases, generador procedural 2v2 con conectividad, IA simple, snapshot con puntos de movimiento y estado de habilidad, PVP local, aventura local con Mago, compañero IA y ronda enemiga, modo local de 2 jugadores en la misma PC, 2v2 sin reclutamiento en batalla, puntos de movimiento gastables en varios tramos con ataque intermedio, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica).
+- `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (27 + 39 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio, propiedad de unidades, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu con puntos restantes, mover gastando puntos, esperar, IA enemiga y ronda 2 sincronizada con puntos restaurados, cierre del anfitrión y vuelta al menú.
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
 - Revisión visual en ventana real del menú, sala de espera, aventura local y PVP local.

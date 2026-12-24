@@ -44,6 +44,7 @@ func _run_tests() -> void:
 	await _test_adventure_local_flow()
 	await _test_adventure_local_modes_flow()
 	await _test_adventure_movement_points_flow()
+	await _test_ability_flows()
 	print("TESTS: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -530,6 +531,82 @@ func _test_adventure_rules() -> void:
 	_check(str(ally_event["kind"]) == "attack" and enemy.hp < enemy_hp and ai_ally.done, "AI companion attack is applied and spends its action")
 	_check(not ai_game.ai_ally_has_actions(), "AI companion has no actions left after attacking")
 
+	# Class abilities: each class has its own, usable once per turn with the action.
+	_check(
+		AdventureData.abilities_for(CS.WARRIOR).size() >= 1 and AdventureData.abilities_for(CS.ARCHER).size() >= 1
+		and AdventureData.abilities_for(TacticsGame.UnitClass.MAGE).size() >= 1,
+		"each class has at least one ability"
+	)
+	_check(
+		String(AdventureData.abilities_for(CS.WARRIOR)[0]["id"]) == "second_wind"
+		and String(AdventureData.abilities_for(CS.ARCHER)[0]["id"]) == "precise_shot"
+		and String(AdventureData.abilities_for(TacticsGame.UnitClass.MAGE)[0]["id"]) == "summon_spirit",
+		"each class has a different ability"
+	)
+	var war_adv := AdventureGame.new()
+	war_adv.reset_adventure(600, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}])
+	var war_hero: TacticsUnit = war_adv.heroes()[0]
+	_check(not war_adv.can_use_ability(war_hero, "second_wind"), "heal ability is disabled at full health")
+	war_hero.hp = 10
+	_check(war_adv.can_use_ability(war_hero, "second_wind"), "heal ability is available when damaged")
+	var heal_result := war_adv.use_ability(war_hero, "second_wind")
+	_check(
+		bool(heal_result["ok"]) and int(heal_result["healed"]) == 6 and war_hero.hp == 16,
+		"Segundo aliento heals 6 health"
+	)
+	_check(war_hero.attacked and not war_hero.done and not war_adv.can_use_ability(war_hero, "second_wind"), "heal ability spends the action once per turn")
+	_check(not bool(war_adv.use_ability(war_hero, "second_wind")["ok"]), "second use of the heal ability is rejected")
+	war_hero.hp = war_hero.max_hp - 2
+	war_hero.attacked = false
+	var heal_clamped := war_adv.use_ability(war_hero, "second_wind")
+	_check(
+		bool(heal_clamped["ok"]) and war_hero.hp == war_hero.max_hp and int(heal_clamped["healed"]) == 2,
+		"healing ability is clamped to max health"
+	)
+	war_hero.attacked = false
+	_check(not bool(war_adv.use_ability(war_hero, "precise_shot")["ok"]), "a class cannot use another class's ability")
+
+	var arc_adv := AdventureGame.new()
+	arc_adv.reset_adventure(601, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.ARCHER}])
+	arc_adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var arc_hero: TacticsUnit = arc_adv.heroes()[0]
+	var arc_enemy: TacticsUnit = arc_adv.living_units(TM.RED)[0]
+	for other in arc_adv.living_units(TM.RED):
+		if other != arc_enemy:
+			other.hp = 0
+	arc_hero.row = 4
+	arc_hero.col = 1
+	arc_enemy.row = 4
+	arc_enemy.col = 3
+	arc_enemy.hp = 24
+	arc_enemy.max_hp = 24
+	arc_enemy.def = 3
+	_check(arc_adv.can_use_ability(arc_hero, "precise_shot"), "precise shot is available with an enemy at range 2")
+	var shot := arc_adv.use_ability(arc_hero, "precise_shot", arc_enemy.id)
+	_check(
+		bool(shot["ok"]) and int(shot["damage"]) == arc_hero.atk + 2 and arc_enemy.hp == 24 - (arc_hero.atk + 2),
+		"precise shot adds +2 damage and ignores defense"
+	)
+	_check(arc_hero.attacked and not arc_adv.can_use_ability(arc_hero, "precise_shot"), "damage ability spends the action")
+	arc_hero.attacked = false
+	arc_enemy.row = 4
+	arc_enemy.col = 2
+	_check(not arc_adv.can_use_ability(arc_hero, "precise_shot"), "precise shot requires a target at range 2")
+	_check(not bool(arc_adv.use_ability(arc_hero, "precise_shot", arc_enemy.id)["ok"]), "precise shot rejects targets outside range")
+
+	var mage_adv := AdventureGame.new()
+	mage_adv.reset_adventure(602, [{"owner_id": 1, "race": AdventureData.Race.ELFO, "unit_class": TacticsGame.UnitClass.MAGE}])
+	var mage_hero: TacticsUnit = mage_adv.heroes()[0]
+	_check(String(mage_adv.find_ability(mage_hero, "summon_spirit").get("name", "")) == "Invocar Espíritu", "mage ability is Invocar Espíritu")
+	_check(mage_adv.can_use_ability(mage_hero, "summon_spirit"), "summon ability is available when there is room")
+	var mage_tile: int = mage_adv.summon_tiles(mage_hero)[0]
+	var summon_ability := mage_adv.use_ability(mage_hero, "summon_spirit", -1, mage_tile >> 3, mage_tile & 7)
+	_check(
+		bool(summon_ability["ok"]) and mage_adv.owned_units(1).size() == 2 and mage_hero.attacked and not mage_hero.done,
+		"summon ability creates a spirit, spends the action and keeps movement"
+	)
+	_check(not mage_adv.can_use_ability(mage_hero, "summon_spirit"), "summon ability cannot be used twice in one turn")
+
 	# Snapshot round-trip.
 	var snap := adv.to_snapshot()
 	var copy := AdventureGame.new()
@@ -831,17 +908,24 @@ func _test_adventure_local_flow() -> void:
 	_check(main._action_menu_title.text == "Elfo Mago", "action menu shows the unit name")
 	_check(main._action_menu_move_button.text == "MOVER (4)" and not main._action_menu_move_button.disabled, "action menu shows remaining movement points and enables Move")
 	_check(main._action_menu_attack_button.disabled == main.attack_targets_by_square.is_empty(), "Attack is enabled only when a target is in range")
-	_check(main._action_menu_summon_button.visible and not main._action_menu_summon_button.disabled, "Mage action menu shows Invoke")
+	_check(main._action_menu_abilities_button.visible and not main._action_menu_abilities_button.disabled, "Mage action menu shows Habilidades")
 	_check(not main._action_menu_wait_button.disabled and not main._action_menu_cancel_button.disabled, "Wait and Cancel are always available")
 	_check(main.board_view.reachable_tiles.is_empty() and main.board_view.summon_tiles.is_empty() and main.board_view.attack_targets.is_empty(), "board highlights wait until an action is chosen")
 	_check(main._status_label.text == "Elige acción", "HUD asks the player to choose an action")
 
-	# Choose Invoke: only violet summon tiles appear, then the spirit is summoned.
-	main._action_menu_summon_button.pressed.emit()
+	# Open Habilidades: the class ability list offers Invocar Espíritu.
+	main._action_menu_abilities_button.pressed.emit()
 	await process_frame
-	_check(main._action_focus == "summon" and not main._action_menu.visible, "choosing Invoke hides the menu and enters summon targeting")
-	_check(main.summon_tiles.size() >= 1 and main.board_view.summon_tiles == main.summon_tiles, "summon mode highlights summon tiles")
-	_check(main.board_view.reachable_tiles.is_empty() and main.board_view.attack_targets.is_empty(), "only summon tiles are highlighted in summon mode")
+	_check(main._ability_menu.visible and not main._action_menu.visible, "choosing Habilidades opens the class ability list")
+	_check(main._status_label.text == "Elige habilidad", "HUD asks the player to choose an ability")
+	_check(main._ability_buttons.has("summon_spirit") and not main._ability_buttons["summon_spirit"].disabled, "mage ability Invocar Espíritu is listed and enabled")
+	_check(main._ability_desc_label.text.contains("Espíritu"), "ability list describes the mage ability")
+	main._ability_buttons["summon_spirit"].pressed.emit()
+	await process_frame
+	_check(main._action_focus == "ability" and main._selected_ability == "summon_spirit" and not main._ability_menu.visible, "choosing the summon ability enters target selection")
+	_check(main.summon_tiles.size() >= 1 and main.board_view.summon_tiles == main.summon_tiles, "summon ability highlights summon tiles")
+	_check(main.board_view.reachable_tiles.is_empty() and main.board_view.attack_targets.is_empty(), "only ability targets are highlighted while targeting")
+	_check(main._status_label.text == "Elige casilla violeta", "HUD guides the summon tile choice")
 	var summon_square: int = main.summon_tiles[0]
 	await _click_board_view(main, summon_square >> 3, summon_square & 7)
 	await process_frame
@@ -853,7 +937,7 @@ func _test_adventure_local_flow() -> void:
 	_check(spirit != null and spirit.label == "Espíritu" and spirit.row == (summon_square >> 3) and spirit.col == (summon_square & 7), "summon click places an owned Spirit on the tile")
 	_check(main.log_lines.has("Elfo Mago invoca a Espíritu"), "summoning is logged")
 	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "mage stays selected with the action menu after summoning")
-	_check(main._action_menu_summon_button.disabled and not main._action_menu_move_button.disabled, "after summoning, Invoke is disabled while Move remains available")
+	_check(main._action_menu_abilities_button.disabled and not main._action_menu_move_button.disabled, "after using the ability Habilidades is disabled while Move remains available")
 	_check(main._action_menu_attack_button.disabled and main._action_menu_move_button.text == "MOVER (4)", "after summoning, Attack is disabled and the remaining movement is shown")
 
 	# Select the spirit, choose Move in the menu, and spend part of its movement.
@@ -888,7 +972,7 @@ func _test_adventure_local_flow() -> void:
 	_check(not main._adventure_busy and adv.human_side_has_actions(), "party turn continues while the mage still has movement points")
 	await _click_board_view(main, hero.row, hero.col)
 	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "hero can be selected again to spend remaining movement")
-	_check(main._action_menu_attack_button.disabled and main._action_menu_summon_button.disabled and not main._action_menu_move_button.disabled, "after using the action only Move and Wait remain")
+	_check(main._action_menu_attack_button.disabled and main._action_menu_abilities_button.disabled and not main._action_menu_move_button.disabled, "after using the action only Move and Wait remain")
 	main._action_menu_wait_button.pressed.emit()
 	await process_frame
 	_check(hero.done and main._adventure_busy, "waiting with the last ready hero hands the turn to the AI companion and enemies")
@@ -1228,6 +1312,128 @@ func _test_adventure_movement_points_flow() -> void:
 	main._on_board_square_clicked(hero.square_index())
 	_check(main.selected_unit == null, "a finished unit cannot be selected again this turn")
 	_check(main._adventure_busy, "turn moves on automatically once the human hero is spent")
+
+	main.queue_free()
+	await create_timer(0.25).timeout
+	await process_frame
+	await process_frame
+	_cleanup_settings_files(test_settings_path)
+
+
+func _test_ability_flows() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main: TacticsMain = scene.instantiate()
+	var test_settings_path := "user://test_settings_reinos_abilities.json"
+	_cleanup_settings_files(test_settings_path)
+	main.settings_path = test_settings_path
+	main._adventure_turn_delay = 0.4
+	main._adventure_step_delay = 0.05
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+
+	# --- Guerrero: Habilidades submenu with the self heal ---
+	main._start_local_adventure([
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
+	], 888)
+	await process_frame
+	await process_frame
+	var adv := main.game as AdventureGame
+	var hero: TacticsUnit = null
+	for unit in adv.heroes():
+		if unit.owner_id == 1:
+			hero = unit
+	_check(hero != null and hero.label == "Humano Guerrero", "ability flow starts with the Human Warrior hero")
+	main._on_board_square_clicked(hero.square_index())
+	_check(main._action_menu.visible and main._action_menu_abilities_button.visible and not main._action_menu_abilities_button.disabled, "Guerrero action menu shows Habilidades enabled")
+	main._action_menu_abilities_button.pressed.emit()
+	await process_frame
+	_check(main._ability_menu.visible and main._status_label.text == "Elige habilidad", "Habilidades opens the ability list and updates the HUD")
+	_check(main._ability_buttons.has("second_wind") and main._ability_buttons["second_wind"].disabled, "Segundo aliento is listed and disabled at full health")
+	_check(main._ability_desc_label.text.contains("6 PV"), "ability list shows the heal description")
+	main._ability_menu_back_button.pressed.emit()
+	await process_frame
+	_check(main._action_menu.visible and not main._ability_menu.visible, "Volver returns from the ability list to the action menu")
+	hero.hp = 12
+	main._on_board_square_clicked(hero.square_index())
+	main._action_menu_abilities_button.pressed.emit()
+	await process_frame
+	_check(not main._ability_buttons["second_wind"].disabled, "Segundo aliento is enabled when the hero is hurt")
+	main._ability_buttons["second_wind"].pressed.emit()
+	await process_frame
+	_check(hero.hp == 18 and hero.attacked and not hero.done, "using Segundo aliento from the menu heals 6 PV and spends the action")
+	_check(main.log_lines.has("Humano Guerrero usa Segundo aliento (+6 PV)"), "healing ability is logged")
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "hero stays selected with the menu after the self ability")
+	_check(main._action_menu_attack_button.disabled and main._action_menu_abilities_button.disabled and not main._action_menu_move_button.disabled, "after the ability only Move and Wait remain")
+	main._action_menu_cancel_button.pressed.emit()
+	await process_frame
+	_check(main.selected_unit == null and not main._action_menu.visible, "Cancelar closes the action menu without spending movement")
+
+	# --- Arquero: Disparo certero targets an enemy and deals +2 ignoring DEF ---
+	main._start_local_adventure([
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.ARCHER},
+		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.ELFO, "unit_class": CS.WARRIOR},
+	], 889)
+	await process_frame
+	await process_frame
+	adv = main.game as AdventureGame
+	adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var archer: TacticsUnit = null
+	for unit in adv.heroes():
+		if unit.owner_id == 1:
+			archer = unit
+		else:
+			unit.hp = 0
+	var enemies := adv.living_units(TM.RED)
+	for index in enemies.size():
+		enemies[index].hp = 0
+	var target := enemies[0]
+	target.hp = 24
+	target.max_hp = 24
+	target.def = 3
+	target.atk = 9
+	target.min_range = 1
+	target.max_range = 1
+	target.move_range = 4
+	target.move_left = 4
+	target.row = 4
+	target.col = 3
+	target.done = false
+	target.attacked = false
+	archer.row = 4
+	archer.col = 1
+	archer.move_left = 4
+	archer.attacked = false
+	archer.done = false
+	main._clear_selection()
+	main._sync_board()
+	main._update_ui()
+	main._on_board_square_clicked(archer.square_index())
+	_check(main.selected_unit != null and main.selected_unit.id == archer.id and main._action_menu.visible, "Archer selection opens the action menu")
+	_check(not main._action_menu_attack_button.disabled, "basic Attack is enabled with an enemy at range 2")
+	main._action_menu_abilities_button.pressed.emit()
+	await process_frame
+	_check(main._ability_buttons.has("precise_shot") and not main._ability_buttons["precise_shot"].disabled, "Disparo certero is listed and enabled for the Archer")
+	main._ability_buttons["precise_shot"].pressed.emit()
+	await process_frame
+	_check(main._action_focus == "ability" and main._selected_ability == "precise_shot" and main._status_label.text == "Elige enemigo rojo", "targeted ability enters enemy targeting")
+	_check(not main._action_menu.visible and not main._ability_menu.visible and main.board_view.attack_targets.has(target.square_index()), "ability targeting highlights the enemy")
+	main._on_board_square_clicked(target.square_index())
+	await process_frame
+	var expected_damage := archer.atk + 2
+	_check(target.hp == 24 - expected_damage and archer.attacked and not archer.done, "Disparo certero deals +2 damage ignoring DEF and keeps remaining movement")
+	_check(main.selected_unit != null and main.selected_unit.id == archer.id and main._action_menu.visible, "archer stays selected with the menu after the ability")
+	_check(main._action_menu_attack_button.disabled and main._action_menu_abilities_button.disabled and not main._action_menu_move_button.disabled, "after the ability the archer can only move or wait")
+	var shot_logged := false
+	for line in main.log_lines:
+		if line.contains("usa Disparo certero sobre") and line.contains("(-%d PV)" % expected_damage):
+			shot_logged = true
+	_check(shot_logged, "ability attack is logged with damage")
+	var target_hp_after := target.hp
+	main._action_menu_attack_button.pressed.emit()
+	_check(target.hp == target_hp_after, "a spent action cannot attack again from the menu")
 
 	main.queue_free()
 	await create_timer(0.25).timeout

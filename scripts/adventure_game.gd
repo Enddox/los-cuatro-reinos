@@ -114,6 +114,85 @@ func summon_spirit(caster: TacticsUnit, row: int, col: int) -> TacticsUnit:
 	return spirit
 
 
+func abilities_for_unit(unit: TacticsUnit) -> Array:
+	if unit == null:
+		return []
+	return AdventureData.abilities_for(unit.unit_class)
+
+
+func find_ability(unit: TacticsUnit, ability_id: String) -> Dictionary:
+	if unit == null:
+		return {}
+	return AdventureData.find_ability(unit.unit_class, ability_id)
+
+
+func ability_target_kind(unit: TacticsUnit, ability_id: String) -> String:
+	var ability := find_ability(unit, ability_id)
+	return str(ability.get("target", ""))
+
+
+func can_use_ability(unit: TacticsUnit, ability_id: String) -> bool:
+	if unit == null or not unit.is_alive() or unit.done or unit.attacked:
+		return false
+	var ability := find_ability(unit, ability_id)
+	if ability.is_empty():
+		return false
+	match str(ability.get("target", "")):
+		"self":
+			return ability.has("heal") and int(ability["heal"]) > 0 and unit.hp < unit.max_hp
+		"enemy":
+			return not attack_targets(unit).is_empty()
+		"tile":
+			return not summon_tiles(unit).is_empty()
+	return false
+
+
+func use_ability(unit: TacticsUnit, ability_id: String, target_id: int = -1, row: int = -1, col: int = -1) -> Dictionary:
+	if unit == null or not unit.is_alive() or unit.done or unit.attacked:
+		return {"ok": false}
+	var ability := find_ability(unit, ability_id)
+	if ability.is_empty():
+		return {"ok": false}
+	match str(ability.get("target", "")):
+		"self":
+			if not ability.has("heal") or unit.hp >= unit.max_hp:
+				return {"ok": false}
+			var healed := mini(int(ability["heal"]), unit.max_hp - unit.hp)
+			unit.hp += healed
+			unit.attacked = true
+			unit.done = unit.move_left <= 0
+			return {"ok": true, "ability": ability_id, "kind": "self", "healed": healed, "square": unit.square_index()}
+		"enemy":
+			var target := unit_by_id(target_id)
+			if target == null or not target.is_alive() or not can_attack(unit, target):
+				return {"ok": false}
+			var ignores_def := bool(ability.get("ignore_def", false))
+			var damage := maxi(1, int(unit.atk) + int(ability.get("bonus", 0)) - (0 if ignores_def else int(target.def)))
+			target.hp = maxi(0, target.hp - damage)
+			unit.attacked = true
+			unit.done = unit.move_left <= 0
+			var defeated := target.hp <= 0
+			if defeated:
+				target.done = true
+			if not has_living_units(target.team):
+				winner = unit.team
+			elif winner == -1 and _heroes_alive_count() == 0:
+				winner = Team.RED
+			return {
+				"ok": true, "ability": ability_id, "kind": "enemy", "target_id": target.id,
+				"square": target.square_index(), "damage": damage, "defeated": defeated, "winner": winner,
+			}
+		"tile":
+			var spirit := summon_spirit(unit, row, col)
+			if spirit == null:
+				return {"ok": false}
+			return {
+				"ok": true, "ability": ability_id, "kind": "tile", "spirit": spirit,
+				"spirit_id": spirit.id, "square": spirit.square_index(),
+			}
+	return {"ok": false}
+
+
 func settle_unit(unit: TacticsUnit) -> void:
 	if unit == null or not unit.is_alive() or unit.done:
 		return

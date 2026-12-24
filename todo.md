@@ -23,8 +23,9 @@ El jugador pidió dejar al GM para el final y pensarlo mejor. Pendiente de dise�
   Pendiente de diseñar entre encuentros (campamento/posada, coste en oro, límite de NPCs
   reclutados por héroe, cuántos puede manejar cada jugador en la siguiente batalla). Las
   constantes de Mercenario siguen en `adventure_data.gd` como reserva.
-- Más razas, clases y habilidades (además de invocar espíritu).
-- Lista de invocaciones/nombres por clase, límites por nivel y coste de maná/PV.
+- Más razas, clases y habilidades: ahora cada clase tiene una (Guerrero: Segundo aliento;
+  Arquero: Disparo certero; Mago: Invocar Espíritu). Pendiente añadir más habilidades por
+  clase, costes de maná/PV, niveles y lista de invocaciones por escuela de magia.
 - IA enemiga y aliada con magos que invoquen, habilidades y dificultad escalable.
 - Mapas procedurales más grandes/cuadrados irregulares, niebla y objetivos (escoltar, sobrevivir).
 - Sonidos y animaciones propias para invocación y muerte.

@@ -300,6 +300,19 @@ func play_attack_feedback(square: int, damage: int, defeated: bool) -> void:
 	queue_redraw()
 
 
+func play_text_popup(square: int, text: String, color: Color) -> void:
+	var popup_center := square_center(square)
+	_popups.append({
+		"text": text,
+		"pos": popup_center + Vector2(0.0, -46.0),
+		"elapsed": 0.0,
+		"duration": POPUP_DURATION,
+		"color": color,
+	})
+	set_process(true)
+	queue_redraw()
+
+
 func clear_effects() -> void:
 	_move_anims.clear()
 	_hit_square = -1

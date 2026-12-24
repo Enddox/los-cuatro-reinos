@@ -153,19 +153,22 @@ func _run() -> void:
 		main.selected_unit != null and main.selected_unit.id == hero_id and main.phase == TacticsMain.Phase.MOVING,
 		"client selects its own hero"
 	)
-	_check(main._action_menu.visible and main._action_menu_summon_button.visible and not main._action_menu_summon_button.disabled, "client mage sees Invoke enabled in the action menu")
+	_check(main._action_menu.visible and main._action_menu_abilities_button.visible and not main._action_menu_abilities_button.disabled, "client mage sees Habilidades enabled in the action menu")
 	_check(main.summon_tiles.size() >= 1, "client mage has summon tiles available")
 	_check(main.board_view.summon_tiles.is_empty() and main.board_view.reachable_tiles.is_empty(), "client board highlights wait for a menu choice")
-	main._action_menu_summon_button.pressed.emit()
+	main._action_menu_abilities_button.pressed.emit()
 	await process_frame
-	_check(main._action_focus == "summon" and not main._action_menu.visible, "client choosing Invoke enters summon targeting")
-	_check(main.board_view.summon_tiles == main.summon_tiles, "client board shows summon tiles in summon mode")
+	_check(main._ability_menu.visible and main._ability_buttons.has("summon_spirit") and not main._ability_buttons["summon_spirit"].disabled, "client ability list offers Invocar Espíritu")
+	main._ability_buttons["summon_spirit"].pressed.emit()
+	await process_frame
+	_check(main._action_focus == "ability" and main._selected_ability == "summon_spirit" and not main._ability_menu.visible, "client choosing the summon ability enters target selection")
+	_check(main.board_view.summon_tiles == main.summon_tiles, "client board shows summon tiles in ability targeting")
 	if main.summon_tiles.is_empty():
 		_finish()
 		return
 	main._on_board_square_clicked(int(main.summon_tiles[0]))
 	await process_frame
-	_check(main.selected_unit == null, "client clears selection while the summon intent is in flight")
+	_check(main.selected_unit == null or main.selected_unit.id == hero_id, "client selection after summon clears or re-selects the caster")
 	var summoned := await _wait_until(func() -> bool: return _find_owned_spirit(main) != null, 6.0)
 	_check(summoned, "client summon intent is applied by the host and synced back")
 	if not summoned:

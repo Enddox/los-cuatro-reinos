@@ -38,6 +38,34 @@ const CLASS_STATS: Dictionary = {
 	},
 }
 
+const ABILITY_TARGET_SELF := "self"
+const ABILITY_TARGET_ENEMY := "enemy"
+const ABILITY_TARGET_TILE := "tile"
+
+const ABILITIES: Dictionary = {
+	TacticsGame.UnitClass.WARRIOR: [
+		{
+			"id": "second_wind", "name": "Segundo aliento",
+			"desc": "Recupera 6 PV. Gasta la acción del turno.",
+			"target": "self", "heal": 6,
+		},
+	],
+	TacticsGame.UnitClass.ARCHER: [
+		{
+			"id": "precise_shot", "name": "Disparo certero",
+			"desc": "Ataca a un enemigo en alcance 2 con +2 de daño e ignora DEF. Gasta la acción.",
+			"target": "enemy", "bonus": 2, "ignore_def": true,
+		},
+	],
+	TacticsGame.UnitClass.MAGE: [
+		{
+			"id": "summon_spirit", "name": "Invocar Espíritu",
+			"desc": "Invoca un Espíritu en una casilla adyacente libre (máx. 2 por dueño). Gasta la acción.",
+			"target": "tile",
+		},
+	],
+}
+
 const SUMMON_STATS := {"hp": 10, "atk": 5, "def": 1, "move_range": 4, "min_range": 1, "max_range": 1}
 const SUMMON_NAME := "Espíritu"
 const MAX_SUMMONS_PER_OWNER := 2
@@ -78,6 +106,25 @@ static func hero_stats(race: int, unit_class: int) -> Dictionary:
 
 static func hero_label(race: int, unit_class: int) -> String:
 	return "%s %s" % [race_name(race), TacticsGame.class_name_for(unit_class)]
+
+
+static func abilities_for(unit_class: int) -> Array:
+	return ABILITIES.get(unit_class, [])
+
+
+static func find_ability(unit_class: int, ability_id: String) -> Dictionary:
+	for ability_variant in abilities_for(unit_class):
+		var ability: Dictionary = ability_variant
+		if String(ability.get("id", "")) == ability_id:
+			return ability
+	return {}
+
+
+static func ability_name(unit_class: int, ability_id: String) -> String:
+	var ability := find_ability(unit_class, ability_id)
+	if ability.is_empty():
+		return ability_id
+	return String(ability.get("name", ability_id))
 
 
 static func apply_hero_stats(unit: TacticsUnit, race: int, unit_class: int) -> void:
