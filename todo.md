@@ -19,9 +19,13 @@ El jugador pidió dejar al GM para el final y pensarlo mejor. Pendiente de dise�
 - Guardado/persistencia de partidas en línea y reconexión de clientes.
 - Invitación sin abrir puertos: UPnP/relay/servidor dedicado headless o código de sala.
 - Nombres de jugador y personajes personalizados en el lobby.
-- Más razas, clases y habilidades (además de invocar espíritu y reclutar mercenario).
+- **Reclutamiento fuera de batalla**: el jugador decidió que reclutar no ocurra en combate.
+  Pendiente de diseñar entre encuentros (campamento/posada, coste en oro, límite de NPCs
+  reclutados por héroe, cuántos puede manejar cada jugador en la siguiente batalla). Las
+  constantes de Mercenario siguen en `adventure_data.gd` como reserva.
+- Más razas, clases y habilidades (además de invocar espíritu).
 - Lista de invocaciones/nombres por clase, límites por nivel y coste de maná/PV.
-- IA enemiga con magos que invoquen, habilidades y dificultad escalable.
+- IA enemiga y aliada con magos que invoquen, habilidades y dificultad escalable.
 - Mapas procedurales más grandes/cuadrados irregulares, niebla y objetivos (escoltar, sobrevivir).
-- Sonidos y animaciones propias para invocación, reclutamiento y muerte.
+- Sonidos y animaciones propias para invocación y muerte.
 - Música/ambiente en lobby y turno enemigo.

@@ -69,8 +69,6 @@ const REACHABLE_FILL := Color(0.28, 0.45, 0.72, 0.30)
 const REACHABLE_EDGE := Color("8fb4dc")
 const SUMMON_FILL := Color(0.52, 0.34, 0.78, 0.34)
 const SUMMON_EDGE := Color("b993ee")
-const RECRUIT_FILL := Color(0.30, 0.62, 0.44, 0.32)
-const RECRUIT_EDGE := Color("84d6a4")
 const ATTACK_FILL := Color(0.62, 0.12, 0.12, 0.42)
 const ATTACK_EDGE := Color("d85a48")
 const SELECTED_FILL := Color(0.88, 0.66, 0.28, 0.36)
@@ -94,7 +92,6 @@ var selected_square: int = -1
 var reachable_tiles: Array[int] = []
 var attack_targets: Dictionary = {}
 var summon_tiles: Array[int] = []
-var recruit_tiles: Array[int] = []
 var hover_square: int = -1
 var flipped: bool = false
 
@@ -319,7 +316,6 @@ func clear_highlights() -> void:
 	reachable_tiles.clear()
 	attack_targets.clear()
 	summon_tiles.clear()
-	recruit_tiles.clear()
 
 
 func _draw_backdrop() -> void:
@@ -560,11 +556,6 @@ func _draw_highlights() -> void:
 		var summon_center := square_center(square)
 		draw_colored_polygon(_diamond(summon_center), SUMMON_FILL)
 		draw_polyline(_closed(_diamond(summon_center, HALF_W - 2.0, HALF_H - 1.0)), SUMMON_EDGE, 2.0, false)
-
-	for square in recruit_tiles:
-		var recruit_center := square_center(square)
-		draw_colored_polygon(_diamond(recruit_center), RECRUIT_FILL)
-		draw_polyline(_closed(_diamond(recruit_center, HALF_W - 2.0, HALF_H - 1.0)), RECRUIT_EDGE, 3.0, false)
 
 	for square_variant in attack_targets.keys():
 		var attack_square := int(square_variant)

@@ -53,8 +53,6 @@ var reachable_tiles: Array[int] = []
 var attack_targets_by_square: Dictionary = {}
 var attack_targets: Array[TacticsUnit] = []
 var summon_tiles: Array[int] = []
-var recruit_targets_by_square: Dictionary = {}
-var recruit_targets: Array[TacticsUnit] = []
 var log_lines: Array[String] = []
 var _flipped: bool = false
 
@@ -62,6 +60,8 @@ var _online: OnlineSession
 var _my_player_id: int = 1
 var _adventure_busy: bool = false
 var _adventure_enemy_running: bool = false
+var _adventure_ally_running: bool = false
+var _adventure_pending_phase: String = "enemy"
 var _adventure_generation: int = 0
 var _adventure_hero_specs: Array[Dictionary] = []
 var _adventure_turn_delay: float = ADVENTURE_TURN_DELAY
@@ -106,6 +106,12 @@ var _lobby_leave_button: Button
 var _lobby_local: bool = false
 var _lobby_self_race: int = 0
 var _lobby_self_class_index: int = 0
+var _lobby_local_players: int = 1
+var _lobby_p2_race: int = 1
+var _lobby_p2_class_index: int = 1
+var _lobby_players_toggle_button: Button
+var _lobby_p2_race_button: Button
+var _lobby_p2_class_button: Button
 var _last_port_text: String = "7777"
 var _pause_layer: ColorRect
 var _pause_resume_button: Button
@@ -263,7 +269,7 @@ func _setup_adventure_timer() -> void:
 	_adventure_timer = Timer.new()
 	_adventure_timer.one_shot = true
 	_adventure_timer.wait_time = ADVENTURE_TURN_DELAY
-	_adventure_timer.timeout.connect(_start_adventure_enemy_turn)
+	_adventure_timer.timeout.connect(_on_adventure_timer_timeout)
 	add_child(_adventure_timer)
 
 
@@ -625,7 +631,7 @@ func _update_hint_labels() -> void:
 		if mode == GameMode.LOCAL_PVP or screen != Screen.GAME:
 			_hint_primary.text = "CLIC: elige unidad y casilla azul o enemigo rojo"
 		else:
-			_hint_primary.text = "CLIC: tu unidad, casilla azul, enemigo rojo, violeta invocar o Mercenario"
+			_hint_primary.text = "CLIC: unidad, casilla azul, enemigo rojo o violeta"
 	if _hint_secondary != null:
 		_hint_secondary.text = "Esc: esperar / cancelar / pausa  ·  %s: fin del turno" % end_key
 	if _hint_tertiary != null:
@@ -732,8 +738,8 @@ func _build_menu_overlay() -> void:
 	var rules := GameStyle.make_label(
 			"•  En línea: uno crea la partida y los demás se unen con su IP y puerto (hasta 4 héroes).\n" +
 			"•  Cada jugador elige raza y clase para su héroe. El campo y los enemigos son procedurales.\n" +
-			"•  El Mago puede invocar Espíritus; un héroe junto a un Mercenario puede reclutarlo.\n" +
-			"•  Los enemigos usan IA simple. Gana el equipo que derrote a todos los enemigos.\n" +
+			"•  Duelo 2v2: tu héroe y un compañero (IA en 1 jugador, jugador 2 en local) contra 2 enemigos.\n" +
+			"•  El Mago puede invocar Espíritus aliados. Los enemigos y el compañero IA usan IA simple.\n" +
 			"•  Prueba local PVP: Azul y Rojo se alternan en el mismo equipo con 3 unidades cada uno.",
 			14,
 			GameStyle.TEXT_MUTED
@@ -775,6 +781,29 @@ func _build_lobby_overlay() -> void:
 	_lobby_self_class_button.tooltip_text = "Cambiar la clase del héroe"
 	_lobby_self_class_button.pressed.connect(_on_lobby_cycle_class)
 	self_row.add_child(_lobby_self_class_button)
+
+	var second_row := HBoxContainer.new()
+	second_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(second_row)
+	_lobby_p2_race_button = GameStyle.make_button("HÉROE 2 · RAZA: Elfo", false, 0.0, 14, 40.0)
+	_lobby_p2_race_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_p2_race_button.tooltip_text = "Cambiar la raza del segundo héroe"
+	_lobby_p2_race_button.pressed.connect(_on_lobby_cycle_p2_race)
+	second_row.add_child(_lobby_p2_race_button)
+	_lobby_p2_class_button = GameStyle.make_button("HÉROE 2 · CLASE: Arquero", false, 0.0, 14, 40.0)
+	_lobby_p2_class_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_p2_class_button.tooltip_text = "Cambiar la clase del segundo héroe"
+	_lobby_p2_class_button.pressed.connect(_on_lobby_cycle_p2_class)
+	second_row.add_child(_lobby_p2_class_button)
+
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(mode_row)
+	_lobby_players_toggle_button = GameStyle.make_button("JUGADORES LOCALES: 1", false, 0.0, 14, 38.0)
+	_lobby_players_toggle_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_players_toggle_button.tooltip_text = "Con 1 jugador el segundo héroe lo controla la IA; con 2 se controla en la misma PC"
+	_lobby_players_toggle_button.pressed.connect(_on_lobby_cycle_local_players)
+	mode_row.add_child(_lobby_players_toggle_button)
 
 	_lobby_desc_label = GameStyle.make_label("", 14, GameStyle.TEXT_MUTED)
 	_lobby_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1227,8 +1256,11 @@ func _on_menu_join_pressed() -> void:
 func _on_menu_adventure_pressed() -> void:
 	_play_sfx(_ui_click_player, 0.02)
 	_lobby_local = true
+	_lobby_local_players = 1
 	_lobby_self_race = 0
 	_lobby_self_class_index = 0
+	_lobby_p2_race = 1
+	_lobby_p2_class_index = 1
 	_open_lobby()
 
 
@@ -1256,26 +1288,50 @@ func _refresh_lobby() -> void:
 		_lobby_players_box.remove_child(child)
 		child.free()
 	if _lobby_local:
+		var class1: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
+		var class2: int = int(AdventureData.CLASS_ORDER[_lobby_p2_class_index])
 		_lobby_title.text = "SALA DE HÉROES"
-		_lobby_subtitle.text = "AVENTURA LOCAL · 1 JUGADOR"
+		if _lobby_local_players >= 2:
+			_lobby_subtitle.text = "AVENTURA LOCAL · 2 JUGADORES EN LA MISMA PC · 2v2"
+		else:
+			_lobby_subtitle.text = "AVENTURA LOCAL · 1 JUGADOR + COMPAÑERO IA · 2v2"
 		_lobby_players_box.add_child(_make_lobby_row(
-				{"name": "Tú", "race": _lobby_self_race, "unit_class": int(AdventureData.CLASS_ORDER[_lobby_self_class_index]), "host": true},
+				{"name": "Jugador 1", "race": _lobby_self_race, "unit_class": class1, "tag": "TÚ"},
 				false
 		))
+		if _lobby_local_players >= 2:
+			_lobby_players_box.add_child(_make_lobby_row(
+					{"name": "Jugador 2", "race": _lobby_p2_race, "unit_class": class2, "tag": "MISMA PC"},
+					false
+			))
+		else:
+			_lobby_players_box.add_child(_make_lobby_row(
+					{"name": "Compañero", "race": _lobby_p2_race, "unit_class": class2, "tag": "IA"},
+					false
+			))
 		_lobby_self_race_button.text = "RAZA: %s" % AdventureData.race_name(_lobby_self_race)
-		_lobby_self_class_button.text = "CLASE: %s" % TacticsGame.class_name_for(int(AdventureData.CLASS_ORDER[_lobby_self_class_index]))
-		var local_class: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
+		_lobby_self_class_button.text = "CLASE: %s" % TacticsGame.class_name_for(class1)
+		_lobby_p2_race_button.visible = true
+		_lobby_p2_class_button.visible = true
+		var second_prefix := "P2" if _lobby_local_players >= 2 else "COMPAÑERO IA"
+		_lobby_p2_race_button.text = "%s · RAZA: %s" % [second_prefix, AdventureData.race_name(_lobby_p2_race)]
+		_lobby_p2_class_button.text = "%s · CLASE: %s" % [second_prefix, TacticsGame.class_name_for(class2)]
+		_lobby_players_toggle_button.visible = true
+		_lobby_players_toggle_button.text = "JUGADORES LOCALES: %d" % (2 if _lobby_local_players >= 2 else 1)
 		_lobby_desc_label.text = "%s  ·  %s: %s\n%s" % [
 			AdventureData.race_desc(_lobby_self_race),
-			TacticsGame.class_name_for(local_class),
-			AdventureData.class_desc(local_class),
-			"Mago: casillas violetas para invocar Espíritus (máx. 2). Un héroe junto a un Mercenario puede reclutarlo.",
+			TacticsGame.class_name_for(class1),
+			AdventureData.class_desc(class1),
+			"Mago: casillas violetas para invocar Espíritus (máx. 2). Con 1 jugador el segundo héroe lo controla la IA; con 2 se maneja en esta PC.",
 		]
-		_lobby_status_label.text = "Elige raza y clase para tu héroe y pulsa INICIAR AVENTURA."
+		_lobby_status_label.text = "Elige raza y clase de ambos héroes y pulsa INICIAR AVENTURA."
 		_lobby_start_button.visible = true
 		_lobby_start_button.disabled = false
 		_lobby_start_button.text = "INICIAR AVENTURA"
 		return
+	_lobby_p2_race_button.visible = false
+	_lobby_p2_class_button.visible = false
+	_lobby_players_toggle_button.visible = false
 	var players: Array = _online.lobby_payload()["players"]
 	var my_entry: Dictionary = {}
 	for entry_variant in players:
@@ -1300,7 +1356,7 @@ func _refresh_lobby() -> void:
 		AdventureData.race_desc(_lobby_self_race),
 		TacticsGame.class_name_for(lobby_class),
 		AdventureData.class_desc(lobby_class),
-		"Mago: casillas violetas para invocar Espíritus (máx. 2). Un héroe junto a un Mercenario puede reclutarlo.",
+		"Mago: casillas violetas para invocar Espíritus (máx. 2). Si el anfitrión inicia solo, se añade un compañero IA (Elfo Arquero) para el 2v2.",
 	]
 	var host := _online.is_host
 	_lobby_start_button.visible = host
@@ -1328,8 +1384,9 @@ func _make_lobby_row(entry: Dictionary, is_self: bool) -> HBoxContainer:
 		TacticsGame.class_name_for(int(entry.get("unit_class", 0))),
 	]
 	row.add_child(GameStyle.make_label(info, 15, GameStyle.TEXT_MUTED))
-	if bool(entry.get("host", false)):
-		row.add_child(GameStyle.make_label("ANFITRIÓN", 12, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font()))
+	var tag := String(entry.get("tag", "ANFITRIÓN" if bool(entry.get("host", false)) else ""))
+	if tag != "":
+		row.add_child(GameStyle.make_label(tag, 12, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font()))
 	return row
 
 
@@ -1355,6 +1412,30 @@ func _apply_self_pick(race: int, class_id: int) -> void:
 		_online.pick_local(_lobby_self_race, int(AdventureData.CLASS_ORDER[_lobby_self_class_index]))
 
 
+func _on_lobby_cycle_p2_race() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	if not _lobby_local:
+		return
+	_lobby_p2_race = (_lobby_p2_race + 1) % AdventureData.RACES.size()
+	_refresh_lobby()
+
+
+func _on_lobby_cycle_p2_class() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	if not _lobby_local:
+		return
+	_lobby_p2_class_index = (_lobby_p2_class_index + 1) % AdventureData.CLASS_ORDER.size()
+	_refresh_lobby()
+
+
+func _on_lobby_cycle_local_players() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	if not _lobby_local:
+		return
+	_lobby_local_players = 2 if _lobby_local_players <= 1 else 1
+	_refresh_lobby()
+
+
 func _on_lobby_leave_pressed() -> void:
 	_play_sfx(_ui_click_player, 0.02)
 	if _lobby_local:
@@ -1366,8 +1447,13 @@ func _on_lobby_leave_pressed() -> void:
 func _on_lobby_start_pressed() -> void:
 	if _lobby_local:
 		_play_sfx(_ui_click_player, 0.02)
-		var class_id: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
-		var heroes: Array[Dictionary] = [{"owner_id": 1, "race": _lobby_self_race, "unit_class": class_id}]
+		var class1: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
+		var class2: int = int(AdventureData.CLASS_ORDER[_lobby_p2_class_index])
+		var second_owner := 2 if _lobby_local_players >= 2 else AdventureData.AI_OWNER_ID
+		var heroes: Array[Dictionary] = [
+			{"owner_id": 1, "race": _lobby_self_race, "unit_class": class1},
+			{"owner_id": second_owner, "race": _lobby_p2_race, "unit_class": class2},
+		]
 		_start_local_adventure(heroes, _pick_adventure_seed())
 		return
 	if _online.is_host:
@@ -1376,6 +1462,12 @@ func _on_lobby_start_pressed() -> void:
 		for entry_variant in _online.lobby_payload()["players"]:
 			var entry: Dictionary = entry_variant
 			heroes.append({"owner_id": int(entry["id"]), "race": int(entry["race"]), "unit_class": int(entry["unit_class"])})
+		if heroes.size() == 1:
+			heroes.append({
+				"owner_id": AdventureData.AI_OWNER_ID,
+				"race": AdventureData.DEFAULT_COMPANION_RACE,
+				"unit_class": AdventureData.DEFAULT_COMPANION_CLASS,
+			})
 		_adventure_hero_specs = heroes.duplicate(true)
 		var adv := AdventureGame.new()
 		adv.reset_adventure(_pick_adventure_seed(), heroes)
@@ -1387,8 +1479,8 @@ func _on_lobby_start_pressed() -> void:
 func _initial_adventure_log(adv: AdventureGame) -> Array[String]:
 	var lines: Array[String] = ["Ronda %d · Héroes" % adv.round_number(), "Campo procedural · semilla %d" % adv.map_seed]
 	for unit in adv.units:
-		if TacticsGame.is_unowned_recruit(unit):
-			lines.append("Un Mercenario espera sin dueño: acerca tu héroe y haz clic en él para reclutarlo.")
+		if unit.is_alive() and unit.kind == TacticsUnit.Kind.HERO and unit.owner_id == AdventureData.AI_OWNER_ID:
+			lines.append("Compañero controlado por la IA: %s." % unit.label)
 			break
 	return lines
 
@@ -1526,9 +1618,12 @@ func _on_online_peer_left(peer_id: int) -> void:
 	_append_log("Un jugador se desconectó; sus unidades quedan inactivas.")
 	_clear_selection()
 	if adv.winner == -1 and not _adventure_busy and adv.active_team == TacticsGame.Team.BLUE:
-		if not adv.team_has_actions(TacticsGame.Team.BLUE) and adv.team_has_actions(TacticsGame.Team.RED, true):
-			_adventure_busy = true
-			_begin_adventure_turn_countdown()
+		if not adv.human_side_has_actions():
+			var ai_can := adv.ai_ally_has_actions()
+			if ai_can or adv.team_has_actions(TacticsGame.Team.RED, true):
+				_adventure_busy = true
+				_adventure_pending_phase = "ally" if ai_can else "enemy"
+				_begin_adventure_turn_countdown()
 	_sync_board()
 	_update_ui()
 	_broadcast_adventure_snapshot({"kind": "resync"})
@@ -1553,10 +1648,10 @@ func _on_online_snapshot(snapshot: Dictionary) -> void:
 		_show_turn_banner(adv.active_team)
 	if str(event.get("kind", "")) == "move" and not _adventure_busy:
 		var moved := adv.unit_by_id(int(event.get("unit_id", -1)))
-		if moved != null and moved.is_alive() and not moved.done and moved.owner_id == _my_player_id:
+		if moved != null and moved.is_alive() and not moved.done and _is_my_adventure_unit(moved):
 			_compute_attack_targets(moved)
 			_compute_adventure_targets(moved)
-			if not attack_targets_by_square.is_empty() or not summon_tiles.is_empty() or not recruit_targets.is_empty():
+			if not attack_targets_by_square.is_empty() or not summon_tiles.is_empty():
 				selected_unit = moved
 				reachable_tiles.clear()
 				phase = Phase.TARGETING
@@ -1599,9 +1694,6 @@ func _on_adventure_square_clicked(square: int) -> void:
 		_sync_board()
 		_update_ui()
 		return
-	if clicked != null and recruit_targets_by_square.get(square, null) == clicked:
-		_submit_adventure_action({"type": "recruit", "unit_id": selected_unit.id, "target_id": clicked.id})
-		return
 	if clicked == null and summon_tiles.has(square):
 		_submit_adventure_action({"type": "summon", "unit_id": selected_unit.id, "row": square >> 3, "col": square & 7})
 		return
@@ -1632,11 +1724,11 @@ func _on_adventure_square_clicked(square: int) -> void:
 func _command_denied_notice(unit: TacticsUnit) -> String:
 	if unit == null:
 		return ""
-	if TacticsGame.is_unowned_recruit(unit):
-		return "Mercenario sin reclutar: acerca tu héroe adyacente y haz clic en él para reclutarlo."
 	if unit.team != game.active_team:
 		return "Ese enemigo está fuera de alcance."
-	if unit.owner_id != _my_player_id:
+	if unit.owner_id == AdventureData.AI_OWNER_ID:
+		return "Ese héroe es tu compañero y lo controla la IA."
+	if not _is_my_adventure_unit(unit):
 		return "Esa unidad pertenece a otro jugador."
 	if unit.done:
 		return "Esa unidad ya actuó este turno."
@@ -1691,13 +1783,6 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 					ok = true
 					event = {"kind": "summon", "unit_id": spirit.id, "caster_id": caster.id, "square": spirit.square_index()}
 					_append_log("%s invoca a %s" % [_adventure_unit_title(caster), spirit.label])
-		"recruit":
-			var recruiter := adv.unit_by_id(int(action.get("unit_id", -1)))
-			var recruit := adv.unit_by_id(int(action.get("target_id", -1)))
-			if _adventure_unit_owned_by(recruiter, peer_id) and adv.recruit_unit(recruiter, recruit):
-				ok = true
-				event = {"kind": "recruit", "unit_id": recruit.id, "by_id": recruiter.id, "square": recruit.square_index()}
-				_append_log("%s recluta a %s" % [_adventure_unit_title(recruiter), recruit.label])
 		"wait":
 			var waiter := adv.unit_by_id(int(action.get("unit_id", -1)))
 			if _adventure_unit_owned_by(waiter, peer_id) and not waiter.done:
@@ -1723,18 +1808,23 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 		_broadcast_adventure_snapshot({"kind": "end"})
 		return true
 
-	var party_done := not adv.team_has_actions(TacticsGame.Team.BLUE)
+	var human_can_act := adv.human_side_has_actions()
+	var ai_can_act := adv.ai_ally_has_actions()
 	var enemies_can_act := adv.team_has_actions(TacticsGame.Team.RED, true)
 	var manual_end := kind == "end_turn"
-	if manual_end or (party_done and enemies_can_act):
+	var start_next := manual_end
+	if not start_next and not human_can_act and (ai_can_act or enemies_can_act):
+		start_next = true
+	if start_next:
 		_adventure_busy = true
+		_adventure_pending_phase = "ally" if ai_can_act else "enemy"
 		_begin_adventure_turn_countdown()
 	if kind == "move":
 		var moved := adv.unit_by_id(int(event.get("unit_id", -1)))
-		if moved != null and moved.is_alive() and not moved.done and moved.owner_id == _my_player_id and not _adventure_busy:
+		if moved != null and moved.is_alive() and not moved.done and _is_my_adventure_unit(moved) and not _adventure_busy:
 			_compute_attack_targets(moved)
 			_compute_adventure_targets(moved)
-			if not attack_targets_by_square.is_empty() or not summon_tiles.is_empty() or not recruit_targets.is_empty():
+			if not attack_targets_by_square.is_empty() or not summon_tiles.is_empty():
 				selected_unit = moved
 				reachable_tiles.clear()
 				phase = Phase.TARGETING
@@ -1789,7 +1879,7 @@ func _play_adventure_event(event: Dictionary) -> void:
 			if bool(event.get("defeated", false)):
 				_play_sfx(_defeat_player, 0.02)
 			board_view.play_attack_feedback(int(event.get("square", -1)), int(event.get("damage", 0)), bool(event.get("defeated", false)))
-		"summon", "recruit":
+		"summon":
 			_play_sfx(_select_player, 0.03)
 		"end":
 			_play_sfx(_victory_player, 0.0)
@@ -1799,6 +1889,8 @@ func _cancel_adventure_flow() -> void:
 	_adventure_generation += 1
 	_adventure_busy = false
 	_adventure_enemy_running = false
+	_adventure_ally_running = false
+	_adventure_pending_phase = "enemy"
 	if _adventure_timer != null:
 		_adventure_timer.stop()
 
@@ -1809,6 +1901,13 @@ func _begin_adventure_turn_countdown() -> void:
 	_adventure_timer.start(maxf(0.01, _adventure_turn_delay))
 
 
+func _on_adventure_timer_timeout() -> void:
+	if _adventure_pending_phase == "ally":
+		_start_adventure_ally_turn()
+	else:
+		_start_adventure_enemy_turn()
+
+
 func _check_adventure_auto_end() -> void:
 	if _online.is_client():
 		return
@@ -1817,16 +1916,73 @@ func _check_adventure_auto_end() -> void:
 	var adv := game as AdventureGame
 	if adv == null or adv.winner != -1 or _adventure_busy or adv.active_team != TacticsGame.Team.BLUE:
 		return
-	if adv.team_has_actions(TacticsGame.Team.BLUE):
+	if adv.human_side_has_actions():
 		return
-	if not adv.team_has_actions(TacticsGame.Team.RED, true):
+	var ai_can_act := adv.ai_ally_has_actions()
+	if not ai_can_act and not adv.team_has_actions(TacticsGame.Team.RED, true):
 		return
 	_adventure_busy = true
+	_adventure_pending_phase = "ally" if ai_can_act else "enemy"
 	_clear_selection()
 	_sync_board()
 	_update_ui()
 	_broadcast_adventure_snapshot({"kind": "busy"})
 	_begin_adventure_turn_countdown()
+
+
+func _start_adventure_ally_turn() -> void:
+	if screen != Screen.GAME or (mode != GameMode.LOCAL_ADVENTURE and mode != GameMode.ONLINE_ADVENTURE):
+		_adventure_busy = false
+		return
+	if _online.is_client():
+		return
+	var adv := game as AdventureGame
+	if adv == null or adv.winner != -1 or _adventure_enemy_running:
+		_adventure_busy = false
+		return
+	_adventure_enemy_running = true
+	_adventure_ally_running = true
+	_adventure_busy = true
+	var generation := _adventure_generation
+	var step_delay := maxf(0.01, _adventure_step_delay)
+	_clear_selection()
+	_sync_board()
+	_update_ui()
+	await get_tree().create_timer(step_delay).timeout
+	if generation != _adventure_generation or screen != Screen.GAME:
+		return
+	for ally in adv.living_units(TacticsGame.Team.BLUE):
+		if ally.owner_id != AdventureData.AI_OWNER_ID or ally.kind == TacticsUnit.Kind.ENEMY:
+			continue
+		if not ally.is_alive() or ally.done:
+			continue
+		if adv.winner != -1 or generation != _adventure_generation or screen != Screen.GAME:
+			break
+		var plan := EnemyAI.plan_action(adv, ally)
+		var event := adv.execute_enemy_plan(ally, plan)
+		if not event.is_empty():
+			_log_enemy_event(event)
+			_clear_selection()
+			_play_adventure_event(event)
+			_sync_board()
+			_update_ui()
+			_broadcast_adventure_snapshot(event)
+			if adv.winner == -1:
+				await get_tree().create_timer(step_delay).timeout
+				if generation != _adventure_generation or screen != Screen.GAME:
+					return
+	_adventure_ally_running = false
+	_adventure_enemy_running = false
+	if generation != _adventure_generation or screen != Screen.GAME:
+		return
+	if adv.winner != -1:
+		_adventure_busy = false
+		_sync_board()
+		_update_ui()
+		_show_result_overlay()
+		_broadcast_adventure_snapshot({"kind": "end"})
+		return
+	_start_adventure_enemy_turn()
 
 
 func _start_adventure_enemy_turn() -> void:
@@ -1887,8 +2043,11 @@ func _start_adventure_enemy_turn() -> void:
 	_append_log("Ronda %d · Héroes" % adv.round_number())
 	_play_sfx(_turn_player)
 	_clear_selection()
-	var chain = not adv.team_has_actions(TacticsGame.Team.BLUE) and adv.team_has_actions(TacticsGame.Team.RED, true)
+	var human_can_act := adv.human_side_has_actions()
+	var ai_can_act := adv.ai_ally_has_actions()
+	var chain = not human_can_act and (ai_can_act or adv.team_has_actions(TacticsGame.Team.RED, true))
 	_adventure_busy = chain
+	_adventure_pending_phase = "ally" if ai_can_act else "enemy"
 	_sync_board()
 	_update_ui()
 	_show_turn_banner(TacticsGame.Team.BLUE)
@@ -1991,8 +2150,6 @@ func _clear_selection() -> void:
 	attack_targets_by_square.clear()
 	attack_targets.clear()
 	summon_tiles.clear()
-	recruit_targets_by_square.clear()
-	recruit_targets.clear()
 	_adventure_notice = ""
 
 
@@ -2003,15 +2160,7 @@ func _sync_board() -> void:
 	board_view.reachable_tiles = reachable_tiles
 	board_view.attack_targets = attack_targets_by_square
 	board_view.summon_tiles = summon_tiles
-	board_view.recruit_tiles = _recruit_tiles_array()
 	board_view.queue_redraw()
-
-
-func _recruit_tiles_array() -> Array[int]:
-	var result: Array[int] = []
-	for square_variant in recruit_targets_by_square.keys():
-		result.append(int(square_variant))
-	return result
 
 
 func _update_ui() -> void:
@@ -2032,13 +2181,17 @@ func _update_ui() -> void:
 			status = "Los héroes han caído"
 		status_color = TEAM_COLORS[game.winner]
 	elif mode != GameMode.LOCAL_PVP:
+		var adventure := game as AdventureGame
+		var human_actions := adventure.human_side_has_actions() if adventure != null else game.team_has_actions(TacticsGame.Team.BLUE)
 		if _adventure_busy or game.active_team == TacticsGame.Team.RED:
 			if game.active_team == TacticsGame.Team.RED:
 				status = "Turno enemigo..."
+			elif _adventure_ally_running:
+				status = "Turno del compañero..."
 			else:
 				status = "Cambiando de turno..."
 			status_color = GameStyle.ACCENT
-		elif not game.team_has_actions(TacticsGame.Team.BLUE):
+		elif not human_actions:
 			status = "Pulsa Fin del turno"
 			status_color = GameStyle.ACCENT
 		elif phase == Phase.MOVING:
@@ -2141,7 +2294,7 @@ func _update_info_panel() -> void:
 
 func _update_adventure_info_panel() -> void:
 	if selected_unit != null and selected_unit.is_alive():
-		var role_text := "TÚ" if selected_unit.owner_id == _my_player_id else "EQUIPO"
+		var role_text := "TÚ" if _is_my_adventure_unit(selected_unit) else ("EQUIPO" if selected_unit.team == TacticsGame.Team.BLUE else "ENEMIGO")
 		_info_title.text = "%s · %s" % [_adventure_unit_title(selected_unit), role_text]
 		_info_title.add_theme_color_override("font_color", TEAM_COLORS[selected_unit.team])
 		var lines: Array[String] = [
@@ -2153,13 +2306,11 @@ func _update_adventure_info_panel() -> void:
 			lines.append("Invocar: casillas violetas (%d/%d Espíritus)." % [
 				_adventure_spirit_count(selected_unit.owner_id), AdventureData.MAX_SUMMONS_PER_OWNER
 			])
-		if not recruit_targets.is_empty():
-			lines.append("Mercenario adyacente: haz clic en él para reclutarlo.")
 		if phase == Phase.TARGETING:
-			lines.append("Ataca, invoca, recluta o clic fuera/Esc para esperar.")
+			lines.append("Ataca, invoca o clic fuera/Esc para esperar.")
 		else:
 			lines.append("Azules: mover. Rojas: atacar. Violeta: invocar.")
-			lines.append("Verde: reclutar. Esc: cancelar selección.")
+			lines.append("Esc: cancelar selección.")
 		_info_body.text = "\n".join(lines)
 		_info_body.add_theme_color_override("font_color", GameStyle.TEXT)
 		return
@@ -2168,11 +2319,13 @@ func _update_adventure_info_panel() -> void:
 	_info_title.add_theme_color_override("font_color", GameStyle.ACCENT if notice != "" else GameStyle.ACCENT_GOLD)
 	var adv := game as AdventureGame
 	var own_hero: TacticsUnit = null
+	var companion: TacticsUnit = null
 	if adv != null:
 		for unit in adv.heroes():
-			if unit.owner_id == _my_player_id:
+			if _is_my_adventure_unit(unit) and own_hero == null:
 				own_hero = unit
-				break
+			if unit.owner_id == AdventureData.AI_OWNER_ID and companion == null:
+				companion = unit
 	var body_lines: Array[String] = []
 	if notice != "":
 		body_lines.append(notice)
@@ -2183,16 +2336,16 @@ func _update_adventure_info_panel() -> void:
 			own_hero.hp, own_hero.max_hp, own_hero.atk, own_hero.def, own_hero.move_range
 		])
 		body_lines.append("Tus unidades: %s" % _adventure_owned_summary(adv))
+		if companion != null:
+			body_lines.append("Compañero IA: %s" % _adventure_unit_title(companion))
 		body_lines.append("")
 		if notice != "":
 			body_lines.append("Selecciona a tu héroe o a una de tus unidades.")
 		elif game.active_team == TacticsGame.Team.RED:
 			body_lines.append("Los enemigos están actuando...")
 		elif _adventure_busy:
-			body_lines.append("Cambiando de turno...")
+			body_lines.append("Turno del compañero..." if _adventure_ally_running else "Cambiando de turno...")
 		else:
-			if _has_unowned_recruit(adv):
-				body_lines.append("Mercenario sin reclutar: acércate y haz clic en él.")
 			body_lines.append("Selecciona a tu héroe o a una de tus unidades.")
 			body_lines.append("Objetivo: derrotar a todos los enemigos.")
 	else:
@@ -2201,15 +2354,6 @@ func _update_adventure_info_panel() -> void:
 		body_lines.append("Selecciona una unidad propia para actuar.")
 	_info_body.text = "\n".join(body_lines)
 	_info_body.add_theme_color_override("font_color", GameStyle.TEXT_MUTED)
-
-
-func _has_unowned_recruit(adv: AdventureGame) -> bool:
-	if adv == null:
-		return false
-	for unit in adv.units:
-		if TacticsGame.is_unowned_recruit(unit) and unit.is_alive():
-			return true
-	return false
 
 
 func _adventure_unit_title(unit: TacticsUnit) -> String:
@@ -2232,8 +2376,9 @@ func _adventure_owned_summary(adv: AdventureGame) -> String:
 	if adv == null:
 		return "-"
 	var names: Array[String] = []
-	for unit in adv.owned_units(_my_player_id):
-		names.append(_adventure_unit_title(unit))
+	for unit in adv.units:
+		if unit.is_alive() and unit.team == TacticsGame.Team.BLUE and _is_my_adventure_unit(unit):
+			names.append(_adventure_unit_title(unit))
 	return ", ".join(names) if not names.is_empty() else "ninguna"
 
 
@@ -2279,17 +2424,21 @@ func _select_unit(unit: TacticsUnit) -> void:
 
 func _compute_adventure_targets(unit: TacticsUnit) -> void:
 	summon_tiles.clear()
-	recruit_targets.clear()
-	recruit_targets_by_square.clear()
 	if mode == GameMode.LOCAL_PVP or unit == null or not unit.is_alive() or unit.done:
 		return
 	var adv := game as AdventureGame
-	if adv == null or unit.owner_id != _my_player_id:
+	if adv == null or not _is_my_adventure_unit(unit):
 		return
 	summon_tiles = adv.summon_tiles(unit)
-	for target in adv.recruit_targets(unit):
-		recruit_targets.append(target)
-		recruit_targets_by_square[target.square_index()] = target
+
+
+func _is_my_adventure_unit(unit: TacticsUnit) -> bool:
+	if unit == null or unit.team != TacticsGame.Team.BLUE or unit.kind == TacticsUnit.Kind.ENEMY:
+		return false
+	if mode == GameMode.LOCAL_ADVENTURE:
+		# Local hotseat: both human heroes (owners 1 and 2) share the same PC.
+		return unit.owner_id > 0
+	return unit.owner_id == _my_player_id
 
 
 func _can_command(unit: TacticsUnit) -> bool:
@@ -2299,7 +2448,7 @@ func _can_command(unit: TacticsUnit) -> bool:
 		return unit.team == game.active_team
 	if _adventure_busy or _adventure_enemy_running or game.active_team != TacticsGame.Team.BLUE:
 		return false
-	return unit.team == TacticsGame.Team.BLUE and unit.owner_id == _my_player_id
+	return _is_my_adventure_unit(unit)
 
 
 func _adventure_unit_owned_by(unit: TacticsUnit, peer_id: int) -> bool:
@@ -2307,6 +2456,8 @@ func _adventure_unit_owned_by(unit: TacticsUnit, peer_id: int) -> bool:
 		return false
 	if unit.team != TacticsGame.Team.BLUE or unit.kind == TacticsUnit.Kind.ENEMY:
 		return false
+	if mode == GameMode.LOCAL_ADVENTURE:
+		return unit.owner_id > 0
 	return unit.owner_id == peer_id
 
 

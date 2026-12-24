@@ -41,7 +41,7 @@ func _run_tests() -> void:
 	await _test_scene_flow()
 	await _test_auto_end_flow()
 	await _test_adventure_local_flow()
-	await _test_adventure_mercenary_turn_flow()
+	await _test_adventure_local_modes_flow()
 	print("TESTS: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -398,9 +398,12 @@ func _test_procedural_generation() -> void:
 			var party: Array = data["party_spawns"]
 			var enemies: Array = data["enemy_spawns"]
 			var specs: Array = data["enemy_specs"]
-			if terrain.size() != 64 or party.size() != hero_count or enemies.size() != hero_count + 1 or specs.size() != hero_count + 1:
+			var expected_enemies := maxi(2, hero_count)
+			if terrain.size() != 64 or party.size() != hero_count or enemies.size() != expected_enemies or specs.size() != expected_enemies:
 				all_ok = false
 				break
+			if data.has("mercenary_cell"):
+				all_ok = false
 			var seen: Array[Vector2i] = []
 			var goals: Array[Vector2i] = []
 			for cell in party:
@@ -413,11 +416,6 @@ func _test_procedural_generation() -> void:
 					all_ok = false
 				seen.append(cell)
 				goals.append(cell)
-			var mercenary: Vector2i = data["mercenary_cell"]
-			if seen.has(mercenary):
-				all_ok = false
-			seen.append(mercenary)
-			goals.append(mercenary)
 			for spec in specs:
 				if int(spec["race"]) < 0 or int(spec["race"]) >= AdventureData.RACES.size():
 					all_ok = false
@@ -429,7 +427,7 @@ func _test_procedural_generation() -> void:
 				break
 		if not all_ok:
 			break
-	_check(all_ok, "generated battlefields connect all spawns and the mercenary and respect zones")
+	_check(all_ok, "generated 2v2 battlefields connect all spawns, respect zones and contain no recruitable mercenary")
 
 
 func _test_adventure_rules() -> void:
@@ -452,18 +450,18 @@ func _test_adventure_rules() -> void:
 	_check(human_hero.max_hp == 26 and human_hero.atk == 10 and human_hero.def == 3 and human_hero.label == "Humano Guerrero", "Human Warrior hero gets race and class stats")
 	_check(elf_mage != null and elf_mage.owner_id == 7 and elf_mage.max_hp == 12 and elf_mage.atk == 9 and elf_mage.label == "Elfo Mago", "Elf Mage hero gets fragile glass-cannon stats")
 	var enemies := adv.living_units(TM.RED)
-	_check(enemies.size() == 3, "one hero faces two plus one enemies (hero_count + 1)")
+	_check(enemies.size() == 2, "the two-hero demo is 2v2")
 	var enemy_ok := true
 	for enemy in enemies:
 		if enemy.team != TM.RED or enemy.owner_id != -1 or enemy.kind != TacticsUnit.Kind.ENEMY or enemy.label.is_empty():
 			enemy_ok = false
 	_check(enemy_ok, "enemies are AI-owned units with label")
-	var mercenary: TacticsUnit = null
+	var has_recruit := false
 	for unit in adv.units:
 		if unit.kind == TacticsUnit.Kind.RECRUIT:
-			mercenary = unit
-	_check(mercenary != null and mercenary.owner_id == -1 and mercenary.team == TM.BLUE and mercenary.done, "unowned mercenary waits on the battlefield")
-	_check(mercenary != null and mercenary.label == "Mercenario" and mercenary.max_hp == 16, "mercenary uses recruit stats")
+			has_recruit = true
+	_check(not has_recruit, "battlefield contains no recruitable units during battle")
+	_check(adv.human_side_has_actions() and not adv.ai_ally_has_actions(), "two human heroes have actions and no AI companion exists")
 	_check(adv.summon_tiles(human_hero).is_empty(), "non-mage heroes cannot summon")
 	var tiles := adv.summon_tiles(elf_mage)
 	_check(not tiles.is_empty(), "mage has adjacent tiles to summon")
@@ -489,29 +487,41 @@ func _test_adventure_rules() -> void:
 	_check(adv.summon_spirit(elf_mage, free_tiles[0] >> 3, free_tiles[0] & 7) == null, "no third spirit above the cap")
 	_check(adv.owned_units(7).size() == 3, "owned units include hero and two spirits")
 
-	# Recruiting the mercenary.
-	var rec := AdventureGame.new()
-	rec.reset_adventure(5150, [{"owner_id": 3, "race": AdventureData.Race.ORCO, "unit_class": CS.WARRIOR}])
-	var rec_hero: TacticsUnit = rec.heroes()[0]
-	var rec_merc: TacticsUnit = null
-	for unit in rec.units:
-		if unit.kind == TacticsUnit.Kind.RECRUIT:
-			rec_merc = unit
-	_check(rec_merc != null and not rec.can_recruit(rec_hero, rec_merc), "distant hero cannot recruit the mercenary")
-	var neighbor := Vector2i(-1, -1)
-	for direction in TacticsGame.DIRECTIONS:
-		var nr := rec_merc.row + direction.x
-		var nc := rec_merc.col + direction.y
-		if TacticsGame.in_bounds(nr, nc) and rec.is_passable(nr, nc) and rec.unit_at(nr, nc) == null:
-			neighbor = Vector2i(nr, nc)
-			break
-	_check(neighbor.x >= 0 and rec.can_recruit_at(rec_hero, neighbor.x, neighbor.y), "adjacent hero can recruit from a free neighbor cell")
-	rec_hero.row = neighbor.x
-	rec_hero.col = neighbor.y
-	_check(rec.can_recruit(rec_hero, rec_merc), "hero adjacent to the mercenary can recruit it")
-	_check(rec.recruit_unit(rec_hero, rec_merc), "recruit succeeds for an adjacent hero")
-	_check(rec_merc.owner_id == 3 and not rec_merc.done and rec_hero.done, "recruited mercenary joins the hero owner and the hero spends the action")
-	_check(not rec.can_recruit(rec_hero, rec_merc), "already recruited mercenary cannot be recruited twice")
+	# AI companion is a real hero controlled by the team-agnostic AI planner.
+	var ai_game := AdventureGame.new()
+	ai_game.reset_adventure(2468, [
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
+	])
+	_check(ai_game.heroes().size() == 2 and ai_game.living_units(TM.RED).size() == 2, "one human plus AI companion is still a 2v2")
+	var human_only: TacticsUnit = null
+	var ai_ally: TacticsUnit = null
+	for hero in ai_game.heroes():
+		if hero.owner_id == 1:
+			human_only = hero
+		elif hero.owner_id == AdventureData.AI_OWNER_ID:
+			ai_ally = hero
+	_check(ai_ally != null and ai_ally.label == "Elfo Arquero", "AI companion is an Elf Archer hero owned by the AI")
+	_check(ai_game.human_side_has_actions() and ai_game.ai_ally_has_actions(), "human and AI companion both have actions")
+	ai_game.finish_unit(human_only)
+	_check(not ai_game.human_side_has_actions(), "human side has no actions once the player hero is spent")
+	_check(ai_game.ai_ally_has_actions(), "AI companion still has actions when the human is done")
+	ai_game.terrain.fill(TacticsGame.Terrain.GRASS)
+	var enemy: TacticsUnit = ai_game.living_units(TM.RED)[0]
+	ai_ally.row = 4
+	ai_ally.col = 4
+	enemy.row = 4
+	enemy.col = 6
+	enemy.done = false
+	for other in ai_game.living_units(TM.RED):
+		if other != enemy:
+			other.hp = 0
+	var ally_plan := EnemyAI.plan_action(ai_game, ai_ally)
+	_check(str(ally_plan["type"]) == "attack" and int(ally_plan["target_id"]) == enemy.id, "AI companion attacks enemies with the same simple AI")
+	var enemy_hp := enemy.hp
+	var ally_event := ai_game.execute_enemy_plan(ai_ally, ally_plan)
+	_check(str(ally_event["kind"]) == "attack" and enemy.hp < enemy_hp and ai_ally.done, "AI companion attack is applied and spends its action")
+	_check(not ai_game.ai_ally_has_actions(), "AI companion has no actions left after attacking")
 
 	# Snapshot round-trip.
 	var snap := adv.to_snapshot()
@@ -537,15 +547,14 @@ func _test_adventure_rules() -> void:
 	var win := AdventureGame.new()
 	win.reset_adventure(900, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}])
 	var win_hero: TacticsUnit = win.heroes()[0]
-	var last_enemy: TacticsUnit = win.living_units(TM.RED)[0]
-	for enemy in win.living_units(TM.RED):
-		if enemy != last_enemy:
-			enemy.hp = 0
+	var win_enemies := win.living_units(TM.RED)
+	for index in win_enemies.size():
+		win_enemies[index].hp = 1 if index == 0 else 0
+	var last_enemy: TacticsUnit = win_enemies[0]
 	win_hero.row = 4
 	win_hero.col = 4
 	last_enemy.row = 4
 	last_enemy.col = 5
-	last_enemy.hp = 1
 	win_hero.done = false
 	var win_result := win.perform_attack(win_hero, last_enemy)
 	_check(bool(win_result["ok"]) and win.winner == TM.BLUE, "defeating the last enemy wins the adventure for the heroes")
@@ -554,57 +563,14 @@ func _test_adventure_rules() -> void:
 	lose.reset_adventure(901, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}])
 	var lose_hero: TacticsUnit = lose.heroes()[0]
 	var killer: TacticsUnit = lose.living_units(TM.RED)[0]
-	for hero_unit in lose.heroes():
-		hero_unit.hp = 0
 	lose_hero.hp = 1
-	var merc_alive: TacticsUnit = null
-	for unit in lose.units:
-		if unit.kind == TacticsUnit.Kind.RECRUIT:
-			merc_alive = unit
-	_check(merc_alive != null and merc_alive.is_alive(), "mercenary is still alive when testing defeat")
 	lose_hero.row = 4
 	lose_hero.col = 4
 	killer.row = 4
 	killer.col = 5
 	killer.done = false
 	var lose_result := lose.perform_attack(killer, lose_hero)
-	_check(bool(lose_result["ok"]) and lose.winner == TM.RED, "losing every hero loses the adventure even if an unowned mercenary lives")
-
-	# The unowned mercenary is not part of the party's action economy.
-	var eco := AdventureGame.new()
-	eco.reset_adventure(4321, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}])
-	var eco_hero: TacticsUnit = eco.heroes()[0]
-	var eco_merc: TacticsUnit = null
-	for unit in eco.units:
-		if unit.kind == TacticsUnit.Kind.RECRUIT:
-			eco_merc = unit
-	_check(eco_merc != null and eco_merc.done, "unowned mercenary starts inactive")
-	eco.end_turn()
-	eco.end_turn()
-	_check(not eco_hero.done and eco_merc.done, "new hero round resets heroes but not the unowned mercenary")
-	eco.finish_unit(eco_hero)
-	_check(not eco.unit_has_action(eco_merc), "unowned mercenary has no action of its own")
-	_check(not eco.team_has_actions(TM.BLUE), "unowned mercenary does not keep the party action economy alive")
-	eco_merc.done = false
-	_check(not eco.team_has_actions(TM.BLUE), "unowned mercenary never counts for party actions even with done cleared")
-	eco_merc.done = true
-	eco_hero.done = false
-	var eco_neighbor := Vector2i(-1, -1)
-	for direction in TacticsGame.DIRECTIONS:
-		var nr := eco_merc.row + direction.x
-		var nc := eco_merc.col + direction.y
-		if TacticsGame.in_bounds(nr, nc) and eco.is_passable(nr, nc) and eco.unit_at(nr, nc) == null:
-			eco_neighbor = Vector2i(nr, nc)
-			break
-	eco_hero.row = eco_neighbor.x
-	eco_hero.col = eco_neighbor.y
-	_check(eco_neighbor.x >= 0 and eco.recruit_unit(eco_hero, eco_merc), "mercenary can be recruited for the action economy test")
-	eco_merc.done = true
-	eco.finish_unit(eco_hero)
-	eco.end_turn()
-	eco.end_turn()
-	_check(not eco_merc.done, "recruited mercenary resets at the start of its owner's team round")
-	_check(eco.team_has_actions(TM.BLUE), "recruited mercenary does count for party actions")
+	_check(bool(lose_result["ok"]) and lose.winner == TM.RED, "losing every hero loses the adventure")
 
 
 func _test_enemy_ai() -> void:
@@ -612,6 +578,7 @@ func _test_enemy_ai() -> void:
 	game.reset_adventure(77, [
 		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
 		{"owner_id": 2, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+		{"owner_id": 3, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
 	])
 	game.terrain.fill(TacticsGame.Terrain.GRASS)
 	var hero: TacticsUnit = game.heroes()[0]
@@ -619,6 +586,7 @@ func _test_enemy_ai() -> void:
 		if hero_unit != hero:
 			hero_unit.hp = 0
 	var enemies := game.living_units(TM.RED)
+	_check(enemies.size() == 3, "three heroes face three enemies in the AI test setup")
 	for enemy in enemies:
 		enemy.unit_class = CS.WARRIOR
 		enemy.min_range = 1
@@ -629,14 +597,6 @@ func _test_enemy_ai() -> void:
 		enemy.move_range = 4
 		enemy.hp = enemy.max_hp
 		enemy.done = false
-	var mercenary: TacticsUnit = null
-	for unit in game.units:
-		if unit.kind == TacticsUnit.Kind.RECRUIT:
-			mercenary = unit
-	if mercenary != null:
-		mercenary.row = 0
-		mercenary.col = 7
-		mercenary.hp = 0
 	for index in enemies.size():
 		enemies[index].done = true
 		enemies[index].hp = enemies[index].max_hp
@@ -742,11 +702,14 @@ func _test_adventure_local_flow() -> void:
 	_check(main._online != null and main._online.name == "OnlineSession", "main scene creates the OnlineSession node")
 	_check(not main._lobby_layer.visible, "lobby overlay starts hidden")
 
-	# Local lobby: pick Elf Mage and start.
+	# Local lobby: 2v2 demo with an AI companion by default; pick Elf Mage for player 1.
 	main._menu_adventure_button.pressed.emit()
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.LOBBY and main._lobby_layer.visible, "local adventure opens the hero lobby")
-	_check(main._lobby_players_box.get_child_count() == 1, "local lobby lists the single player")
+	_check(main._lobby_players_box.get_child_count() == 2, "local lobby lists player 1 and the AI companion")
+	_check(main._lobby_players_toggle_button.text == "JUGADORES LOCALES: 1", "local lobby starts with one local player")
+	_check(main._lobby_p2_race_button.visible and main._lobby_p2_class_button.visible, "local lobby shows the second hero selectors")
+	_check(main._lobby_p2_race_button.text == "COMPAÑERO IA · RAZA: Elfo" and main._lobby_p2_class_button.text.contains("Arquero"), "second hero defaults to AI Elf Archer")
 	main._lobby_self_race_button.pressed.emit()
 	main._lobby_self_class_button.pressed.emit()
 	main._lobby_self_class_button.pressed.emit()
@@ -762,16 +725,22 @@ func _test_adventure_local_flow() -> void:
 	var adv := main.game as AdventureGame
 	_check(adv.map_seed == 20261223, "local adventure uses the configured procedural seed")
 	_check(main.log_lines.has("Ronda 1 · Héroes") and main.log_lines.has("Campo procedural · semilla 20261223"), "adventure log announces round and seed")
+	_check(main.log_lines.has("Compañero controlado por la IA: Elfo Arquero."), "adventure log announces the AI companion")
 	_check(main._turn_banner.text == "TURNO DE LOS HÉROES", "adventure turn banner announces the heroes")
 	_check(main._mode_label.text.contains("RONDA 1") and main._mode_label.text.contains("AVENTURA LOCAL"), "HUD shows local adventure round")
 	_check(main._status_label.text == "Tu turno", "HUD says it is the player's turn")
+	_check(adv.heroes().size() == 2 and adv.living_units(TM.RED).size() == 2, "local 1-player demo is a 2v2 encounter")
 	var hero: TacticsUnit = null
+	var companion: TacticsUnit = null
 	for unit in adv.heroes():
 		if unit.owner_id == 1:
 			hero = unit
+		elif unit.owner_id == AdventureData.AI_OWNER_ID:
+			companion = unit
 	_check(hero != null and hero.label == "Elfo Mago" and hero.kind == TacticsUnit.Kind.HERO, "Elf Mage hero is created for the local player")
 	_check(hero.max_hp == 12 and hero.atk == 9 and hero.def == 0 and hero.max_range == 2, "Elf Mage hero carries race and class stats")
-	_check(main._info_title.text == "TU HÉROE" and main._info_body.text.contains("Elfo Mago"), "info panel summarises the player's hero")
+	_check(companion != null and companion.label == "Elfo Arquero", "AI companion hero is created as the second party member")
+	_check(main._info_title.text == "TU HÉROE" and main._info_body.text.contains("Elfo Mago") and main._info_body.text.contains("Compañero IA: Elfo Arquero"), "info panel summarises the hero and the AI companion")
 
 	# Select the mage and summon a spirit from a highlighted violet tile.
 	await _click_board_view(main, hero.row, hero.col)
@@ -786,16 +755,12 @@ func _test_adventure_local_flow() -> void:
 	for unit in adv.units:
 		if unit.kind == TacticsUnit.Kind.SUMMON and unit.owner_id == 1:
 			spirit = unit
-	_check(
-		spirit != null and spirit.label == "Espíritu" and spirit.row == (summon_square >> 3)
-		and spirit.col == (summon_square & 7),
-		"summon click places an owned Spirit on the tile"
-	)
+	_check(spirit != null and spirit.label == "Espíritu" and spirit.row == (summon_square >> 3) and spirit.col == (summon_square & 7), "summon click places an owned Spirit on the tile")
 	_check(main.selected_unit == null and main.phase == TacticsMain.Phase.NONE, "selection clears after summoning")
 	_check(main.log_lines.has("Elfo Mago invoca a Espíritu"), "summoning is logged")
 	_check(not main._adventure_busy and adv.active_team == TM.BLUE, "party keeps the turn while the spirit can still act")
 
-	# Move the spirit: it ends the party phase and the enemy AI resolves automatically.
+	# Move the spirit: the human side is done, then the AI companion and enemies act.
 	await _click_board_view(main, spirit.row, spirit.col)
 	_check(main.selected_unit == spirit and main.phase == TacticsMain.Phase.MOVING, "summoned spirit is selectable by its owner")
 	var enemy_positions: Dictionary = {}
@@ -804,20 +769,23 @@ func _test_adventure_local_flow() -> void:
 	var spirit_move: int = main.reachable_tiles[0]
 	await _click_board_view(main, spirit_move >> 3, spirit_move & 7)
 	await process_frame
-	_check(spirit.row == (spirit_move >> 3) and spirit.col == (spirit_move & 7) and spirit.done, "spirit moves to the chosen reachable tile")
+	_check(spirit.row == (spirit_move >> 3) and spirit.col == (spirit_move & 7), "spirit moves to the chosen reachable tile")
+	if main.phase == TacticsMain.Phase.TARGETING and main.selected_unit != null:
+		main._submit_adventure_action({"type": "wait", "unit_id": spirit.id})
+	_check(main._adventure_busy, "after the human side is spent the AI companion and enemy phases are scheduled")
 	var waited := 0.0
-	while (adv.active_team != TM.BLUE or adv.turn_number < 3 or main._adventure_busy) and waited < 5.0:
+	while (adv.active_team != TM.BLUE or adv.turn_number < 3 or main._adventure_busy) and waited < 8.0:
 		await create_timer(0.03).timeout
 		waited += 0.03
-	_check(adv.active_team == TM.BLUE and adv.turn_number == 3 and not main._adventure_busy, "enemy AI phase resolves automatically and returns to the heroes")
-	_check(main.log_lines.has("Ronda 1 · Enemigos") and main.log_lines.has("Ronda 2 · Héroes"), "enemy phase and next hero round are logged")
+	_check(adv.active_team == TM.BLUE and adv.turn_number == 3 and not main._adventure_busy, "AI companion and enemy phases resolve automatically into round 2")
+	_check(main.log_lines.has("Ronda 1 · Enemigos") and main.log_lines.has("Ronda 2 · Héroes"), "companion/enemy phase and next hero round are logged")
 	_check(main._mode_label.text.contains("RONDA 2"), "HUD advances to round 2")
 	_check(not hero.done, "hero is ready again on round 2")
-	var owned_ready := adv.owned_units(1).size() >= 1
-	for unit in adv.owned_units(1):
-		if unit.done:
-			owned_ready = false
-	_check(owned_ready, "owned units are ready again on round 2")
+	var companion_acted := false
+	for line in main.log_lines:
+		if line.begins_with("Elfo Arquero"):
+			companion_acted = true
+	_check(companion_acted, "AI companion took its own action during its phase")
 	var enemies_acted := false
 	for enemy in adv.living_units(TM.RED):
 		var before: Vector2i = enemy_positions.get(enemy.id, Vector2i(enemy.row, enemy.col))
@@ -826,33 +794,12 @@ func _test_adventure_local_flow() -> void:
 	for line in main.log_lines:
 		if line.contains("Enemigos") or line.contains("ataca a"):
 			enemies_acted = true
-	_check(enemies_acted, "enemy AI moved or attacked during its phase")
-
-	# Recruit the mercenary through the UI from an adjacent tile.
-	var mercenary: TacticsUnit = null
-	for unit in adv.units:
-		if unit.kind == TacticsUnit.Kind.RECRUIT:
-			mercenary = unit
-	_check(mercenary != null and mercenary.owner_id == -1, "mercenary waits unowned on the generated map")
-	var free_neighbor := Vector2i(-1, -1)
-	for direction in TacticsGame.DIRECTIONS:
-		var nr := mercenary.row + direction.x
-		var nc := mercenary.col + direction.y
-		if TacticsGame.in_bounds(nr, nc) and adv.is_passable(nr, nc) and adv.unit_at(nr, nc) == null:
-			free_neighbor = Vector2i(nr, nc)
-			break
-	hero.row = free_neighbor.x
-	hero.col = free_neighbor.y
-	hero.done = false
-	main._clear_selection()
-	main._sync_board()
-	main._update_ui()
-	await _click_board_view(main, hero.row, hero.col)
-	_check(main.recruit_targets.has(mercenary) and main.board_view.recruit_tiles.has(mercenary.square_index()), "adjacent mercenary is highlighted as recruitable")
-	await _click_board_view(main, mercenary.row, mercenary.col)
-	await process_frame
-	_check(mercenary.owner_id == 1 and not mercenary.done and hero.done, "clicking the mercenary recruits it for the hero owner")
-	_check(main.log_lines.has("Elfo Mago recluta a Mercenario"), "recruitment is logged")
+	_check(enemies_acted, "enemies moved or attacked during their phase")
+	var owned_ready := adv.owned_units(1).size() >= 1
+	for unit in adv.owned_units(1):
+		if unit.done:
+			owned_ready = false
+	_check(owned_ready, "owned units are ready again on round 2")
 
 	# Pause overlay and local adventure restart keep the mode.
 	main._menu_button.pressed.emit()
@@ -865,6 +812,7 @@ func _test_adventure_local_flow() -> void:
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE, "restart stays in local adventure")
 	_check(main.game is AdventureGame and (main.game as AdventureGame).turn_number == 1 and main.log_lines.has("Ronda 1 · Héroes"), "restart creates a fresh adventure round")
+	_check((main.game as AdventureGame).heroes().size() == 2, "restart keeps both the hero and the AI companion")
 
 	# Return to menu restores the PVP game object and closes overlays.
 	main._on_main_menu_pressed()
@@ -879,6 +827,7 @@ func _test_adventure_local_flow() -> void:
 	_check(main.screen == TacticsMain.Screen.LOBBY and main._online.is_host and main._online.in_lobby, "host button opens an online lobby")
 	_check(main._lobby_subtitle.text.contains("ANFITRIÓN") and main._lobby_start_button.visible, "host lobby shows host controls")
 	_check(main._lobby_status_label.text.contains("17891"), "host lobby shows the listening port")
+	_check(not main._lobby_p2_race_button.visible and not main._lobby_players_toggle_button.visible, "online lobby hides local-only hero controls")
 	main._lobby_self_class_button.pressed.emit()
 	await process_frame
 	_check(int(main._online.lobby_players[1]["unit_class"]) == CS.ARCHER, "host class pick updates the online lobby")
@@ -893,10 +842,10 @@ func _test_adventure_local_flow() -> void:
 	_cleanup_settings_files(test_settings_path)
 
 
-func _test_adventure_mercenary_turn_flow() -> void:
+func _test_adventure_local_modes_flow() -> void:
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: TacticsMain = scene.instantiate()
-	var test_settings_path := "user://test_settings_reinos_mercenary.json"
+	var test_settings_path := "user://test_settings_reinos_local_modes.json"
 	_cleanup_settings_files(test_settings_path)
 	main.settings_path = test_settings_path
 	main._adventure_seed_override = 31337
@@ -906,85 +855,133 @@ func _test_adventure_mercenary_turn_flow() -> void:
 	await process_frame
 	await process_frame
 	await process_frame
+
+	# --- One local player: the second hero is an AI companion ---
 	main._menu_adventure_button.pressed.emit()
 	await process_frame
 	main._lobby_start_button.pressed.emit()
 	await process_frame
 	await process_frame
-	_check(main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE and main.game is AdventureGame, "mercenary regression starts a local adventure")
+	_check(main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE and main.game is AdventureGame, "1-player local adventure starts with an AI companion")
 	var adv := main.game as AdventureGame
-	var mercenary: TacticsUnit = null
-	for unit in adv.units:
-		if unit.kind == TacticsUnit.Kind.RECRUIT:
-			mercenary = unit
-	_check(mercenary != null and mercenary.owner_id == -1 and mercenary.done, "adventure places an unowned inactive mercenary")
-	_check(main.log_lines.has("Ronda 1 · Héroes"), "adventure round 1 log is present with the mercenary hint")
-	main._on_board_square_clicked(mercenary.square_index())
-	await process_frame
-	_check(main.selected_unit == null, "clicking the unowned mercenary does not select it for the player")
-	_check(main._info_title.text == "AVISO" and main._info_body.text.contains("Mercenario"), "clicking the unowned mercenary explains how to recruit it")
-
-	# Manual end turn must always schedule the enemy phase, even while enemies can act.
+	_check(adv.heroes().size() == 2 and adv.living_units(TM.RED).size() == 2, "1-player local demo is 2 heroes vs 2 enemies")
+	var human_hero: TacticsUnit = null
+	var ai_hero: TacticsUnit = null
+	for unit in adv.heroes():
+		if unit.owner_id == 1:
+			human_hero = unit
+		elif unit.owner_id == AdventureData.AI_OWNER_ID:
+			ai_hero = unit
+	_check(human_hero != null and human_hero.label == "Humano Guerrero", "player hero uses the selected race and class")
+	_check(ai_hero != null and ai_hero.label == "Elfo Arquero", "companion hero is AI controlled")
+	_check(adv.human_side_has_actions() and adv.ai_ally_has_actions(), "both the human hero and the AI companion have actions")
 	_check(not main._adventure_busy, "round 1 starts ready for the player")
-	main._end_turn_button.pressed.emit()
-	_check(main._adventure_busy and main.game.active_team == TM.BLUE, "manual end turn schedules the enemy phase even when enemies can act")
-	_check(main._status_label.text == "Cambiando de turno...", "manual end turn shows the switching status")
-	var reached_round2 := await _wait_until_main(
-			main,
-			func() -> bool:
-				var current := main.game as AdventureGame
-				return current != null and current.active_team == TM.BLUE and current.turn_number >= 3 \
-					and not main._adventure_busy and current.winner == -1,
-			8.0
-	)
-	_check(reached_round2, "enemy phase resolves into round 2 after manual end turn")
-	adv = main.game as AdventureGame
-	var hero: TacticsUnit = adv.heroes()[0]
-	mercenary = null
-	for unit in adv.units:
-		if unit.kind == TacticsUnit.Kind.RECRUIT:
-			mercenary = unit
-	_check(mercenary != null and mercenary.done, "unowned mercenary stays inactive on round 2")
-	_check(not hero.done, "hero is ready again on round 2")
-
-	# Round 2: after the hero acts, the party must auto-end even with the mercenary alive.
-	main._on_board_square_clicked(hero.square_index())
-	_check(main.selected_unit != null and main.selected_unit.id == hero.id, "hero is selectable on round 2")
-	_check(main.reachable_tiles.size() >= 1, "hero has moves on round 2")
-	var hero_id := hero.id
+	main._on_board_square_clicked(ai_hero.square_index())
+	await process_frame
+	_check(main.selected_unit == null, "player cannot select the AI companion hero")
+	_check(main._info_title.text == "AVISO" and main._info_body.text.contains("IA"), "clicking the AI companion explains that the AI controls it")
+	var human_id := human_hero.id
+	main._on_board_square_clicked(human_hero.square_index())
+	_check(main.selected_unit != null and main.selected_unit.id == human_id and main.reachable_tiles.size() >= 1, "human hero is selectable on round 1")
 	if main.reachable_tiles.size() >= 1:
 		var destination: int = main.reachable_tiles[0]
 		main._on_board_square_clicked(destination)
-		var acted := (main.game as AdventureGame).unit_by_id(hero_id)
+		var acted := adv.unit_by_id(human_id)
 		if acted != null and not acted.done:
-			main._submit_adventure_action({"type": "wait", "unit_id": hero_id})
-		_check(main._adventure_busy, "party auto-ends the turn after the hero acts on round 2 with the mercenary alive")
-		_check(main._status_label.text == "Cambiando de turno...", "HUD announces the round 2 automatic switch")
-		var reached_round3 := await _wait_until_main(
+			main._submit_adventure_action({"type": "wait", "unit_id": human_id})
+		_check(main._adventure_busy, "after the human hero acts the AI companion phase is scheduled")
+		var reached_round2 := await _wait_until_main(
 				main,
 				func() -> bool:
 					var current := main.game as AdventureGame
-					return current != null and current.active_team == TM.BLUE and current.turn_number >= 5 \
-						and not main._adventure_busy and current.winner == -1,
+					return current != null and current.active_team == TM.BLUE and current.turn_number >= 3 \
+						and main._adventure_busy == false and current.winner == -1,
 				10.0
 		)
-		_check(reached_round3, "round 2 enemy phase resolves into round 3 automatically")
-		_check(main.log_lines.has("Ronda 3 · Héroes"), "round 3 is logged after the automatic switch")
-
-	# Manual end turn on round 3 also works while the mercenary is alive.
-	adv = main.game as AdventureGame
-	var turn_before := adv.turn_number
+		_check(reached_round2, "AI companion and enemy phases resolve into round 2")
+		var companion_acted := false
+		for line in main.log_lines:
+			if line.begins_with("Elfo Arquero"):
+				companion_acted = true
+		_check(companion_acted, "AI companion takes its own action during the ally phase")
+	# Manual end turn also goes through the AI companion before the enemies.
 	main._end_turn_button.pressed.emit()
-	_check(main._adventure_busy, "manual end turn on round 3 starts the enemy phase")
-	var back_again := await _wait_until_main(
+	_check(main._adventure_busy, "manual end turn schedules the AI companion phase")
+	var turn_before := (main.game as AdventureGame).turn_number
+	var reached_round3 := await _wait_until_main(
 			main,
 			func() -> bool:
 				var current := main.game as AdventureGame
 				return current != null and current.active_team == TM.BLUE and current.turn_number >= turn_before + 2 \
-					and not main._adventure_busy,
+					and main._adventure_busy == false and current.winner == -1,
 			10.0
 	)
-	_check(back_again, "manual end turn on round 3 resolves into the next hero round")
+	_check(reached_round3, "manual end turn with AI companion resolves into the next hero round")
+	main._on_main_menu_pressed()
+	await process_frame
+
+	# --- Two local players: both heroes are controlled on the same PC ---
+	main._menu_adventure_button.pressed.emit()
+	await process_frame
+	main._lobby_players_toggle_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_players_toggle_button.text == "JUGADORES LOCALES: 2", "lobby toggles to two local players")
+	_check(main._lobby_players_box.get_child_count() == 2, "local 2-player lobby lists player 1 and player 2")
+	_check(main._lobby_p2_race_button.text.begins_with("P2") and main._lobby_p2_class_button.text.begins_with("P2"), "second hero selector labels switch to player 2")
+	main._lobby_p2_class_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_p2_class_button.text == "P2 · CLASE: Mago", "second hero class cycles to Mage")
+	main._lobby_start_button.pressed.emit()
+	await process_frame
+	await process_frame
+	adv = main.game as AdventureGame
+	_check(main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE and adv.heroes().size() == 2, "local 2-player adventure spawns two hero slots")
+	_check(adv.living_units(TM.RED).size() == 2, "local 2-player demo is 2v2")
+	var hero1: TacticsUnit = null
+	var hero2: TacticsUnit = null
+	for unit in adv.heroes():
+		if unit.owner_id == 1:
+			hero1 = unit
+		elif unit.owner_id == 2:
+			hero2 = unit
+	_check(hero1 != null and hero1.label == "Humano Guerrero", "player 1 hero is owned by player 1")
+	_check(hero2 != null and hero2.label == "Elfo Mago", "player 2 hero uses the second slot race and class")
+	_check(not adv.ai_ally_has_actions(), "local 2-player match has no AI companion")
+	_check(main.log_lines.has("Ronda 1 · Héroes") and main._info_body.text.contains("Elfo Mago"), "local 2-player HUD lists both local heroes")
+	var hero1_id := hero1.id
+	var hero2_id := hero2.id
+	main._on_board_square_clicked(hero2.square_index())
+	_check(main.selected_unit != null and main.selected_unit.id == hero2_id and main.reachable_tiles.size() >= 1, "player 2 hero is selectable on the same PC")
+	if main.reachable_tiles.size() >= 1:
+		var destination2: int = main.reachable_tiles[0]
+		main._on_board_square_clicked(destination2)
+		var acted2 := adv.unit_by_id(hero2_id)
+		if acted2 != null and not acted2.done:
+			main._submit_adventure_action({"type": "wait", "unit_id": hero2_id})
+		_check(not main._adventure_busy and adv.human_side_has_actions(), "turn stays with the heroes while player 1 still has actions")
+		main._on_board_square_clicked(hero1.square_index())
+		_check(main.selected_unit != null and main.selected_unit.id == hero1_id and main.reachable_tiles.size() >= 1, "player 1 hero is selectable after player 2 acted")
+		if main.reachable_tiles.size() >= 1:
+			var destination1: int = main.reachable_tiles[0]
+			main._on_board_square_clicked(destination1)
+			var acted1 := adv.unit_by_id(hero1_id)
+			if acted1 != null and not acted1.done:
+				main._submit_adventure_action({"type": "wait", "unit_id": hero1_id})
+			_check(main._adventure_busy, "enemy phase starts once both local players acted")
+			var round_two := await _wait_until_main(
+					main,
+					func() -> bool:
+						var current := main.game as AdventureGame
+						return current != null and current.active_team == TM.BLUE and current.turn_number >= 3 \
+							and main._adventure_busy == false and current.winner == -1,
+					10.0
+			)
+			_check(round_two, "local 2-player enemy phase resolves into round 2")
+			var ready_ok := (main.game as AdventureGame).heroes().size() >= 1
+			for unit in (main.game as AdventureGame).heroes():
+				if unit.done:
+					ready_ok = false
+			_check(ready_ok, "living local heroes are ready again on round 2")
 
 	main.queue_free()
 	await create_timer(0.25).timeout

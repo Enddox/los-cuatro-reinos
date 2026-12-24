@@ -3,7 +3,10 @@
 Aventura táctica cooperativa en línea por rondas, hecha en Godot 4.8, con identidad
 **medieval Dark Gothic**. Un jugador hospeda la partida y los demás se unen por IP y puerto:
 cada jugador elige **raza** y **clase** para su héroe, el campo de batalla y los enemigos se
-generan proceduralmente y los enemigos usan una IA simple. También conserva una **Prueba
+generan proceduralmente y los enemigos usan una IA simple. La demo es un duelo **2v2**: tu
+héroe y un compañero contra dos enemigos; con 1 jugador local el compañero lo controla la IA,
+con 2 jugadores locales se maneja en la misma PC, y en línea cada jugador humano lleva su
+héroe (si el anfitrión inicia solo, se añade un compañero IA). También conserva una **Prueba
 local PVP** de dos jugadores en el mismo equipo (Azul contra Rojo, 3 unidades por bando).
 
 El **Game Master** estilo D&D queda aplazado y anotado en `todo.md`.
@@ -13,28 +16,30 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
 
 ## Aventura cooperativa (en línea o local)
 
-- **Objetivo**: el equipo de héroes derrota a todos los enemigos generados. Si caen todos los
-  héroes, el equipo pierde.
+- **Objetivo (2v2)**: el equipo de héroes (tu héroe + tu compañero) derrota a los 2 enemigos
+  generados. Si caen todos los héroes (incluido el compañero IA), el equipo pierde.
+- **Compañero**: en `AVENTURA LOCAL` con `JUGADORES LOCALES: 1` el segundo héroe es un
+  **compañero IA** (por defecto Elfo Arquero, configurable en la sala); actúa solo tras el
+  turno del jugador humano con la misma IA simple. Con `JUGADORES LOCALES: 2` ambos héroes se
+  manejan en la misma PC (jugador 1 y jugador 2 comparten turno de héroes). En línea con un
+  solo anfitrión se añade un compañero IA (Elfo Arquero) para mantener el 2v2.
 - **Un héroe por jugador**: cada jugador controla únicamente a su héroe; solo puede
   seleccionar y mover sus propias unidades. Los enemigos son del bando enemigo con IA.
-- **Unidades extra**: solo por **invocación** (el Mago invoca Espíritus en casillas violetas
-  adyacentes; máximo 2 por dueño) o por **reclutamiento** (un héroe adyacente a un Mercenario
-  sin dueño hace clic en él para reclutarlo). Invocar o reclutar gasta la acción del héroe.
-  Si el jugador no quiere, no invoca ni recluta a nadie. El Mercenario sin dueño se ve atenuado,
-  con marcador gris, no cuenta para las acciones del equipo y no pertenece a nadie hasta que
-  se recluta; al hacer clic en él se explica cómo reclutarlo.
-- **Turnos por ronda**: en la ronda de héroes cada jugador actúa con su héroe y sus unidades
-  (en cualquier orden). Cuando el equipo no tiene ninguna acción posible, el turno pasa solo
-  tras una breve pausa (con bloqueo de entrada y banner). Después actúa la IA enemiga y
-  empieza la siguiente ronda. `FIN TURNO` / `E` permite pasar antes de tiempo.
+- **Invocaciones**: el Mago puede invocar Espíritus en casillas violetas adyacentes (máximo
+  2 por dueño, 10 PV, 5 ATQ, 1 DEF, 4 MOV, alcance 1); invocar gasta la acción del mago. No
+  hay reclutamiento en batalla: el reclutamiento de NPCs queda para fuera de combate (ver
+  `todo.md`). Los Espíritus invocados son unidades propias del jugador que los invocó.
+- **Turnos por ronda**: en la ronda de héroes cada jugador actúa con su héroe y sus
+  invocaciones (en cualquier orden). Cuando la parte humana no tiene ninguna acción posible,
+  actúa el compañero IA (si existe) y después la IA enemiga, con una breve pausa y bloqueo de
+  entrada; luego empieza la siguiente ronda. `FIN TURNO` / `E` permite pasar antes de tiempo.
 - **Acción de unidad**: selecciona una unidad propia lista, muévela a una casilla azul y
   después ataca a un enemigo rojo si está en alcance. El Mago ve casillas violetas para
-  invocar; junto a un Mercenario se resalta en verde para reclutar. Clic fuera o `Esc` en
-  fase de objetivo hace esperar a la unidad.
+  invocar. Clic fuera o `Esc` en fase de objetivo hace esperar a la unidad.
 - **Terreno procedural**: cada partida usa una semilla; el generador coloca estanque,
-  adoquines, rocas, zonas de salida (héroes abajo, enemigos arriba) y un Mercenario, y
-  garantiza por BFS que todos los puntos estén conectados. Los enemigos (`héroes + 1`) se
-  generan con raza y clase aleatorias (Guerrero o Arquero) y usan IA simple: atacan si
+  adoquines, rocas y zonas de salida (héroes abajo, enemigos arriba), y garantiza por BFS que
+  todos los puntos estén conectados. Los enemigos (2 en el 2v2; uno por héroe si hay más de
+  2) se generan con raza y clase aleatorias (Guerrero o Arquero) y usan IA simple: atacan si
   pueden; si no, se mueven a una casilla desde la que atacar; si no, se acercan.
 - **Fin del turno automático**: también se aplica en la Prueba local PVP (para Azul y Rojo).
 
@@ -55,8 +60,9 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
 | Arquero | 18 | 8 | 1 | 4 | 2 (no adyacente) | — |
 | Mago | 14 | 7 | 0 | 4 | 1–2 (magia) | Invocar Espíritu (10 PV, 5 ATQ, 1 DEF, 4 MOV, alcance 1; máx. 2) |
 
-Mercenario reclutable: 16 PV, 7 ATQ, 2 DEF, 4 MOV, alcance 1. Los modificadores de raza se
-suman a la clase; el daño de un ataque básico es `max(1, ATQ − DEF)`.
+Los modificadores de raza se suman a la clase; el daño de un ataque básico es
+`max(1, ATQ − DEF)`. El Mercenario (16 PV, 7 ATQ, 2 DEF, 4 MOV, alcance 1) queda reservado
+para reclutamiento fuera de batalla (ver `todo.md`), no aparece en el campo.
 
 ## Prueba local PVP (modo clásico)
 
@@ -72,7 +78,10 @@ suman a la clase; el daño de un ataque básico es `max(1, ATQ − DEF)`.
    el puerto (por defecto UDP `7777`).
 2. Los demás escriben la IP y el puerto del anfitrión y pulsan `UNIRSE`.
 3. En la sala cada jugador cicla `RAZA` y `CLASE` con los botones; los cambios se comparten
-   al instante. El anfitrión pulsa `INICIAR AVENTURA` (hasta 4 héroes).
+   al instante. El anfitrión pulsa `INICIAR AVENTURA` (hasta 4 héroes; con 2 humanos es 2v2,
+   con 1 humano se añade un compañero IA para el 2v2).
+   En `AVENTURA LOCAL` la sala muestra `JUGADORES LOCALES: 1` (el segundo héroe lo controla
+   la IA) o `2` (dos jugadores en la misma PC) y selectores de raza y clase para ambos héroes.
 4. Para jugar por Internet hay que permitir el puerto UDP elegido en el router/firewall del
    anfitrión (reenvío de puerto); en la misma red local basta la IP local que muestra la sala.
 5. Si el anfitrión sale o cierra la partida, los clientes vuelven al menú con un aviso. Si un
@@ -128,7 +137,8 @@ python tools/generate_gothic_ui.py
 - `scripts/adventure_data.gd`: razas, clases, Espíritu y Mercenario con sus estadísticas.
 - `scripts/battlefield_generator.gd`: generador procedural determinista con conectividad BFS.
 - `scripts/adventure_game.gd`: reglas de aventura (`AdventureGame extends TacticsGame`):
-  héroes, enemigos, invocación, reclutamiento, victoria/derrota y snapshot/apply_snapshot.
+  héroes (jugadores y compañero IA), enemigos, invocación, acciones por lado humano/IA,
+  victoria/derrota y snapshot/apply_snapshot.
 - `scripts/enemy_ai.gd`: IA enemiga simple.
 - `scripts/online_session.gd`: sesión ENet host/cliente con RPC de lobby, intenciones y snapshots.
 - `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
@@ -138,8 +148,9 @@ python tools/generate_gothic_ui.py
 - `scripts/game_style.gd`: paleta Dark Gothic, fuentes OFL, skin 9-patch y estilos del HUD,
   menús y campos de texto.
 - `scripts/settings_store.gd`: carga/guardado JSON versionado y seguro de los ajustes.
-- `scripts/tactics_main.gd`: menú, sala de espera, flujo PVP local, flujo de aventura local y
-  en línea, turno de IA, audio, pausa, resultado, ajustes y HUD.
+- `scripts/tactics_main.gd`: menú, sala de espera (1 o 2 jugadores locales, compañero IA),
+  flujo PVP local, flujo de aventura local y en línea, fases de IA aliada/enemiga, audio,
+  pausa, resultado, ajustes y HUD.
 - `scenes/main.tscn`: escena raíz de 1280×720.
 - `assets/units/*.png`: sprites pixel-art originales de Guerrero, Arquero y Mago para Azul y Rojo (24×24, escalados ×3).
 - `assets/ui/*.png`: skin 9-patch original (paneles, botones, ribbon, sliders, divisor) generada por `tools/generate_gothic_ui.py`.
@@ -179,7 +190,7 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 618 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases, generador procedural con conectividad, invocación y reclutamiento, IA simple, snapshot, PVP local, aventura local con Mago y ronda enemiga, economía de acciones con Mercenario sin dueño, fin de turno automático y manual en rondas avanzadas, lobby local y hosting, ajustes, audio, picking, identidad gótica).
+- `test_tactics.gd`: 629 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases, generador procedural 2v2 con conectividad, invocación, IA simple, snapshot, PVP local, aventura local con Mago, compañero IA y ronda enemiga, modo local de 2 jugadores en la misma PC, 2v2 sin reclutamiento en batalla, lobby local y hosting, ajustes, audio, picking, identidad gótica).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (25 + 28 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio, propiedad de unidades, intentos de invocar/mover, IA enemiga y ronda 2 sincronizada, cierre del anfitrión y vuelta al menú.
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.

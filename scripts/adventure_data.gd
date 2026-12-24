@@ -6,6 +6,9 @@ extends RefCounted
 enum Race { HUMANO, ELFO, ENANO, ORCO }
 
 const MAX_PLAYERS := 4
+const AI_OWNER_ID := 0
+const DEFAULT_COMPANION_RACE := Race.ELFO
+const DEFAULT_COMPANION_CLASS := 1 # Arquero
 
 const RACES: Array[Dictionary] = [
 	{"name": "Humano", "desc": "Equilibrado: +2 PV, +1 ATQ.", "hp": 2, "atk": 1, "def": 0, "move": 0},
@@ -38,6 +41,7 @@ const CLASS_STATS: Dictionary = {
 const SUMMON_STATS := {"hp": 10, "atk": 5, "def": 1, "move_range": 4, "min_range": 1, "max_range": 1}
 const SUMMON_NAME := "Espíritu"
 const MAX_SUMMONS_PER_OWNER := 2
+# Reserved for out-of-battle recruitment (see todo.md); recruiting does not happen mid-combat.
 const MERCENARY_STATS := {"hp": 16, "atk": 7, "def": 2, "move_range": 4, "min_range": 1, "max_range": 1}
 const MERCENARY_NAME := "Mercenario"
 

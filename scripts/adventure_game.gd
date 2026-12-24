@@ -34,14 +34,6 @@ func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
 		enemy.kind = TacticsUnit.Kind.ENEMY
 		enemy.label = AdventureData.hero_label(int(spec["race"]), int(spec["unit_class"]))
 		enemy.done = false
-	var merc_cell: Vector2i = data["mercenary_cell"]
-	if merc_cell.x >= 0:
-		var mercenary := add_unit(Team.BLUE, UnitClass.WARRIOR, merc_cell.x, merc_cell.y, -1)
-		AdventureData.apply_stats(mercenary, AdventureData.MERCENARY_STATS)
-		mercenary.race = -1
-		mercenary.kind = TacticsUnit.Kind.RECRUIT
-		mercenary.label = AdventureData.MERCENARY_NAME
-		mercenary.done = true
 	active_team = Team.BLUE
 	turn_number = 1
 	winner = -1
@@ -112,50 +104,28 @@ func summon_spirit(caster: TacticsUnit, row: int, col: int) -> TacticsUnit:
 	return spirit
 
 
-func can_recruit(unit: TacticsUnit, target: TacticsUnit) -> bool:
-	if unit == null or target == null or not unit.is_alive() or not target.is_alive():
+func unit_has_followup(unit: TacticsUnit) -> bool:
+	if unit == null or not unit.is_alive() or unit.done:
 		return false
-	if unit.done or unit.owner_id < 0 or unit.kind == TacticsUnit.Kind.ENEMY or unit.kind == TacticsUnit.Kind.RECRUIT:
-		return false
-	if target.kind != TacticsUnit.Kind.RECRUIT or target.owner_id != -1 or target.team != unit.team:
-		return false
-	return absi(unit.row - target.row) + absi(unit.col - target.col) == 1
+	return not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty()
 
 
-func can_recruit_at(unit: TacticsUnit, row: int, col: int) -> bool:
-	if unit == null:
-		return false
-	for target in units:
-		if not target.is_alive() or target.kind != TacticsUnit.Kind.RECRUIT or target.owner_id != -1:
+func human_side_has_actions() -> bool:
+	for unit in units:
+		if not unit.is_alive() or unit.team != Team.BLUE or unit.kind == TacticsUnit.Kind.ENEMY:
 			continue
-		if target.team != unit.team:
-			continue
-		if absi(row - target.row) + absi(col - target.col) == 1:
+		if unit.owner_id > 0 and unit_has_action(unit):
 			return true
 	return false
 
 
-func recruit_targets(unit: TacticsUnit) -> Array[TacticsUnit]:
-	var result: Array[TacticsUnit] = []
-	for target in units:
-		if can_recruit(unit, target):
-			result.append(target)
-	return result
-
-
-func recruit_unit(unit: TacticsUnit, target: TacticsUnit) -> bool:
-	if not can_recruit(unit, target):
-		return false
-	target.owner_id = unit.owner_id
-	target.done = false
-	unit.done = true
-	return true
-
-
-func unit_has_followup(unit: TacticsUnit) -> bool:
-	if unit == null or not unit.is_alive() or unit.done:
-		return false
-	return not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty() or not recruit_targets(unit).is_empty()
+func ai_ally_has_actions() -> bool:
+	for unit in units:
+		if not unit.is_alive() or unit.team != Team.BLUE or unit.kind == TacticsUnit.Kind.ENEMY:
+			continue
+		if unit.owner_id == AdventureData.AI_OWNER_ID and unit_has_action(unit):
+			return true
+	return false
 
 
 func perform_attack(attacker: TacticsUnit, defender: TacticsUnit) -> Dictionary:

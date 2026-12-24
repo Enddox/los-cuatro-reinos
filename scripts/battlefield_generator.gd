@@ -11,7 +11,8 @@ static func generate(map_seed: int, hero_count: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = map_seed
 	var count := clampi(hero_count, 1, AdventureData.MAX_PLAYERS)
-	var enemy_count := count + 1
+	# Demo encounters are 2v2 at minimum; bigger parties get one enemy per hero.
+	var enemy_count := maxi(2, count)
 	for _attempt in MAX_ATTEMPTS:
 		var terrain := PackedInt32Array()
 		terrain.resize(GRID * GRID)
@@ -22,7 +23,6 @@ static func generate(map_seed: int, hero_count: int) -> Dictionary:
 
 		var party_pool: Array[Vector2i] = []
 		var enemy_pool: Array[Vector2i] = []
-		var merc_pool: Array[Vector2i] = []
 		for row in GRID:
 			for col in GRID:
 				if _blocks(terrain[row * GRID + col]):
@@ -32,13 +32,10 @@ static func generate(map_seed: int, hero_count: int) -> Dictionary:
 					party_pool.append(cell)
 				elif row <= 2:
 					enemy_pool.append(cell)
-				if row >= 4 and row <= 6:
-					merc_pool.append(cell)
 		if party_pool.size() < count or enemy_pool.size() < enemy_count:
 			continue
 		_shuffle(party_pool, rng)
 		_shuffle(enemy_pool, rng)
-		_shuffle(merc_pool, rng)
 
 		var party_spawns: Array[Vector2i] = []
 		for index in count:
@@ -46,18 +43,10 @@ static func generate(map_seed: int, hero_count: int) -> Dictionary:
 		var enemy_spawns: Array[Vector2i] = []
 		for index in enemy_count:
 			enemy_spawns.append(enemy_pool[index])
-		var mercenary_cell := Vector2i(-1, -1)
-		for cell in merc_pool:
-			if not party_spawns.has(cell) and not enemy_spawns.has(cell):
-				mercenary_cell = cell
-				break
-		if mercenary_cell.x < 0:
-			continue
 
 		var goals: Array[Vector2i] = []
 		goals.append_array(party_spawns)
 		goals.append_array(enemy_spawns)
-		goals.append(mercenary_cell)
 		if not _connected(terrain, party_spawns[0], goals):
 			continue
 
@@ -72,7 +61,6 @@ static func generate(map_seed: int, hero_count: int) -> Dictionary:
 			"party_spawns": party_spawns,
 			"enemy_spawns": enemy_spawns,
 			"enemy_specs": enemy_specs,
-			"mercenary_cell": mercenary_cell,
 		}
 	return _fallback(map_seed, count)
 
@@ -177,12 +165,13 @@ static func _fallback(map_seed: int, count: int) -> Dictionary:
 	var terrain := PackedInt32Array()
 	terrain.resize(GRID * GRID)
 	terrain.fill(TacticsGame.Terrain.GRASS)
+	var enemy_count := maxi(2, count)
 	var party_spawns: Array[Vector2i] = [Vector2i(7, 0), Vector2i(7, 2), Vector2i(7, 4), Vector2i(7, 6)]
 	party_spawns.resize(count)
-	var enemy_spawns: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 2), Vector2i(0, 4), Vector2i(0, 6), Vector2i(1, 1)]
-	enemy_spawns.resize(count + 1)
+	var enemy_spawns: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 2), Vector2i(0, 4), Vector2i(0, 6)]
+	enemy_spawns.resize(enemy_count)
 	var enemy_specs: Array[Dictionary] = []
-	for index in count + 1:
+	for index in enemy_count:
 		var enemy_class := TacticsGame.UnitClass.WARRIOR if index % 2 == 0 else TacticsGame.UnitClass.ARCHER
 		enemy_specs.append({"race": index % AdventureData.RACES.size(), "unit_class": enemy_class})
 	return {
@@ -191,5 +180,4 @@ static func _fallback(map_seed: int, count: int) -> Dictionary:
 		"party_spawns": party_spawns,
 		"enemy_spawns": enemy_spawns,
 		"enemy_specs": enemy_specs,
-		"mercenary_cell": Vector2i(6, 3),
 	}
