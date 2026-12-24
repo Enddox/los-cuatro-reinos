@@ -76,8 +76,8 @@ $proj  = 'D:\Godot\LosCuatroReinos'
   - Windows: `LosCuatroReinos-X.Y.Z-windows-x64.zip` con `LosCuatroReinos.exe`, `LosCuatroReinos.pck` y `LEEME.txt` actualizado.
   - Android: `LosCuatroReinos-X.Y.Z-android-arm64-debug.apk`, firmado en modo debug.
 - Antes de publicar: exportar, abrir el `.exe` exportado y comprobar que la ventana responde; verificar el APK con `aapt2 dump badging` y `apksigner verify`; calcular SHA-256 de ambos assets; comprobar que las URLs de descarga respondan `HTTP 200`.
-- Notas de release: incluir cambios, cómo jugar, controles actualizados, verificación, SHA-256 y limitaciones conocidas. Usar `gh release create vX.Y.Z ... --notes-file ...`.
-- Changelogs: crear `changelogs/game/vX.Y.Z.md` con fecha, componente, versión, cambios y verificación; actualizar la tabla de `changelogs/README.md`. Un changelog solo menciona lo que cambió; no escribir líneas de "sin cambios en…".
+- Notas de release: incluir cambios, cómo jugar, controles actualizados, verificación, SHA-256 y limitaciones conocidas. Usar `gh release create vX.Y.Z ... --notes-file ...`. Generar las notas en UTF-8 sin BOM y no reescribirlas con `Get-Content -Raw` + `Set-Content -Encoding UTF8` en PowerShell (interpreta UTF-8 como ANSI y produce doble codificación en acentos y guiones largos): usar Python o `[IO.File]::ReadAllText/WriteAllText` con UTF-8 sin BOM. Después de publicar o editar, verificar el cuerpo con `gh release view vX.Y.Z --json body` y confirmar que no contiene secuencias de doble codificación (caracteres `U+00C3`, `U+00E2` o `U+00C2` aislados).
+- Changelogs: crear `changelogs/game/vX.Y.Z.md` con fecha, componente, versión, cambios y verificación; actualizar la tabla de `changelogs/README.md`. Un changelog solo menciona lo que cambió; no escribir líneas de "sin cambios en…". Todos los archivos de texto del repo y de las releases se guardan en UTF-8 sin BOM.
 
 ## Flujo de trabajo GitHub (issues, ramas, PRs, releases y changelogs)
 
