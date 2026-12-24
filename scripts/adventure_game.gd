@@ -8,6 +8,7 @@ var map_seed: int = 0
 
 
 func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
+	use_movement_points = true
 	map_seed = p_seed
 	var data := BattlefieldGenerator.generate(map_seed, maxi(1, heroes_spec.size()))
 	terrain = data["terrain"]
@@ -24,6 +25,8 @@ func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
 		hero.kind = TacticsUnit.Kind.HERO
 		hero.label = AdventureData.hero_label(race, unit_class)
 		hero.done = false
+		hero.move_left = hero.move_range
+		hero.attacked = false
 	var enemy_spawns: Array = data["enemy_spawns"]
 	var enemy_specs: Array = data["enemy_specs"]
 	for index in enemy_specs.size():
@@ -34,6 +37,8 @@ func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
 		enemy.kind = TacticsUnit.Kind.ENEMY
 		enemy.label = AdventureData.hero_label(int(spec["race"]), int(spec["unit_class"]))
 		enemy.done = false
+		enemy.move_left = enemy.move_range
+		enemy.attacked = false
 	active_team = Team.BLUE
 	turn_number = 1
 	winner = -1
@@ -67,9 +72,11 @@ func _summon_count(owner_id: int) -> int:
 	return total
 
 
-func summon_tiles(unit: TacticsUnit) -> Array[int]:
+func summon_tiles(unit: TacticsUnit, ignore_turn: bool = false) -> Array[int]:
 	var result: Array[int] = []
-	if unit == null or not unit.is_alive() or unit.done:
+	if unit == null or not unit.is_alive():
+		return result
+	if not ignore_turn and (unit.done or unit.attacked):
 		return result
 	if unit.unit_class != UnitClass.MAGE or unit.owner_id < 0:
 		return result
@@ -86,7 +93,7 @@ func summon_tiles(unit: TacticsUnit) -> Array[int]:
 
 
 func summon_spirit(caster: TacticsUnit, row: int, col: int) -> TacticsUnit:
-	if caster == null or not caster.is_alive() or caster.done:
+	if caster == null or not caster.is_alive() or caster.done or caster.attacked:
 		return null
 	if caster.unit_class != UnitClass.MAGE or caster.owner_id < 0 or caster.kind == TacticsUnit.Kind.ENEMY:
 		return null
@@ -100,14 +107,43 @@ func summon_spirit(caster: TacticsUnit, row: int, col: int) -> TacticsUnit:
 	spirit.kind = TacticsUnit.Kind.SUMMON
 	spirit.label = AdventureData.SUMMON_NAME
 	spirit.done = false
-	caster.done = true
+	spirit.move_left = spirit.move_range
+	spirit.attacked = false
+	caster.attacked = true
+	caster.done = caster.move_left <= 0
 	return spirit
+
+
+func settle_unit(unit: TacticsUnit) -> void:
+	if unit == null or not unit.is_alive() or unit.done:
+		return
+	if unit.move_left > 0 and not reachable_tiles(unit).is_empty():
+		return
+	if not unit.attacked and (not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty()):
+		return
+	unit.done = true
 
 
 func unit_has_followup(unit: TacticsUnit) -> bool:
 	if unit == null or not unit.is_alive() or unit.done:
 		return false
-	return not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty()
+	if unit.move_left > 0 and not reachable_tiles(unit).is_empty():
+		return true
+	return not unit.attacked and (not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty())
+
+
+func unit_has_action(unit: TacticsUnit, ignore_done: bool = false) -> bool:
+	if unit == null or not unit.is_alive():
+		return false
+	if is_unowned_recruit(unit):
+		return false
+	if ignore_done:
+		return not reachable_tiles(unit, true).is_empty() or not attack_targets(unit, true).is_empty()
+	if unit.done:
+		return false
+	if unit.move_left > 0 and not reachable_tiles(unit).is_empty():
+		return true
+	return not unit.attacked and (not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty())
 
 
 func human_side_has_actions() -> bool:
@@ -157,6 +193,7 @@ func execute_enemy_plan(unit: TacticsUnit, plan: Dictionary) -> Dictionary:
 			if not bool(result["ok"]):
 				finish_unit(unit)
 				return idle
+			finish_unit(unit)
 			return {
 				"kind": "attack", "unit_id": unit.id, "target_id": target.id,
 				"square": target.square_index(), "damage": int(result["damage"]),
@@ -173,6 +210,7 @@ func execute_enemy_plan(unit: TacticsUnit, plan: Dictionary) -> Dictionary:
 			if not bool(result["ok"]):
 				finish_unit(unit)
 				return {"kind": "move", "unit_id": unit.id, "from_row": from_row, "from_col": from_col, "to_row": unit.row, "to_col": unit.col}
+			finish_unit(unit)
 			return {
 				"kind": "move_attack", "unit_id": unit.id, "from_row": from_row, "from_col": from_col,
 				"to_row": unit.row, "to_col": unit.col, "target_id": target.id,
@@ -200,6 +238,7 @@ func to_snapshot() -> Dictionary:
 			"row": unit.row, "col": unit.col, "hp": unit.hp, "max_hp": unit.max_hp,
 			"atk": unit.atk, "def": unit.def, "move_range": unit.move_range,
 			"min_range": unit.min_range, "max_range": unit.max_range, "done": unit.done,
+			"move_left": unit.move_left, "attacked": unit.attacked,
 			"owner_id": unit.owner_id, "race": unit.race, "kind": unit.kind, "label": unit.label,
 		})
 	return {
@@ -213,6 +252,7 @@ func to_snapshot() -> Dictionary:
 
 
 func apply_snapshot(snapshot: Dictionary) -> void:
+	use_movement_points = true
 	map_seed = int(snapshot.get("seed", 0))
 	terrain = PackedInt32Array(snapshot.get("terrain", []))
 	units.clear()
@@ -229,6 +269,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		unit.min_range = int(entry["min_range"])
 		unit.max_range = int(entry["max_range"])
 		unit.done = bool(entry["done"])
+		unit.move_left = int(entry.get("move_left", unit.move_range))
+		unit.attacked = bool(entry.get("attacked", false))
 		unit.owner_id = int(entry["owner_id"])
 		unit.race = int(entry["race"])
 		unit.kind = int(entry["kind"])

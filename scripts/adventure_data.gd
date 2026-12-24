@@ -93,3 +93,5 @@ static func apply_stats(unit: TacticsUnit, stats: Dictionary) -> void:
 	unit.move_range = int(stats["move_range"])
 	unit.min_range = int(stats["min_range"])
 	unit.max_range = int(stats["max_range"])
+	unit.move_left = unit.move_range
+	unit.attacked = false

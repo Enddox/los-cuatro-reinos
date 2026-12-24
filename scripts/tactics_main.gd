@@ -48,6 +48,7 @@ var game := TacticsGame.new()
 var screen: Screen = Screen.MENU
 var mode: GameMode = GameMode.LOCAL_PVP
 var phase: Phase = Phase.NONE
+var _action_focus: String = ""
 var selected_unit: TacticsUnit = null
 var reachable_tiles: Array[int] = []
 var attack_targets_by_square: Dictionary = {}
@@ -82,6 +83,14 @@ var _end_turn_button: Button
 var _flip_button: Button
 var _restart_button: Button
 var _menu_button: Button
+
+var _action_menu: PanelContainer
+var _action_menu_title: Label
+var _action_menu_move_button: Button
+var _action_menu_attack_button: Button
+var _action_menu_summon_button: Button
+var _action_menu_wait_button: Button
+var _action_menu_cancel_button: Button
 
 var _menu_layer: ColorRect
 var _menu_play_button: Button
@@ -169,6 +178,7 @@ func _ready() -> void:
 	add_child(_online)
 	_connect_online_signals()
 	_build_hud()
+	_build_action_menu()
 	_build_turn_banner()
 	_setup_audio()
 	_build_menu_overlay()
@@ -498,6 +508,141 @@ func _build_hud() -> void:
 	hint_box.add_child(_hint_tertiary)
 
 
+func _build_action_menu() -> void:
+	_action_menu = PanelContainer.new()
+	_action_menu.visible = false
+	_action_menu.custom_minimum_size = Vector2(156.0, 0.0)
+	_action_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	_action_menu.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_action_menu.add_theme_stylebox_override("panel", GameStyle.panel_style(16, 14))
+	add_child(_action_menu)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	_action_menu.add_child(box)
+
+	_action_menu_title = GameStyle.make_label("", 13, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.heading_font())
+	_action_menu_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	box.add_child(_action_menu_title)
+
+	_action_menu_move_button = _make_action_menu_button("MOVER", "Elegir casilla azul para moverse", _on_action_menu_move_pressed)
+	box.add_child(_action_menu_move_button)
+	_action_menu_attack_button = _make_action_menu_button("ATACAR", "Elegir enemigo rojo al alcance", _on_action_menu_attack_pressed)
+	box.add_child(_action_menu_attack_button)
+	_action_menu_summon_button = _make_action_menu_button("INVOCAR", "Casillas violetas: invocar Espíritu (máx. 2)", _on_action_menu_summon_pressed)
+	box.add_child(_action_menu_summon_button)
+	_action_menu_wait_button = _make_action_menu_button("ESPERAR", "Terminar la acción de esta unidad", _on_action_menu_wait_pressed)
+	box.add_child(_action_menu_wait_button)
+	_action_menu_cancel_button = _make_action_menu_button("CANCELAR", "Cerrar el menú sin gastar la unidad", _on_action_menu_cancel_pressed)
+	box.add_child(_action_menu_cancel_button)
+
+
+func _make_action_menu_button(text: String, tooltip: String, callback: Callable) -> Button:
+	var button := GameStyle.make_button(text, false, 124.0, 12, 30.0)
+	button.tooltip_text = tooltip
+	button.pressed.connect(callback)
+	return button
+
+
+func _adventure_menu_active() -> bool:
+	if mode == GameMode.LOCAL_PVP or screen != Screen.GAME:
+		return false
+	if selected_unit == null or not selected_unit.is_alive() or selected_unit.done:
+		return false
+	if _adventure_busy or _adventure_enemy_running:
+		return false
+	if game.winner != -1 or game.active_team != TacticsGame.Team.BLUE:
+		return false
+	return true
+
+
+func _cancel_action_focus() -> void:
+	_action_focus = ""
+	_sync_board()
+	_update_ui()
+
+
+func _on_action_menu_move_pressed() -> void:
+	if not _adventure_menu_active() or reachable_tiles.is_empty():
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_action_focus = "move"
+	phase = Phase.MOVING
+	_sync_board()
+	_update_ui()
+
+
+func _on_action_menu_attack_pressed() -> void:
+	if not _adventure_menu_active() or attack_targets_by_square.is_empty():
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_action_focus = "attack"
+	phase = Phase.TARGETING
+	_sync_board()
+	_update_ui()
+
+
+func _on_action_menu_summon_pressed() -> void:
+	if not _adventure_menu_active() or summon_tiles.is_empty():
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_action_focus = "summon"
+	phase = Phase.TARGETING
+	_sync_board()
+	_update_ui()
+
+
+func _on_action_menu_wait_pressed() -> void:
+	if not _adventure_menu_active():
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_submit_adventure_action({"type": "wait", "unit_id": selected_unit.id})
+
+
+func _on_action_menu_cancel_pressed() -> void:
+	if not _adventure_menu_active():
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_clear_selection()
+	_sync_board()
+	_update_ui()
+
+
+func _update_action_menu() -> void:
+	if _action_menu == null:
+		return
+	var show := _adventure_menu_active() and _action_focus == "" and selected_unit != null
+	if not show:
+		_action_menu.visible = false
+		return
+	_action_menu_title.text = _adventure_unit_title(selected_unit)
+	_action_menu_move_button.text = "MOVER (%d)" % selected_unit.move_left
+	_action_menu_move_button.disabled = reachable_tiles.is_empty()
+	_action_menu_attack_button.disabled = attack_targets_by_square.is_empty()
+	_action_menu_summon_button.visible = selected_unit.unit_class == TacticsGame.UnitClass.MAGE
+	_action_menu_summon_button.disabled = summon_tiles.is_empty()
+	_action_menu_wait_button.disabled = false
+	_action_menu_cancel_button.disabled = false
+	_action_menu.visible = true
+	_position_action_menu()
+
+
+func _position_action_menu() -> void:
+	if _action_menu == null or selected_unit == null:
+		return
+	var unit_pos := board_view.square_center(selected_unit.square_index())
+	var menu_size := _action_menu.get_combined_minimum_size()
+	if menu_size.x <= 0.0:
+		menu_size = _action_menu.custom_minimum_size
+	var x := unit_pos.x + 64.0
+	if x + menu_size.x > 1264.0:
+		x = unit_pos.x - 64.0 - menu_size.x
+	var y := unit_pos.y - menu_size.y * 0.5
+	x = clampf(x, 8.0, maxf(8.0, 1272.0 - menu_size.x))
+	y = clampf(y, 8.0, maxf(8.0, 712.0 - menu_size.y))
+	_action_menu.position = Vector2(roundf(x), roundf(y))
+
+
 func _build_turn_banner() -> void:
 	_turn_banner = GameStyle.make_label("", 50, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
 	_turn_banner.position = Vector2(140, 262)
@@ -631,7 +776,7 @@ func _update_hint_labels() -> void:
 		if mode == GameMode.LOCAL_PVP or screen != Screen.GAME:
 			_hint_primary.text = "CLIC: elige unidad y casilla azul o enemigo rojo"
 		else:
-			_hint_primary.text = "CLIC: unidad, casilla azul, enemigo rojo o violeta"
+			_hint_primary.text = "CLIC: tu unidad abre el menú de acciones"
 	if _hint_secondary != null:
 		_hint_secondary.text = "Esc: esperar / cancelar / pausa  ·  %s: fin del turno" % end_key
 	if _hint_tertiary != null:
@@ -1646,15 +1791,16 @@ func _on_online_snapshot(snapshot: Dictionary) -> void:
 	_play_adventure_event(event)
 	if adv.active_team != previous_team:
 		_show_turn_banner(adv.active_team)
-	if str(event.get("kind", "")) == "move" and not _adventure_busy:
-		var moved := adv.unit_by_id(int(event.get("unit_id", -1)))
-		if moved != null and moved.is_alive() and not moved.done and _is_my_adventure_unit(moved):
-			_compute_attack_targets(moved)
-			_compute_adventure_targets(moved)
-			if not attack_targets_by_square.is_empty() or not summon_tiles.is_empty():
-				selected_unit = moved
-				reachable_tiles.clear()
-				phase = Phase.TARGETING
+	var event_kind := str(event.get("kind", ""))
+	var candidate_id := -1
+	if event_kind == "move" or event_kind == "attack":
+		candidate_id = int(event.get("unit_id", -1))
+	elif event_kind == "summon":
+		candidate_id = int(event.get("caster_id", -1))
+	if candidate_id >= 0 and not _adventure_busy and adv.winner == -1:
+		var acted := adv.unit_by_id(candidate_id)
+		if acted != null and acted.is_alive() and not acted.done and _is_my_adventure_unit(acted):
+			_select_unit(acted)
 	_sync_board()
 	_update_ui()
 	if adv.winner != -1 and not _result_layer.visible:
@@ -1679,7 +1825,7 @@ func _on_adventure_square_clicked(square: int) -> void:
 	if game.active_team != TacticsGame.Team.BLUE:
 		return
 	var clicked := game.unit_at_square(square)
-	if phase == Phase.NONE:
+	if selected_unit == null or not selected_unit.is_alive() or phase == Phase.NONE:
 		if clicked != null and _can_command(clicked):
 			_select_unit(clicked)
 		elif clicked != null:
@@ -1689,36 +1835,42 @@ func _on_adventure_square_clicked(square: int) -> void:
 			_sync_board()
 			_update_ui()
 		return
-	if selected_unit == null:
-		_clear_selection()
-		_sync_board()
-		_update_ui()
-		return
-	if clicked == null and summon_tiles.has(square):
-		_submit_adventure_action({"type": "summon", "unit_id": selected_unit.id, "row": square >> 3, "col": square & 7})
-		return
+	# Clicking another of our ready units switches the selection and reopens the action menu.
 	if clicked != null and clicked != selected_unit and _can_command(clicked):
 		_select_unit(clicked)
 		return
-	if phase == Phase.MOVING:
-		if clicked != null and clicked.team != game.active_team and _is_attack_target(clicked):
-			_submit_adventure_action({"type": "attack", "unit_id": selected_unit.id, "target_id": clicked.id})
+	match _action_focus:
+		"move":
+			if clicked == null and reachable_tiles.has(square):
+				_submit_adventure_action({"type": "move", "unit_id": selected_unit.id, "row": square >> 3, "col": square & 7})
+			else:
+				_cancel_action_focus()
 			return
-		if reachable_tiles.has(square):
-			_submit_adventure_action({"type": "move", "unit_id": selected_unit.id, "row": square >> 3, "col": square & 7})
+		"attack":
+			if clicked != null and _is_attack_target(clicked):
+				_submit_adventure_action({"type": "attack", "unit_id": selected_unit.id, "target_id": clicked.id})
+			else:
+				_cancel_action_focus()
 			return
-		if clicked == selected_unit:
+		"summon":
+			if clicked == null and summon_tiles.has(square):
+				_submit_adventure_action({"type": "summon", "unit_id": selected_unit.id, "row": square >> 3, "col": square & 7})
+			else:
+				_cancel_action_focus()
 			return
-		var denied_cancel := _command_denied_notice(clicked) if clicked != null else ""
-		_clear_selection()
-		_adventure_notice = denied_cancel
-		_sync_board()
-		_update_ui()
-		return
-	if clicked != null and _is_attack_target(clicked):
-		_submit_adventure_action({"type": "attack", "unit_id": selected_unit.id, "target_id": clicked.id})
-	else:
-		_submit_adventure_action({"type": "wait", "unit_id": selected_unit.id})
+		_:
+			# Action menu is open: clicking the unit keeps it open, clicking elsewhere cancels it.
+			if clicked == null:
+				_clear_selection()
+				_sync_board()
+				_update_ui()
+			elif clicked != selected_unit:
+				var denied_other := _command_denied_notice(clicked)
+				_clear_selection()
+				_adventure_notice = denied_other
+				_sync_board()
+				_update_ui()
+			return
 
 
 func _command_denied_notice(unit: TacticsUnit) -> String:
@@ -1808,6 +1960,15 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 		_broadcast_adventure_snapshot({"kind": "end"})
 		return true
 
+	# Movement points are spent per tile; the unit stays active while it has moves or an action left.
+	var acted_unit: TacticsUnit = null
+	if kind == "move" or kind == "attack":
+		acted_unit = adv.unit_by_id(int(action.get("unit_id", -1)))
+	elif kind == "summon":
+		acted_unit = adv.unit_by_id(int(action.get("unit_id", -1)))
+	if acted_unit != null:
+		adv.settle_unit(acted_unit)
+
 	var human_can_act := adv.human_side_has_actions()
 	var ai_can_act := adv.ai_ally_has_actions()
 	var enemies_can_act := adv.team_has_actions(TacticsGame.Team.RED, true)
@@ -1819,15 +1980,9 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 		_adventure_busy = true
 		_adventure_pending_phase = "ally" if ai_can_act else "enemy"
 		_begin_adventure_turn_countdown()
-	if kind == "move":
-		var moved := adv.unit_by_id(int(event.get("unit_id", -1)))
-		if moved != null and moved.is_alive() and not moved.done and _is_my_adventure_unit(moved) and not _adventure_busy:
-			_compute_attack_targets(moved)
-			_compute_adventure_targets(moved)
-			if not attack_targets_by_square.is_empty() or not summon_tiles.is_empty():
-				selected_unit = moved
-				reachable_tiles.clear()
-				phase = Phase.TARGETING
+	elif acted_unit != null and acted_unit.is_alive() and not acted_unit.done and _is_my_adventure_unit(acted_unit):
+		# Keep the unit selected so the action menu offers its remaining moves/actions.
+		_select_unit(acted_unit)
 	_sync_board()
 	_update_ui()
 	_broadcast_adventure_snapshot(event)
@@ -2146,6 +2301,7 @@ func _start_game() -> void:
 func _clear_selection() -> void:
 	selected_unit = null
 	phase = Phase.NONE
+	_action_focus = ""
 	reachable_tiles.clear()
 	attack_targets_by_square.clear()
 	attack_targets.clear()
@@ -2160,6 +2316,13 @@ func _sync_board() -> void:
 	board_view.reachable_tiles = reachable_tiles
 	board_view.attack_targets = attack_targets_by_square
 	board_view.summon_tiles = summon_tiles
+	if mode != GameMode.LOCAL_PVP and selected_unit != null:
+		if _action_focus != "move":
+			board_view.reachable_tiles = []
+		if _action_focus != "attack":
+			board_view.attack_targets = {}
+		if _action_focus != "summon":
+			board_view.summon_tiles = []
 	board_view.queue_redraw()
 
 
@@ -2194,11 +2357,15 @@ func _update_ui() -> void:
 		elif not human_actions:
 			status = "Pulsa Fin del turno"
 			status_color = GameStyle.ACCENT
-		elif phase == Phase.MOVING:
-			status = "Mueve o ataca"
-			status_color = GameStyle.ACCENT
-		elif phase == Phase.TARGETING:
-			status = "Ataca o espera"
+		elif selected_unit != null and selected_unit.is_alive():
+			if _action_focus == "move":
+				status = "Elige casilla azul"
+			elif _action_focus == "attack":
+				status = "Elige enemigo rojo"
+			elif _action_focus == "summon":
+				status = "Elige casilla violeta"
+			else:
+				status = "Elige acción"
 			status_color = GameStyle.ACCENT
 		else:
 			status = "Tu turno"
@@ -2254,6 +2421,7 @@ func _update_ui() -> void:
 
 	_update_info_panel()
 	_update_log_label()
+	_update_action_menu()
 
 
 func _update_info_panel() -> void:
@@ -2299,18 +2467,26 @@ func _update_adventure_info_panel() -> void:
 		_info_title.add_theme_color_override("font_color", TEAM_COLORS[selected_unit.team])
 		var lines: Array[String] = [
 			"PV %d/%d · ATQ %d · DEF %d" % [selected_unit.hp, selected_unit.max_hp, selected_unit.atk, selected_unit.def],
-			"MOV %d · ALC %d" % [selected_unit.move_range, selected_unit.max_range],
-			"",
+			"MOV %d/%d restante · ALC %d" % [selected_unit.move_left, selected_unit.move_range, selected_unit.max_range],
 		]
-		if selected_unit.unit_class == TacticsGame.UnitClass.MAGE and not selected_unit.done:
-			lines.append("Invocar: casillas violetas (%d/%d Espíritus)." % [
+		if selected_unit.attacked:
+			lines.append("Acción usada este turno%s." % ("; aún puede moverse" if selected_unit.move_left > 0 else ""))
+		elif selected_unit.unit_class == TacticsGame.UnitClass.MAGE:
+			lines.append("Invocar: casillas violetas (%d/%d Espíritus) o atacar." % [
 				_adventure_spirit_count(selected_unit.owner_id), AdventureData.MAX_SUMMONS_PER_OWNER
 			])
-		if phase == Phase.TARGETING:
-			lines.append("Ataca, invoca o clic fuera/Esc para esperar.")
 		else:
-			lines.append("Azules: mover. Rojas: atacar. Violeta: invocar.")
-			lines.append("Esc: cancelar selección.")
+			lines.append("Ataque disponible.")
+		lines.append("")
+		if _action_focus == "move":
+			lines.append("Elige una casilla azul. Esc: volver.")
+		elif _action_focus == "attack":
+			lines.append("Elige un enemigo rojo. Esc: volver.")
+		elif _action_focus == "summon":
+			lines.append("Elige una casilla violeta. Esc: volver.")
+		else:
+			lines.append("Elige una acción en el menú de la unidad.")
+			lines.append("Esc: cerrar selección.")
 		_info_body.text = "\n".join(lines)
 		_info_body.add_theme_color_override("font_color", GameStyle.TEXT)
 		return
@@ -2412,6 +2588,7 @@ func _compute_attack_targets(unit: TacticsUnit) -> void:
 
 func _select_unit(unit: TacticsUnit) -> void:
 	_adventure_notice = ""
+	_action_focus = ""
 	selected_unit = unit
 	phase = Phase.MOVING
 	reachable_tiles = game.reachable_tiles(unit)
@@ -2797,9 +2974,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _adventure_busy:
 			return
 		if event.is_action_pressed("back"):
-			if phase == Phase.TARGETING and selected_unit != null:
-				_submit_adventure_action({"type": "wait", "unit_id": selected_unit.id})
-			elif phase == Phase.MOVING or selected_unit != null:
+			if selected_unit != null and _action_focus != "":
+				_cancel_action_focus()
+			elif selected_unit != null:
 				_clear_selection()
 				_sync_board()
 				_update_ui()

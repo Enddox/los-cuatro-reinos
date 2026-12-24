@@ -35,6 +35,7 @@ func _run_tests() -> void:
 	_test_adventure_data()
 	_test_procedural_generation()
 	_test_adventure_rules()
+	_test_movement_points_rules()
 	_test_enemy_ai()
 	_test_settings_store()
 	_test_gothic_identity()
@@ -42,6 +43,7 @@ func _run_tests() -> void:
 	await _test_auto_end_flow()
 	await _test_adventure_local_flow()
 	await _test_adventure_local_modes_flow()
+	await _test_adventure_movement_points_flow()
 	print("TESTS: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -473,8 +475,12 @@ func _test_adventure_rules() -> void:
 		and spirit.atk == 5 and spirit.def == 1 and spirit.move_range == 4 and spirit.max_range == 1,
 		"mage summons an owned Spirit with tamed stats"
 	)
-	_check(elf_mage.done and adv.summon_tiles(elf_mage).is_empty(), "summoning spends the mage action")
-	_check(adv.summon_spirit(elf_mage, summon_square >> 3, summon_square & 7) == null, "a done mage cannot summon again in the same turn")
+	_check(elf_mage.attacked and not elf_mage.done, "summoning uses the mage action but keeps its movement points")
+	_check(elf_mage.move_left == elf_mage.move_range and not adv.reachable_tiles(elf_mage).is_empty(), "mage can still move with remaining movement after summoning")
+	_check(adv.summon_tiles(elf_mage).is_empty(), "a mage that already used its action cannot summon again this turn")
+	_check(adv.summon_spirit(elf_mage, summon_square >> 3, summon_square & 7) == null, "a spent mage action rejects another summon")
+	_check(spirit.move_left == spirit.move_range and not spirit.attacked and not spirit.done, "summoned spirit starts with full movement and its action available")
+	elf_mage.attacked = false
 	elf_mage.done = false
 	var second_spirit := adv.summon_spirit(elf_mage, summon_square >> 3, summon_square & 7)
 	_check(second_spirit == null, "summon rejects an occupied tile")
@@ -482,6 +488,7 @@ func _test_adventure_rules() -> void:
 	_check(free_tiles.size() >= 1, "mage keeps free adjacent tiles after the first summon")
 	second_spirit = adv.summon_spirit(elf_mage, free_tiles[0] >> 3, free_tiles[0] & 7)
 	_check(second_spirit != null, "second spirit is summoned")
+	elf_mage.attacked = false
 	elf_mage.done = false
 	_check(adv.summon_tiles(elf_mage).is_empty(), "summon cap of two spirits per owner is enforced")
 	_check(adv.summon_spirit(elf_mage, free_tiles[0] >> 3, free_tiles[0] & 7) == null, "no third spirit above the cap")
@@ -538,6 +545,8 @@ func _test_adventure_rules() -> void:
 			copy_ok = false
 		if a.hp != b.hp or a.max_hp != b.max_hp or a.atk != b.atk or a.def != b.def or a.done != b.done:
 			copy_ok = false
+		if a.move_left != b.move_left or a.attacked != b.attacked:
+			copy_ok = false
 		if a.owner_id != b.owner_id or a.race != b.race or a.kind != b.kind or a.label != b.label:
 			copy_ok = false
 	_check(copy_ok, "snapshot round-trips every unit field")
@@ -573,6 +582,75 @@ func _test_adventure_rules() -> void:
 	_check(bool(lose_result["ok"]) and lose.winner == TM.RED, "losing every hero loses the adventure")
 
 
+func _test_movement_points_rules() -> void:
+	var adv := AdventureGame.new()
+	adv.reset_adventure(555, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}])
+	adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var hero: TacticsUnit = adv.heroes()[0]
+	var enemies := adv.living_units(TM.RED)
+	for enemy in enemies:
+		enemy.hp = 0
+	enemies[0].hp = 24
+	enemies[0].max_hp = 24
+	enemies[0].atk = 9
+	enemies[0].def = 3
+	enemies[0].move_range = 4
+	enemies[0].min_range = 1
+	enemies[0].max_range = 1
+	# Only the human hero and one enemy are alive; no AI companion in this rules test.
+	hero.row = 7
+	hero.col = 0
+	hero.move_left = 4
+	hero.attacked = false
+	hero.done = false
+	enemies[0].row = 3
+	enemies[0].col = 0
+	_check(adv.move_cost_to(hero, 5, 0) == 2, "moving two tiles costs two movement points")
+	_check(adv.move_unit(hero, 5, 0), "hero can move two tiles with four movement points")
+	_check(hero.move_left == 2, "two-tile move spends two of four movement points")
+	_check(not hero.done and adv.unit_has_action(hero), "hero with movement and action left stays active")
+	var reach := adv.reachable_tiles(hero)
+	_check(reach.has(5 * 8 + 2) and not reach.has(5 * 8 + 3), "remaining movement limits the next reachable tiles")
+	_check(adv.unit_has_action(hero, true), "next-turn peek ignores spent movement")
+	_check(adv.move_unit(hero, 4, 0), "hero can move again with remaining movement points")
+	_check(hero.move_left == 1, "one-tile move spends one movement point")
+	_check(adv.can_attack(hero, enemies[0]) and absi(hero.row - enemies[0].row) + absi(hero.col - enemies[0].col) == 1, "hero is now adjacent to the enemy")
+	var result := adv.perform_attack(hero, enemies[0])
+	_check(bool(result["ok"]) and hero.attacked and not hero.done, "attacking marks the action used but keeps the unit active with movement left")
+	_check(hero.move_left == 1 and adv.unit_has_action(hero), "unit can still move after attacking if movement remains")
+	_check(adv.attack_targets(hero).is_empty(), "a unit cannot attack twice in the same turn")
+	_check(adv.move_unit(hero, 4, 1), "unit can spend its last movement point after attacking")
+	adv.settle_unit(hero)
+	_check(hero.move_left == 0 and hero.done, "unit finishes automatically when movement and action are spent")
+	_check(not adv.unit_has_action(hero), "finished unit has no actions left")
+
+	# Attacking from range with movement left also keeps the unit active; attacking with 0 movement finishes it.
+	var adv2 := AdventureGame.new()
+	adv2.reset_adventure(556, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}])
+	adv2.terrain.fill(TacticsGame.Terrain.GRASS)
+	var hero2: TacticsUnit = adv2.heroes()[0]
+	var target: TacticsUnit = adv2.living_units(TM.RED)[0]
+	hero2.row = 4
+	hero2.col = 4
+	hero2.move_left = 0
+	hero2.attacked = false
+	hero2.done = false
+	target.row = 4
+	target.col = 5
+	target.hp = 24
+	target.max_hp = 24
+	target.def = 3
+	_check(adv2.unit_has_action(hero2), "unit with no movement left can still act if it can attack")
+	var hit := adv2.perform_attack(hero2, target)
+	_check(bool(hit["ok"]) and hero2.attacked and hero2.done, "attacking with no movement left finishes the unit")
+	adv2.settle_unit(hero2)
+	_check(not adv2.unit_has_action(hero2), "used unit has no actions left")
+	# Starting a new turn refreshes movement and action.
+	adv2.end_turn()
+	adv2.end_turn()
+	_check(hero2.move_left == hero2.move_range and not hero2.attacked and not hero2.done, "new round restores movement points and attack action")
+
+
 func _test_enemy_ai() -> void:
 	var game := AdventureGame.new()
 	game.reset_adventure(77, [
@@ -595,8 +673,10 @@ func _test_enemy_ai() -> void:
 		enemy.def = 3
 		enemy.max_hp = 24
 		enemy.move_range = 4
+		enemy.move_left = 4
 		enemy.hp = enemy.max_hp
 		enemy.done = false
+		enemy.attacked = false
 	for index in enemies.size():
 		enemies[index].done = true
 		enemies[index].hp = enemies[index].max_hp
@@ -701,6 +781,7 @@ func _test_adventure_local_flow() -> void:
 	_check(main._menu_adventure_button != null, "menu offers local solo adventure")
 	_check(main._online != null and main._online.name == "OnlineSession", "main scene creates the OnlineSession node")
 	_check(not main._lobby_layer.visible, "lobby overlay starts hidden")
+	_check(main._action_menu != null and not main._action_menu.visible, "action menu exists and starts hidden")
 
 	# Local lobby: 2v2 demo with an AI companion by default; pick Elf Mage for player 1.
 	main._menu_adventure_button.pressed.emit()
@@ -739,40 +820,79 @@ func _test_adventure_local_flow() -> void:
 			companion = unit
 	_check(hero != null and hero.label == "Elfo Mago" and hero.kind == TacticsUnit.Kind.HERO, "Elf Mage hero is created for the local player")
 	_check(hero.max_hp == 12 and hero.atk == 9 and hero.def == 0 and hero.max_range == 2, "Elf Mage hero carries race and class stats")
+	_check(hero.move_left == 4 and not hero.attacked, "hero starts with full movement points and attack available")
 	_check(companion != null and companion.label == "Elfo Arquero", "AI companion hero is created as the second party member")
 	_check(main._info_title.text == "TU HÉROE" and main._info_body.text.contains("Elfo Mago") and main._info_body.text.contains("Compañero IA: Elfo Arquero"), "info panel summarises the hero and the AI companion")
 
-	# Select the mage and summon a spirit from a highlighted violet tile.
+	# Select the mage: the action menu opens near the unit and highlights wait for a choice.
 	await _click_board_view(main, hero.row, hero.col)
 	_check(main.selected_unit == hero and main.phase == TacticsMain.Phase.MOVING, "clicking the hero selects it")
-	_check(main.summon_tiles.size() >= 1 and main.board_view.summon_tiles == main.summon_tiles, "selecting a mage highlights summon tiles")
-	_check(main._info_body.text.contains("Invocar"), "info panel explains the mage summon")
+	_check(main._action_menu.visible and main._action_focus == "", "selecting a unit opens the action menu")
+	_check(main._action_menu_title.text == "Elfo Mago", "action menu shows the unit name")
+	_check(main._action_menu_move_button.text == "MOVER (4)" and not main._action_menu_move_button.disabled, "action menu shows remaining movement points and enables Move")
+	_check(main._action_menu_attack_button.disabled == main.attack_targets_by_square.is_empty(), "Attack is enabled only when a target is in range")
+	_check(main._action_menu_summon_button.visible and not main._action_menu_summon_button.disabled, "Mage action menu shows Invoke")
+	_check(not main._action_menu_wait_button.disabled and not main._action_menu_cancel_button.disabled, "Wait and Cancel are always available")
+	_check(main.board_view.reachable_tiles.is_empty() and main.board_view.summon_tiles.is_empty() and main.board_view.attack_targets.is_empty(), "board highlights wait until an action is chosen")
+	_check(main._status_label.text == "Elige acción", "HUD asks the player to choose an action")
+
+	# Choose Invoke: only violet summon tiles appear, then the spirit is summoned.
+	main._action_menu_summon_button.pressed.emit()
+	await process_frame
+	_check(main._action_focus == "summon" and not main._action_menu.visible, "choosing Invoke hides the menu and enters summon targeting")
+	_check(main.summon_tiles.size() >= 1 and main.board_view.summon_tiles == main.summon_tiles, "summon mode highlights summon tiles")
+	_check(main.board_view.reachable_tiles.is_empty() and main.board_view.attack_targets.is_empty(), "only summon tiles are highlighted in summon mode")
 	var summon_square: int = main.summon_tiles[0]
 	await _click_board_view(main, summon_square >> 3, summon_square & 7)
 	await process_frame
-	_check(hero.done, "summoning spends the mage action")
+	_check(hero.attacked and not hero.done and hero.move_left == hero.move_range, "summoning spends the mage action but keeps its movement points")
 	var spirit: TacticsUnit = null
 	for unit in adv.units:
 		if unit.kind == TacticsUnit.Kind.SUMMON and unit.owner_id == 1:
 			spirit = unit
 	_check(spirit != null and spirit.label == "Espíritu" and spirit.row == (summon_square >> 3) and spirit.col == (summon_square & 7), "summon click places an owned Spirit on the tile")
-	_check(main.selected_unit == null and main.phase == TacticsMain.Phase.NONE, "selection clears after summoning")
 	_check(main.log_lines.has("Elfo Mago invoca a Espíritu"), "summoning is logged")
-	_check(not main._adventure_busy and adv.active_team == TM.BLUE, "party keeps the turn while the spirit can still act")
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "mage stays selected with the action menu after summoning")
+	_check(main._action_menu_summon_button.disabled and not main._action_menu_move_button.disabled, "after summoning, Invoke is disabled while Move remains available")
+	_check(main._action_menu_attack_button.disabled and main._action_menu_move_button.text == "MOVER (4)", "after summoning, Attack is disabled and the remaining movement is shown")
 
-	# Move the spirit: the human side is done, then the AI companion and enemies act.
+	# Select the spirit, choose Move in the menu, and spend part of its movement.
 	await _click_board_view(main, spirit.row, spirit.col)
-	_check(main.selected_unit == spirit and main.phase == TacticsMain.Phase.MOVING, "summoned spirit is selectable by its owner")
+	_check(main.selected_unit != null and main.selected_unit.id == spirit.id and main._action_menu.visible, "clicking the spirit switches selection to it")
+	_check(main._action_menu_move_button.text == "MOVER (4)", "spirit menu shows its movement points")
+	main._action_menu_move_button.pressed.emit()
+	await process_frame
+	_check(main._action_focus == "move" and main.board_view.reachable_tiles == main.reachable_tiles and not main.reachable_tiles.is_empty(), "choosing Move highlights reachable tiles")
+	_check(main.board_view.summon_tiles.is_empty(), "only movement tiles are highlighted in move mode")
 	var enemy_positions: Dictionary = {}
 	for enemy in adv.living_units(TM.RED):
 		enemy_positions[enemy.id] = Vector2i(enemy.row, enemy.col)
 	var spirit_move: int = main.reachable_tiles[0]
+	var chosen_cost := 99
+	for square_variant in main.reachable_tiles:
+		var square := int(square_variant)
+		var cost := adv.move_cost_to(spirit, square >> 3, square & 7)
+		if cost < chosen_cost:
+			chosen_cost = cost
+			spirit_move = square
 	await _click_board_view(main, spirit_move >> 3, spirit_move & 7)
 	await process_frame
 	_check(spirit.row == (spirit_move >> 3) and spirit.col == (spirit_move & 7), "spirit moves to the chosen reachable tile")
-	if main.phase == TacticsMain.Phase.TARGETING and main.selected_unit != null:
-		main._submit_adventure_action({"type": "wait", "unit_id": spirit.id})
-	_check(main._adventure_busy, "after the human side is spent the AI companion and enemy phases are scheduled")
+	_check(spirit.move_left == spirit.move_range - chosen_cost and chosen_cost >= 1, "moving spends the path cost in movement points")
+	_check(not spirit.done and main.selected_unit != null and main.selected_unit.id == spirit.id and main._action_menu.visible, "spirit stays selected with the action menu after moving")
+
+	# Wait with the spirit; the mage still has movement left so the turn keeps going.
+	main._action_menu_wait_button.pressed.emit()
+	await process_frame
+	_check(spirit.done and main.selected_unit == null and not main._action_menu.visible, "Wait finishes the spirit and closes the menu")
+	_check(not main._adventure_busy and adv.human_side_has_actions(), "party turn continues while the mage still has movement points")
+	await _click_board_view(main, hero.row, hero.col)
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "hero can be selected again to spend remaining movement")
+	_check(main._action_menu_attack_button.disabled and main._action_menu_summon_button.disabled and not main._action_menu_move_button.disabled, "after using the action only Move and Wait remain")
+	main._action_menu_wait_button.pressed.emit()
+	await process_frame
+	_check(hero.done and main._adventure_busy, "waiting with the last ready hero hands the turn to the AI companion and enemies")
+
 	var waited := 0.0
 	while (adv.active_team != TM.BLUE or adv.turn_number < 3 or main._adventure_busy) and waited < 8.0:
 		await create_timer(0.03).timeout
@@ -780,7 +900,7 @@ func _test_adventure_local_flow() -> void:
 	_check(adv.active_team == TM.BLUE and adv.turn_number == 3 and not main._adventure_busy, "AI companion and enemy phases resolve automatically into round 2")
 	_check(main.log_lines.has("Ronda 1 · Enemigos") and main.log_lines.has("Ronda 2 · Héroes"), "companion/enemy phase and next hero round are logged")
 	_check(main._mode_label.text.contains("RONDA 2"), "HUD advances to round 2")
-	_check(not hero.done, "hero is ready again on round 2")
+	_check(not hero.done and hero.move_left == hero.move_range and not hero.attacked, "hero is ready again on round 2 with restored movement points")
 	var companion_acted := false
 	for line in main.log_lines:
 		if line.begins_with("Elfo Arquero"):
@@ -804,7 +924,7 @@ func _test_adventure_local_flow() -> void:
 	# Pause overlay and local adventure restart keep the mode.
 	main._menu_button.pressed.emit()
 	await process_frame
-	_check(main._pause_layer.visible and not main._pause_restart_button.disabled, "pause opens during local adventure with restart enabled")
+	_check(main._pause_layer.visible and not main._pause_restart_button.disabled and not main._action_menu.visible, "pause opens during local adventure and hides the action menu")
 	main._pause_resume_button.pressed.emit()
 	await process_frame
 	main._restart_button.pressed.emit()
@@ -878,17 +998,26 @@ func _test_adventure_local_modes_flow() -> void:
 	_check(not main._adventure_busy, "round 1 starts ready for the player")
 	main._on_board_square_clicked(ai_hero.square_index())
 	await process_frame
-	_check(main.selected_unit == null, "player cannot select the AI companion hero")
+	_check(main.selected_unit == null and not main._action_menu.visible, "player cannot select the AI companion hero")
 	_check(main._info_title.text == "AVISO" and main._info_body.text.contains("IA"), "clicking the AI companion explains that the AI controls it")
 	var human_id := human_hero.id
 	main._on_board_square_clicked(human_hero.square_index())
-	_check(main.selected_unit != null and main.selected_unit.id == human_id and main.reachable_tiles.size() >= 1, "human hero is selectable on round 1")
+	_check(main.selected_unit != null and main.selected_unit.id == human_id and main._action_menu.visible, "human hero selection opens the action menu on round 1")
+	main._action_menu_move_button.pressed.emit()
+	_check(main._action_focus == "move" and main.reachable_tiles.size() >= 1, "choosing Move shows reachable tiles for the human hero")
 	if main.reachable_tiles.size() >= 1:
 		var destination: int = main.reachable_tiles[0]
+		var best_cost := 99
+		for square_variant in main.reachable_tiles:
+			var square := int(square_variant)
+			var cost := adv.move_cost_to(human_hero, square >> 3, square & 7)
+			if cost < best_cost:
+				best_cost = cost
+				destination = square
 		main._on_board_square_clicked(destination)
-		var acted := adv.unit_by_id(human_id)
-		if acted != null and not acted.done:
-			main._submit_adventure_action({"type": "wait", "unit_id": human_id})
+		if main.selected_unit != null and main.selected_unit.id == human_id and main._action_menu.visible:
+			_check(main._adventure_busy == false and not human_hero.done, "hero stays active after spending part of its movement")
+			main._action_menu_wait_button.pressed.emit()
 		_check(main._adventure_busy, "after the human hero acts the AI companion phase is scheduled")
 		var reached_round2 := await _wait_until_main(
 				main,
@@ -951,22 +1080,37 @@ func _test_adventure_local_modes_flow() -> void:
 	var hero1_id := hero1.id
 	var hero2_id := hero2.id
 	main._on_board_square_clicked(hero2.square_index())
-	_check(main.selected_unit != null and main.selected_unit.id == hero2_id and main.reachable_tiles.size() >= 1, "player 2 hero is selectable on the same PC")
+	_check(main.selected_unit != null and main.selected_unit.id == hero2_id and main._action_menu.visible, "player 2 hero is selectable on the same PC and opens the menu")
+	main._action_menu_move_button.pressed.emit()
+	_check(main._action_focus == "move" and main.reachable_tiles.size() >= 1, "player 2 hero can choose Move")
 	if main.reachable_tiles.size() >= 1:
-		var destination2: int = main.reachable_tiles[0]
-		main._on_board_square_clicked(destination2)
-		var acted2 := adv.unit_by_id(hero2_id)
-		if acted2 != null and not acted2.done:
-			main._submit_adventure_action({"type": "wait", "unit_id": hero2_id})
+		var d2 := int(main.reachable_tiles[0])
+		var best2 := 99
+		for square_variant in main.reachable_tiles:
+			var square := int(square_variant)
+			var cost := adv.move_cost_to(hero2, square >> 3, square & 7)
+			if cost < best2:
+				best2 = cost
+				d2 = square
+		main._on_board_square_clicked(d2)
+		if main.selected_unit != null and main.selected_unit.id == hero2_id and main._action_menu.visible:
+			main._action_menu_wait_button.pressed.emit()
 		_check(not main._adventure_busy and adv.human_side_has_actions(), "turn stays with the heroes while player 1 still has actions")
 		main._on_board_square_clicked(hero1.square_index())
-		_check(main.selected_unit != null and main.selected_unit.id == hero1_id and main.reachable_tiles.size() >= 1, "player 1 hero is selectable after player 2 acted")
+		_check(main.selected_unit != null and main.selected_unit.id == hero1_id and main._action_menu.visible, "player 1 hero is selectable after player 2 acted")
+		main._action_menu_move_button.pressed.emit()
 		if main.reachable_tiles.size() >= 1:
-			var destination1: int = main.reachable_tiles[0]
-			main._on_board_square_clicked(destination1)
-			var acted1 := adv.unit_by_id(hero1_id)
-			if acted1 != null and not acted1.done:
-				main._submit_adventure_action({"type": "wait", "unit_id": hero1_id})
+			var d1 := int(main.reachable_tiles[0])
+			var best1 := 99
+			for square_variant in main.reachable_tiles:
+				var square := int(square_variant)
+				var cost := adv.move_cost_to(hero1, square >> 3, square & 7)
+				if cost < best1:
+					best1 = cost
+					d1 = square
+			main._on_board_square_clicked(d1)
+			if main.selected_unit != null and main.selected_unit.id == hero1_id and main._action_menu.visible:
+				main._action_menu_wait_button.pressed.emit()
 			_check(main._adventure_busy, "enemy phase starts once both local players acted")
 			var round_two := await _wait_until_main(
 					main,
@@ -979,9 +1123,111 @@ func _test_adventure_local_modes_flow() -> void:
 			_check(round_two, "local 2-player enemy phase resolves into round 2")
 			var ready_ok := (main.game as AdventureGame).heroes().size() >= 1
 			for unit in (main.game as AdventureGame).heroes():
-				if unit.done:
+				if unit.done or unit.attacked or unit.move_left != unit.move_range:
 					ready_ok = false
-			_check(ready_ok, "living local heroes are ready again on round 2")
+			_check(ready_ok, "living local heroes are ready again on round 2 with restored movement points")
+
+	main.queue_free()
+	await create_timer(0.25).timeout
+	await process_frame
+	await process_frame
+	_cleanup_settings_files(test_settings_path)
+
+
+func _test_adventure_movement_points_flow() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main: TacticsMain = scene.instantiate()
+	var test_settings_path := "user://test_settings_reinos_mp.json"
+	_cleanup_settings_files(test_settings_path)
+	main.settings_path = test_settings_path
+	main._adventure_seed_override = 777
+	main._adventure_turn_delay = 0.4
+	main._adventure_step_delay = 0.05
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+	main._menu_adventure_button.pressed.emit()
+	await process_frame
+	main._lobby_start_button.pressed.emit()
+	await process_frame
+	await process_frame
+	var adv := main.game as AdventureGame
+	_check(main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE and adv != null, "movement points flow starts a local adventure")
+	# Deterministic open meadow: only the human hero and one enemy are relevant.
+	adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var hero: TacticsUnit = null
+	for unit in adv.heroes():
+		if unit.owner_id == 1:
+			hero = unit
+		else:
+			unit.hp = 0
+	var enemies := adv.living_units(TM.RED)
+	for index in enemies.size():
+		enemies[index].hp = 0
+	var enemy := enemies[0]
+	enemy.hp = 24
+	enemy.max_hp = 24
+	enemy.atk = 9
+	enemy.def = 3
+	enemy.move_range = 4
+	enemy.move_left = 4
+	enemy.min_range = 1
+	enemy.max_range = 1
+	enemy.done = false
+	enemy.attacked = false
+	enemy.row = 3
+	enemy.col = 1
+	hero.row = 6
+	hero.col = 1
+	hero.move_left = 4
+	hero.attacked = false
+	hero.done = false
+	main._clear_selection()
+	main._sync_board()
+	main._update_ui()
+	_check(hero.move_left == 4 and not hero.attacked and not hero.done, "hero starts with four movement points and attack available")
+
+	# Select hero, choose Move: reachable tiles respect the four movement points.
+	main._on_board_square_clicked(hero.square_index())
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "clicking the hero opens the action menu")
+	_check(main._action_menu_move_button.text == "MOVER (4)" and not main._action_menu_move_button.disabled, "Move button shows four movement points")
+	main._action_menu_move_button.pressed.emit()
+	_check(main._action_focus == "move", "pressing Move enters movement mode")
+	_check(main.reachable_tiles.has(4 * 8 + 1), "two tiles away is reachable with four movement points")
+	_check(not main.reachable_tiles.has(4 * 8 + 4), "five tiles away is out of range for four movement points")
+	# Move two tiles: from (6,1) to (4,1). Two movement points are spent.
+	main._on_board_square_clicked(4 * 8 + 1)
+	_check(hero.row == 4 and hero.col == 1, "hero moved two tiles")
+	_check(hero.move_left == 2, "moving two tiles spends two movement points")
+	_check(not hero.done and main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "hero stays active and the menu reopens with remaining movement")
+	_check(main._action_menu_move_button.text == "MOVER (2)", "Move button shows the remaining two movement points")
+	_check(not main._action_menu_attack_button.disabled, "Attack is enabled because the enemy is adjacent")
+	# Attack without spending movement.
+	main._action_menu_attack_button.pressed.emit()
+	_check(main._action_focus == "attack", "pressing Attack enters attack targeting")
+	_check(main.attack_targets_by_square.has(enemy.square_index()), "adjacent enemy is highlighted as attack target")
+	main._on_board_square_clicked(enemy.square_index())
+	_check(enemy.hp == 17 and hero.attacked, "attack deals damage and spends the attack action")
+	_check(hero.move_left == 2 and not hero.done, "attacking with movement left does not end the unit turn")
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "attacker stays selected with the menu after attacking")
+	_check(main._action_menu_attack_button.disabled and main._action_menu_move_button.text == "MOVER (2)", "after attacking, Attack is disabled and the remaining movement is still shown")
+	# Spend the remaining two movement points after attacking.
+	main._action_menu_move_button.pressed.emit()
+	_check(main._action_focus == "move", "pressing Move again enters movement mode with two points left")
+	_check(main.reachable_tiles.has(4 * 8 + 3), "two tiles away is reachable with the remaining two movement points")
+	_check(not main.reachable_tiles.has(4 * 8 + 4), "three tiles away is not reachable with two movement points")
+	main._on_board_square_clicked(4 * 8 + 3)
+	_check(hero.row == 4 and hero.col == 3 and hero.move_left == 0, "hero spends the last movement points moving after attacking")
+	_check(hero.done and main.selected_unit == null and not main._action_menu.visible, "unit finishes automatically when movement is exhausted after attacking")
+	var attack_logged := false
+	for line in main.log_lines:
+		if line.begins_with("Humano Guerrero ataca a ") and line.contains("(-7 PV)"):
+			attack_logged = true
+	_check(attack_logged, "attack is written to the log")
+	main._on_board_square_clicked(hero.square_index())
+	_check(main.selected_unit == null, "a finished unit cannot be selected again this turn")
+	_check(main._adventure_busy, "turn moves on automatically once the human hero is spent")
 
 	main.queue_free()
 	await create_timer(0.25).timeout

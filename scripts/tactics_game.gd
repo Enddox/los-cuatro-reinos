@@ -44,6 +44,7 @@ var units: Array[TacticsUnit] = []
 var active_team: int = Team.BLUE
 var turn_number: int = 1
 var winner: int = -1
+var use_movement_points: bool = false
 
 
 func _init() -> void:
@@ -51,6 +52,7 @@ func _init() -> void:
 
 
 func reset() -> void:
+	use_movement_points = false
 	terrain.resize(GRID_SIZE * GRID_SIZE)
 	terrain.fill(Terrain.GRASS)
 	for row in GRID_SIZE:
@@ -79,6 +81,8 @@ func reset() -> void:
 		unit.min_range = int(stats["min_range"])
 		unit.max_range = int(stats["max_range"])
 		unit.done = false
+		unit.move_left = unit.move_range
+		unit.attacked = false
 		unit.owner_id = team
 		unit.kind = TacticsUnit.Kind.TROOP
 		units.append(unit)
@@ -167,13 +171,16 @@ func has_living_units(team: int) -> bool:
 	return false
 
 
-func reachable_tiles(unit: TacticsUnit) -> Array[int]:
-	var result: Array[int] = []
-	if unit == null or not unit.is_alive():
-		return result
+func _build_move_distances(unit: TacticsUnit, ignore_turn: bool = false) -> PackedInt32Array:
 	var distances := PackedInt32Array()
 	distances.resize(GRID_SIZE * GRID_SIZE)
 	distances.fill(-1)
+	if unit == null or not unit.is_alive():
+		return distances
+	var points := unit.move_range
+	if use_movement_points and not ignore_turn:
+		points = mini(unit.move_left, unit.move_range)
+	points = maxi(0, points)
 	var start := unit.row * GRID_SIZE + unit.col
 	distances[start] = 0
 	var queue: Array[int] = [start]
@@ -182,7 +189,7 @@ func reachable_tiles(unit: TacticsUnit) -> Array[int]:
 		var current := queue[head]
 		head += 1
 		var distance := distances[current]
-		if distance >= unit.move_range:
+		if distance >= points:
 			continue
 		var row := current >> 3
 		var col := current & 7
@@ -200,23 +207,43 @@ func reachable_tiles(unit: TacticsUnit) -> Array[int]:
 				continue
 			distances[ns] = distance + 1
 			queue.append(ns)
+	return distances
+
+
+func reachable_tiles(unit: TacticsUnit, ignore_turn: bool = false) -> Array[int]:
+	var result: Array[int] = []
+	var distances := _build_move_distances(unit, ignore_turn)
 	for square in GRID_SIZE * GRID_SIZE:
 		if distances[square] > 0:
 			result.append(square)
 	return result
 
 
-func is_reachable(unit: TacticsUnit, target_row: int, target_col: int) -> bool:
+func move_cost_to(unit: TacticsUnit, target_row: int, target_col: int, ignore_turn: bool = false) -> int:
 	if not in_bounds(target_row, target_col):
+		return -1
+	var distances := _build_move_distances(unit, ignore_turn)
+	return distances[target_row * GRID_SIZE + target_col]
+
+
+func is_reachable(unit: TacticsUnit, target_row: int, target_col: int) -> bool:
+	if unit == null or not unit.is_alive():
 		return false
-	return reachable_tiles(unit).has(target_row * GRID_SIZE + target_col)
+	if use_movement_points and unit.done:
+		return false
+	return move_cost_to(unit, target_row, target_col, use_movement_points) > 0
 
 
 func move_unit(unit: TacticsUnit, target_row: int, target_col: int) -> bool:
 	if unit == null or not unit.is_alive() or unit.done:
 		return false
-	if not is_reachable(unit, target_row, target_col):
+	if not in_bounds(target_row, target_col):
 		return false
+	var cost := move_cost_to(unit, target_row, target_col, use_movement_points)
+	if cost <= 0:
+		return false
+	if use_movement_points:
+		unit.move_left = maxi(0, unit.move_left - cost)
 	unit.row = target_row
 	unit.col = target_col
 	return true
@@ -239,7 +266,9 @@ func can_attack(attacker: TacticsUnit, defender: TacticsUnit) -> bool:
 
 func attack_targets(unit: TacticsUnit, ignore_done: bool = false) -> Array[TacticsUnit]:
 	var targets: Array[TacticsUnit] = []
-	if unit == null or not unit.is_alive() or (unit.done and not ignore_done):
+	if unit == null or not unit.is_alive():
+		return targets
+	if not ignore_done and (unit.done or unit.attacked):
 		return targets
 	for other in units:
 		if can_attack(unit, other):
@@ -252,11 +281,19 @@ func compute_damage(attacker: TacticsUnit, defender: TacticsUnit) -> int:
 
 
 func perform_attack(attacker: TacticsUnit, defender: TacticsUnit) -> Dictionary:
-	if attacker == null or attacker.done or not can_attack(attacker, defender):
+	if attacker == null or attacker.done:
+		return {"ok": false, "damage": 0, "defeated": false, "winner": -1}
+	if use_movement_points and attacker.attacked:
+		return {"ok": false, "damage": 0, "defeated": false, "winner": -1}
+	if not can_attack(attacker, defender):
 		return {"ok": false, "damage": 0, "defeated": false, "winner": -1}
 	var damage := compute_damage(attacker, defender)
 	defender.hp = maxi(0, defender.hp - damage)
-	attacker.done = true
+	attacker.attacked = true
+	if use_movement_points:
+		attacker.done = attacker.move_left <= 0
+	else:
+		attacker.done = true
 	var defeated := defender.hp <= 0
 	if defeated:
 		defender.done = true
@@ -282,6 +319,9 @@ func end_turn() -> bool:
 	for unit in units:
 		if unit.is_alive() and unit.team == active_team and not is_unowned_recruit(unit):
 			unit.done = false
+			if use_movement_points:
+				unit.move_left = unit.move_range
+				unit.attacked = false
 	return true
 
 
@@ -302,7 +342,7 @@ func unit_has_action(unit: TacticsUnit, ignore_done: bool = false) -> bool:
 		return false
 	if unit.done and not ignore_done:
 		return false
-	return not reachable_tiles(unit).is_empty() or not attack_targets(unit, ignore_done).is_empty()
+	return not reachable_tiles(unit, ignore_done).is_empty() or not attack_targets(unit, ignore_done).is_empty()
 
 
 func team_has_actions(team: int, ignore_done: bool = false) -> bool:

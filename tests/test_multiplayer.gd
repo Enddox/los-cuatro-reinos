@@ -109,23 +109,33 @@ func _run() -> void:
 	_check(main.selected_unit == null, "host cannot command the client's hero")
 
 	# Let the client take its whole first turn first (avoids racing snapshots against input).
-	var spirit_done := await _wait_until(
+	var client_turn_done := await _wait_until(
 			func() -> bool:
 				var current := main.game as AdventureGame
 				if current == null:
 					return false
+				var any := false
+				var has_spirit := false
 				for unit in current.units:
-					if unit.kind == TacticsUnit.Kind.SUMMON and unit.owner_id == client_id and unit.is_alive() and unit.done:
-						return true
-				return false,
+					if not unit.is_alive() or unit.owner_id != client_id:
+						continue
+					any = true
+					if unit.kind == TacticsUnit.Kind.SUMMON:
+						has_spirit = true
+					if not unit.done:
+						return false
+				return any and has_spirit,
 			15.0
 	)
-	_check(spirit_done, "host applies the client's summon and spirit move intents")
+	_check(client_turn_done, "host applies the client's summon, spirit move and wait intents")
 	_check(main.log_lines.has("Elfo Mago invoca a Espíritu"), "host log records the client's summon")
 	var host_id := host_hero.id
 	main._on_board_square_clicked(host_hero.square_index())
 	var host_selected := main.selected_unit != null and main.selected_unit.id == host_id and main.phase == TacticsMain.Phase.MOVING
 	_check(host_selected, "host selects its own hero")
+	_check(main._action_menu.visible and not main._action_menu_move_button.disabled, "host hero selection opens the action menu with Move enabled")
+	main._action_menu_move_button.pressed.emit()
+	_check(main._action_focus == "move", "host chooses Move from the action menu")
 	var has_moves := main.reachable_tiles.size() >= 1
 	_check(has_moves, "host hero has reachable tiles")
 	if host_selected and has_moves:
@@ -136,7 +146,10 @@ func _run() -> void:
 		var moved_hero := (main.game as AdventureGame).unit_by_id(host_id)
 		_check(moved_hero != null and moved_hero.row == dest_row and moved_hero.col == dest_col, "host hero moves on the authoritative game")
 		if moved_hero != null and not moved_hero.done:
-			main._submit_adventure_action({"type": "wait", "unit_id": host_id})
+			if main._action_menu.visible:
+				main._action_menu_wait_button.pressed.emit()
+			else:
+				main._submit_adventure_action({"type": "wait", "unit_id": host_id})
 		await process_frame
 
 	var round_two := await _wait_until(
