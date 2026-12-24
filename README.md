@@ -146,7 +146,17 @@ python tools/generate_gothic_ui.py
 
 # Test de integración en línea (lanza un cliente headless hijo)
 & $godot --headless --path $proj --script res://tests/test_multiplayer.gd
+
+# Exportar para Windows (requiere plantillas de exportación 4.8)
+& $godot --headless --path $proj --export-release "Windows Desktop" build/windows/LosCuatroReinos.exe
+
+# Exportar APK de Android (requiere Android SDK + plantillas 4.8; build debug)
+& $godot --headless --path $proj --export-debug "Android" build/android/LosCuatroReinos-debug.apk
 ```
+
+Los presets de exportación están en `export_presets.cfg`. Las compilaciones publicadas
+(Windows x64 y Android arm64) están en las
+[releases del repositorio](https://github.com/Enddox/los-cuatro-reinos/releases).
 
 ## Estructura
 
