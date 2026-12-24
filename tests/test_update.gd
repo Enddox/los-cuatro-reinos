@@ -70,7 +70,7 @@ func _make_fixture_zip(zip_path: String, include_pck: bool = true) -> void:
 
 func _run() -> void:
 	# --- Pure version and release parsing logic ---
-	_check(UpdateService.current_version() == "0.3.1", "current game version is 0.3.1")
+	_check(UpdateService.current_version() == "0.3.2", "current game version is 0.3.2")
 	_check(UpdateService.parse_version("v9.9.9") == [9, 9, 9], "parse_version reads v-prefixed semantic versions")
 	_check(UpdateService.parse_version("1.2") == [1, 2, 0], "parse_version pads missing minor/patch parts")
 	_check(UpdateService.is_newer("0.3.0", "0.2.9"), "newer patch version is detected")
@@ -226,6 +226,8 @@ func _run() -> void:
 	await process_frame
 	_check(main._menu_update_button != null and main._menu_update_button.text == "ACTUALIZAR", "main menu has the ACTUALIZAR button")
 	_check(main._update_layer != null and not main._update_layer.visible, "update overlay starts hidden")
+	_check(main._menu_version_label != null and main._menu_version_label.text.contains("0.3.2"), "main menu shows the installed version v0.3.2")
+	_check(not main._menu_update_auto_check and not main._menu_update_available, "headless tests start with automatic menu update check disabled")
 	var applied: Array = []
 	main._update_api_url = base_url + "/latest.json"
 	main._update_platform_override = "windows"
@@ -234,6 +236,29 @@ func _run() -> void:
 		applied.append(payload)
 		return {"ok": true, "message": "Actualización preparada (simulación)."}
 	main._update_apply_override = apply_override
+
+	# Entering the menu checks GitHub in the background and highlights ACTUALIZAR.
+	main._menu_update_auto_check = true
+	main._show_menu()
+	var auto_highlight_cond := func() -> bool:
+		return main._menu_update_available and not main._menu_update_checking \
+			and main._menu_update_button.text.contains("9.9.9")
+	var auto_highlight := await _wait_until(auto_highlight_cond, 15.0)
+	_check(auto_highlight, "entering the menu checks GitHub automatically and highlights the available update")
+	_check(main._menu_update_button.text == "ACTUALIZAR · v9.9.9", "highlighted button announces the available version")
+	_check(
+		main._menu_update_notice_label.visible and main._menu_update_notice_label.text.contains("ACTUALIZACIÓN DISPONIBLE")
+		and main._menu_update_notice_label.text.contains("9.9.9"),
+		"menu shows an update available notice with the new version"
+	)
+	var primary_style := main._menu_update_button.get_theme_stylebox("normal") as StyleBoxTexture
+	_check(
+		primary_style != null and primary_style.texture != null
+		and primary_style.texture.resource_path.ends_with("button_primary_normal.png"),
+		"update available button uses the highlighted primary style"
+	)
+	_check(main._menu_update_button.tooltip_text.contains("disponible"), "highlighted update button explains the available update in its tooltip")
+
 	main._menu_update_button.pressed.emit()
 	var flow_done := await _wait_until(func() -> bool: return not main._update_busy and main._update_layer.visible and main._update_status_label.text.contains("preparada"), 15.0)
 	_check(flow_done, "ACTUALIZAR checks, downloads, verifies and applies the update")
@@ -245,11 +270,34 @@ func _run() -> void:
 		_check(payload.get("version", "") == "9.9.9" and bool(payload.get("ok", false)), "apply callback receives parsed release info")
 		_check(FileAccess.file_exists(str(payload.get("download_path", ""))), "download path exists when apply callback runs")
 		_check(FileAccess.file_exists(str(payload.get("stage_dir", "")).path_join("LosCuatroReinos.pck")), "staged update files exist when apply callback runs")
+	main._menu_update_auto_check = false
 	main._update_close_button.pressed.emit()
 	await process_frame
 	_check(not main._update_layer.visible, "CERRAR hides the update overlay")
 
+	# Automatic check when the game is up to date leaves the button normal.
 	main._update_current_version_override = "9.9.9"
+	main._update_api_url = base_url + "/latest.json"
+	main._menu_update_auto_check = true
+	main._show_menu()
+	var auto_up_to_date_cond := func() -> bool:
+		return not main._menu_update_checking and not main._menu_update_available \
+			and main._menu_update_button.text == "ACTUALIZAR" and not main._menu_update_notice_label.visible
+	var auto_up_to_date := await _wait_until(auto_up_to_date_cond, 10.0)
+	_check(auto_up_to_date, "automatic check keeps the button normal when the game is up to date")
+	var secondary_style := main._menu_update_button.get_theme_stylebox("normal") as StyleBoxTexture
+	_check(
+		secondary_style != null and secondary_style.texture != null
+		and secondary_style.texture.resource_path.ends_with("button_normal.png"),
+		"up-to-date button returns to the normal secondary style"
+	)
+	main._menu_update_auto_check = false
+	_check(
+		not main._menu_update_notice_label.visible and main._menu_update_button.text == "ACTUALIZAR",
+		"up-to-date button hides the update notice"
+	)
+
+	# Manual up-to-date flow still works.
 	main._menu_update_button.pressed.emit()
 	var up_to_date := await _wait_until(func() -> bool: return not main._update_busy and main._update_layer.visible and main._update_status_label.text.contains("última versión"), 10.0)
 	_check(up_to_date, "ACTUALIZAR reports when the game is already up to date")
@@ -262,6 +310,17 @@ func _run() -> void:
 	var error_shown := await _wait_until(func() -> bool: return not main._update_busy and main._update_layer.visible and main._update_status_label.text.contains("No se pudo"), 10.0)
 	_check(error_shown and not main._update_close_button.disabled, "release check error is shown without breaking the menu")
 	main._update_close_button.pressed.emit()
+	await process_frame
+
+	# A failed automatic background check stays silent and leaves the button normal.
+	main._menu_update_auto_check = true
+	main._show_menu()
+	var auto_error_silent_cond := func() -> bool:
+		return not main._menu_update_checking and not main._menu_update_available \
+			and main._menu_update_button.text == "ACTUALIZAR" and not main._menu_update_notice_label.visible
+	var auto_error_silent := await _wait_until(auto_error_silent_cond, 10.0)
+	_check(auto_error_silent, "failed automatic update check stays silent and normal")
+	main._menu_update_auto_check = false
 	main.queue_free()
 	await process_frame
 	service.queue_free()

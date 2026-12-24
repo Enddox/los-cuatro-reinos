@@ -165,6 +165,11 @@ static func make_toggle_button(text: String, font_size: int = 14) -> Button:
 	return button
 
 
+static func set_button_primary(button: Button, primary: bool) -> void:
+	if button != null:
+		_apply_button_styles(button, primary)
+
+
 static func _apply_button_styles(button: Button, primary: bool) -> void:
 	var prefix := "button_primary_" if primary else "button_"
 	button.add_theme_stylebox_override("normal", _skin(prefix + "normal"))

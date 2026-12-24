@@ -1896,11 +1896,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.3.1", "project version is 0.3.1 for the updater")
+	_check(UpdateService.current_version() == "0.3.2", "project version is 0.3.2 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.3.1\"") and presets.contains("version/code=5"),
-		"Android export version matches project version 0.3.1 (code 5)"
+		presets.contains("version/name=\"0.3.2\"") and presets.contains("version/code=6"),
+		"Android export version matches project version 0.3.2 (code 6)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
@@ -1946,6 +1946,14 @@ func _test_scene_flow() -> void:
 	_check(main._menu_settings_button != null and main._pause_settings_button != null, "menu and pause have settings buttons")
 	_check(main._menu_update_button != null and main._menu_update_button.text == "ACTUALIZAR", "main menu has the ACTUALIZAR button")
 	_check(main._update_layer != null and not main._update_layer.visible and main._update_progress_bar != null, "update overlay exists and starts hidden")
+	_check(
+		main._menu_version_label != null and main._menu_version_label.text.contains(UpdateService.current_version()),
+		"main menu shows the installed version"
+	)
+	_check(
+		main._menu_update_notice_label != null and not main._menu_update_notice_label.visible,
+		"update available notice starts hidden without a background update"
+	)
 	main._menu_settings_button.pressed.emit()
 	await process_frame
 	await process_frame
