@@ -11,7 +11,7 @@ carmesí y ventanas góticas.
 - **Objetivo**: derrotar a todas las unidades del reino enemigo.
 - **Turnos**: Azul y Rojo se alternan en el mismo equipo.
 - **Acción de unidad**: selecciona una unidad lista y muévela a una casilla azul; después puedes atacar a un enemigo rojo si está en alcance. Si no quieres atacar, haz clic fuera de un objetivo o pulsa `Esc` para esperar. También puedes atacar sin moverte si ya tienes un enemigo en rojo.
-- **Fin del turno**: pulsa `FIN TURNO` o `E`; las unidades que no actuaron no se gastan.
+- **Fin del turno**: cuando al equipo activo no le queda ninguna acción posible (todas sus unidades actuaron, o están bloqueadas sin poder moverse ni atacar), el turno pasa solo tras una breve pausa. Pulsa `FIN TURNO` o `E` para pasar antes; las unidades que no actuaron no se gastan. Si ningún bando puede actuar, se pide pulsar `FIN TURNO` para evitar un bucle.
 - **Terreno**: el agua y las rocas bloquean el movimiento. Los puentes de piedra son transitables. Los ataques no dependen de la línea de visión.
 - Cada unidad puede actuar una vez por turno.
 
@@ -31,7 +31,7 @@ El daño de un ataque básico es `max(1, ATQ - DEF)`. Cada equipo empieza con 2 
 | Seleccionar unidad / mover / atacar | Clic izquierdo |
 | Esperar o cancelar selección | `Esc` |
 | Pausa | `Esc` sin selección o botón `MENÚ` |
-| Fin del turno | Botón `FIN TURNO` o `E` |
+| Fin del turno | Automático si no quedan acciones; botón `FIN TURNO` o `E` para pasar antes |
 | Reiniciar partida | Botón `REINICIAR` o `N` |
 | Girar tablero | Botón `GIRAR` o `F` |
 | Silenciar / activar audio | `M` |
@@ -104,7 +104,7 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 443 comprobaciones, 0 fallos (incluye ajustes, persistencia, rebinding con conflicto, audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento, feedback de ataque e identidad gótica: texturas, fuentes, estilos y paleta).
+- `test_tactics.gd`: 474 comprobaciones, 0 fallos (incluye ajustes, persistencia, rebinding con conflicto, audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento, feedback de ataque, fin de turno automático con bloqueo de entrada y cadena de equipos bloqueados, empate sin bucle, e identidad gótica: texturas, fuentes, estilos y paleta).
 - `--check-only` en los 7 scripts, importación headless y escena headless sin errores.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
 - Revisión visual en ventana real del menú, partida, selección, ataque, pausa, ajustes (4 pestañas), banner de turno y resultado.

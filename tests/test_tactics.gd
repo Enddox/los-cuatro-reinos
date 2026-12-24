@@ -31,9 +31,11 @@ func _run_tests() -> void:
 	_test_combat_rules()
 	_test_attacks_and_win()
 	_test_turns()
+	_test_auto_end_rules()
 	_test_settings_store()
 	_test_gothic_identity()
 	await _test_scene_flow()
+	await _test_auto_end_flow()
 	print("TESTS: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -272,6 +274,36 @@ func _test_turns() -> void:
 	game.winner = TM.BLUE
 	_check(not game.end_turn(), "end_turn does nothing after a winner exists")
 	_check(game.active_team == TM.BLUE and game.turn_number == 3, "state stays frozen after victory")
+
+
+func _test_auto_end_rules() -> void:
+	var game := TacticsGame.new()
+	_check(game.team_has_actions(TM.BLUE) and game.team_has_actions(TM.RED), "both teams start with available actions")
+	for unit in game.living_units(TM.BLUE):
+		game.finish_unit(unit)
+	_check(not game.team_has_actions(TM.BLUE), "team with every unit done has no actions left")
+	_check(game.team_has_actions(TM.RED), "other team keeps its actions when one team is done")
+
+	var blocked := TacticsGame.new()
+	var archer := _find_unit(blocked, TM.BLUE, CS.ARCHER)
+	for unit in blocked.living_units(TM.BLUE):
+		if unit != archer:
+			blocked.finish_unit(unit)
+	archer.row = 0
+	archer.col = 0
+	var blocker := _find_unit(blocked, TM.RED, CS.WARRIOR, 0)
+	blocker.row = 1
+	blocker.col = 0
+	_check(not blocked.unit_has_action(archer), "boxed-in archer with no target has no action")
+	_check(not blocked.team_has_actions(TM.BLUE), "team whose last unit is boxed in has no actions")
+	_check(blocked.team_has_actions(TM.RED), "enemy next to the boxed unit still has actions")
+
+	var stalemate := TacticsGame.new()
+	stalemate.terrain.fill(TacticsGame.Terrain.ROCK)
+	_check(
+		not stalemate.team_has_actions(TM.BLUE) and not stalemate.team_has_actions(TM.RED),
+		"two fully blocked teams have no actions for either side"
+	)
 
 
 func _send_action(action_name: String) -> void:
@@ -744,6 +776,113 @@ func _test_scene_flow() -> void:
 	# New game key resets and goes back to menu path works.
 	await _send_action("new_game")
 	_check(main.game.turn_number == 1 and main.game.unit_at(6, 2) != null, "N action restarts match")
+
+	main.queue_free()
+	await create_timer(0.25).timeout
+	await process_frame
+	await process_frame
+	_cleanup_settings_files(test_settings_path)
+
+
+func _test_auto_end_flow() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main: TacticsMain = scene.instantiate()
+	var test_settings_path := "user://test_settings_reinos_autoend.json"
+	_cleanup_settings_files(test_settings_path)
+	main.settings_path = test_settings_path
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+	main._menu_play_button.pressed.emit()
+	await process_frame
+	_check(is_equal_approx(TacticsMain.AUTO_END_DELAY, 0.45), "auto end delay is 0.45 seconds")
+	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "auto-end test starts on blue turn 1")
+
+	# Last action is a move with no target: auto-wait, schedule automatic end of turn.
+	var blue_warrior := _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
+	for unit in main.game.living_units(TM.BLUE):
+		if unit != blue_warrior:
+			main.game.finish_unit(unit)
+	main._sync_board()
+	main._update_ui()
+	await _click_board_view(main, 6, 2)
+	await _click_board_view(main, 5, 2)
+	_check(blue_warrior.done and main._auto_end_pending, "last move with no target schedules automatic end of turn")
+	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "turn stays blue during the short auto-end delay")
+	_check(main._status_label.text == "Cambiando de turno...", "HUD announces the automatic turn change")
+	_check(main._end_turn_button.disabled and main._menu_button.disabled, "turn actions lock during automatic switch")
+	main._on_end_turn_pressed()
+	await _click_board_view(main, 6, 5)
+	_check(
+		main.game.active_team == TM.BLUE and main.game.turn_number == 1 and main.selected_unit == null,
+		"manual end turn and board clicks are ignored during automatic switch"
+	)
+	await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
+	await process_frame
+	_check(not main._auto_end_pending, "automatic switch finishes after its delay")
+	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "automatic end turn passes to red turn 2")
+	_check(main._turn_banner.text == "TURNO DEL OCASO", "automatic switch announces the red turn banner")
+	_check(main.log_lines.has("Turno 2 · Rojo"), "automatic switch is written to the log")
+	_check(not main._end_turn_button.disabled, "turn actions unlock for the new active team")
+	var red_ready := true
+	for unit in main.game.living_units(TM.RED):
+		if unit.done:
+			red_ready = false
+	_check(red_ready, "new active team starts with fresh units")
+
+	# Last action is an attack: feedback plays, then the turn switches by itself.
+	main._restart_button.pressed.emit()
+	await process_frame
+	blue_warrior = _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
+	var red_warrior := _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
+	red_warrior.row = 5
+	red_warrior.col = 2
+	for unit in main.game.living_units(TM.BLUE):
+		if unit != blue_warrior:
+			main.game.finish_unit(unit)
+	main._sync_board()
+	main._update_ui()
+	await _click_board_view(main, 6, 2)
+	await _click_board_view(main, 5, 2)
+	_check(red_warrior.hp == 18 and main._auto_end_pending, "last action as an attack schedules automatic end of turn")
+	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "attack keeps the turn briefly before auto ending")
+	await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
+	await process_frame
+	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "automatic end after an attack switches to red turn 2")
+
+	# Ending a turn by hand still skips a team that is structurally unable to act.
+	main._restart_button.pressed.emit()
+	await process_frame
+	for cell in [
+		Vector2i(0, 2), Vector2i(1, 1), Vector2i(1, 3), Vector2i(2, 2),
+		Vector2i(0, 5), Vector2i(1, 4), Vector2i(1, 6), Vector2i(2, 5), Vector2i(2, 4),
+	]:
+		main.game.terrain[cell.x * TacticsGame.GRID_SIZE + cell.y] = TacticsGame.Terrain.ROCK
+	_check(main.game.team_has_actions(TM.BLUE) and not main.game.team_has_actions(TM.RED), "red is walled in while blue keeps moves")
+	main._end_turn_button.pressed.emit()
+	await process_frame
+	_check(main.game.active_team == TM.RED and main.game.turn_number == 2 and main._auto_end_pending, "walled-in red turn starts then schedules automatic skip")
+	await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
+	await process_frame
+	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 3, "walled-in team is skipped automatically back to blue")
+	_check(main._turn_banner.text == "TURNO DEL ALBA", "skip chain announces the blue turn banner")
+	_check(main.log_lines.has("Turno 2 · Rojo") and main.log_lines.has("Turno 3 · Azul"), "skip chain logs both turn changes")
+
+	# If neither team can act, automatic switching would loop forever: keep the manual button.
+	main._restart_button.pressed.emit()
+	await process_frame
+	main.game.terrain.fill(TacticsGame.Terrain.ROCK)
+	main._check_auto_end_turn()
+	main._update_ui()
+	_check(not main._auto_end_pending, "two fully blocked teams do not auto-switch in a loop")
+	_check(main._status_label.text == "Pulsa Fin del turno", "stalemate asks for manual end turn")
+	main._end_turn_button.pressed.emit()
+	await process_frame
+	_check(
+		main.game.active_team == TM.RED and main.game.turn_number == 2 and not main._auto_end_pending,
+		"stalemate manual end turn switches once without chaining"
+	)
 
 	main.queue_free()
 	await create_timer(0.25).timeout

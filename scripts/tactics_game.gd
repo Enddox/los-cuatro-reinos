@@ -266,3 +266,16 @@ func all_team_done(team: int) -> bool:
 			if not unit.done:
 				return false
 	return any
+
+
+func unit_has_action(unit: TacticsUnit) -> bool:
+	if unit == null or not unit.is_alive() or unit.done:
+		return false
+	return not reachable_tiles(unit).is_empty() or not attack_targets(unit).is_empty()
+
+
+func team_has_actions(team: int) -> bool:
+	for unit in units:
+		if unit.team == team and unit_has_action(unit):
+			return true
+	return false

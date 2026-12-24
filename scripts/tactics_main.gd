@@ -29,6 +29,7 @@ const MUSIC_DUCK_FACTOR := 0.46
 const RESERVED_KEYS: Array[int] = [
 	KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB,
 ]
+const AUTO_END_DELAY := 0.45
 const REBIND_LABELS := {
 	&"end_turn": "Fin del turno",
 	&"flip": "Girar tablero",
@@ -77,6 +78,8 @@ var _hint_secondary: Label
 var _hint_tertiary: Label
 var _turn_banner: Label
 var _banner_tween: Tween = null
+var _auto_end_timer: Timer
+var _auto_end_pending: bool = false
 var _audio_muted: bool = false
 var _quitting: bool = false
 var _sfx_rng := RandomNumberGenerator.new()
@@ -120,6 +123,7 @@ func _ready() -> void:
 	_build_result_overlay()
 	_build_settings_overlay()
 	_setup_settings_save_timer()
+	_setup_auto_end_timer()
 	_apply_accessibility_settings()
 	_apply_video_settings()
 	board_view.square_clicked.connect(_on_board_square_clicked)
@@ -135,6 +139,7 @@ func _quit_game() -> void:
 	if _quitting:
 		return
 	_quitting = true
+	_cancel_auto_end()
 	_flush_settings_save()
 	_clear_turn_banner()
 	for player in _audio_players:
@@ -192,6 +197,14 @@ func _setup_settings_save_timer() -> void:
 	_settings_save_timer.wait_time = 0.25
 	_settings_save_timer.timeout.connect(_flush_settings_save)
 	add_child(_settings_save_timer)
+
+
+func _setup_auto_end_timer() -> void:
+	_auto_end_timer = Timer.new()
+	_auto_end_timer.one_shot = true
+	_auto_end_timer.wait_time = AUTO_END_DELAY
+	_auto_end_timer.timeout.connect(_complete_auto_end_turn)
+	add_child(_auto_end_timer)
 
 
 func _apply_audio_settings() -> void:
@@ -1038,6 +1051,7 @@ func _input(event: InputEvent) -> void:
 
 func _show_menu() -> void:
 	screen = Screen.MENU
+	_cancel_auto_end()
 	game.reset()
 	_flipped = false
 	_clear_selection()
@@ -1058,6 +1072,7 @@ func _show_menu() -> void:
 
 
 func _start_game() -> void:
+	_cancel_auto_end()
 	_menu_layer.visible = false
 	_pause_layer.visible = false
 	_result_layer.visible = false
@@ -1078,6 +1093,7 @@ func _start_game() -> void:
 	_sync_board()
 	_update_ui()
 	_show_turn_banner(game.active_team)
+	_check_auto_end_turn()
 
 
 func _clear_selection() -> void:
@@ -1106,13 +1122,16 @@ func _update_ui() -> void:
 	elif game.winner != -1:
 		status = "¡Victoria de %s!" % TEAM_LABELS[game.winner]
 		status_color = TEAM_COLORS[game.winner]
+	elif _auto_end_pending:
+		status = "Cambiando de turno..."
+		status_color = GameStyle.ACCENT
 	elif phase == Phase.MOVING:
 		status = "Mueve o ataca"
 		status_color = GameStyle.ACCENT
 	elif phase == Phase.TARGETING:
 		status = "Ataca o espera"
 		status_color = GameStyle.ACCENT
-	elif game.all_team_done(game.active_team):
+	elif not game.team_has_actions(game.active_team):
 		status = "Pulsa Fin del turno"
 		status_color = GameStyle.ACCENT
 	else:
@@ -1126,7 +1145,7 @@ func _update_ui() -> void:
 	else:
 		_mode_label.text = "PVP LOCAL · TURNO %d · %s" % [game.turn_number, REALM_NAMES[game.active_team].to_upper()]
 
-	var active := screen == Screen.GAME
+	var active := screen == Screen.GAME and not _auto_end_pending
 	_end_turn_button.disabled = not active or game.winner != -1
 	_flip_button.disabled = not active
 	_restart_button.disabled = not active
@@ -1212,7 +1231,7 @@ func _is_attack_target(unit: TacticsUnit) -> bool:
 
 
 func _on_board_square_clicked(square: int) -> void:
-	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible:
+	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or _auto_end_pending:
 		return
 	if game.winner != -1:
 		return
@@ -1252,6 +1271,7 @@ func _on_board_square_clicked(square: int) -> void:
 					_clear_selection()
 					_sync_board()
 					_update_ui()
+					_check_auto_end_turn()
 				else:
 					phase = Phase.TARGETING
 					_sync_board()
@@ -1299,6 +1319,7 @@ func _perform_attack(attacker: TacticsUnit, defender: TacticsUnit) -> void:
 		return
 	_sync_board()
 	_update_ui()
+	_check_auto_end_turn()
 
 
 func _finish_wait() -> void:
@@ -1310,32 +1331,70 @@ func _finish_wait() -> void:
 	_clear_selection()
 	_sync_board()
 	_update_ui()
+	_check_auto_end_turn()
+
+
+func _cancel_auto_end() -> void:
+	_auto_end_pending = false
+	if _auto_end_timer != null:
+		_auto_end_timer.stop()
+
+
+func _check_auto_end_turn() -> void:
+	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible:
+		return
+	if game.winner != -1 or _auto_end_pending:
+		return
+	if game.team_has_actions(game.active_team):
+		return
+	# If neither side can act, automatic switching would bounce forever; keep the manual button.
+	if not game.team_has_actions(TacticsGame.other_team(game.active_team)):
+		return
+	_auto_end_pending = true
+	_clear_selection()
+	_sync_board()
+	_update_ui()
+	_auto_end_timer.start()
+
+
+func _complete_auto_end_turn() -> void:
+	if not _auto_end_pending:
+		return
+	_auto_end_pending = false
+	if screen != Screen.GAME or game.winner != -1:
+		return
+	_perform_end_turn()
 
 
 func _on_end_turn_pressed() -> void:
-	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or game.winner != -1:
+	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or game.winner != -1 or _auto_end_pending:
 		return
 	_clear_selection()
-	if game.end_turn():
-		_append_log("Turno %d · %s" % [game.turn_number, TEAM_LABELS[game.active_team]])
-		_play_sfx(_turn_player)
+	_perform_end_turn()
+
+
+func _perform_end_turn() -> void:
+	if not game.end_turn():
 		_sync_board()
 		_update_ui()
-		_show_turn_banner(game.active_team)
 		return
+	_append_log("Turno %d · %s" % [game.turn_number, TEAM_LABELS[game.active_team]])
+	_play_sfx(_turn_player)
 	_sync_board()
 	_update_ui()
+	_show_turn_banner(game.active_team)
+	_check_auto_end_turn()
 
 
 func _on_restart_pressed() -> void:
-	if screen != Screen.GAME:
+	if screen != Screen.GAME or _auto_end_pending:
 		return
 	_play_sfx(_ui_click_player, 0.02)
 	_start_game()
 
 
 func _on_flip_pressed() -> void:
-	if screen != Screen.GAME:
+	if screen != Screen.GAME or _auto_end_pending:
 		return
 	_play_sfx(_ui_click_player, 0.02)
 	_flipped = not _flipped
@@ -1354,10 +1413,12 @@ func _show_result_overlay() -> void:
 
 
 func _open_pause() -> void:
-	if screen != Screen.GAME or _result_layer.visible:
+	if screen != Screen.GAME or _result_layer.visible or _auto_end_pending:
 		return
 	if phase == Phase.TARGETING:
 		_finish_wait()
+		if _auto_end_pending:
+			return
 	else:
 		_clear_selection()
 	_sync_board()
@@ -1423,6 +1484,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_restart_pressed()
 		elif event.is_action_pressed("back"):
 			_show_menu()
+		return
+
+	if _auto_end_pending:
 		return
 
 	if event.is_action_pressed("back"):
