@@ -63,6 +63,10 @@ var _adventure_busy: bool = false
 var _adventure_enemy_running: bool = false
 var _adventure_ally_running: bool = false
 var _adventure_pending_phase: String = "human"
+var _adventure_paused: bool = false
+var _adventure_paused_owners: Array[int] = []
+var _adventure_wait_confirmed: bool = false
+var _paused_display_names: Array[String] = []
 var _adventure_generation: int = 0
 var _adventure_hero_specs: Array[Dictionary] = []
 var _adventure_turn_delay: float = ADVENTURE_TURN_DELAY
@@ -140,6 +144,10 @@ var _result_title: Label
 var _result_subtitle: Label
 var _result_new_button: Button
 var _result_menu_button: Button
+var _disconnect_layer: ColorRect
+var _disconnect_subtitle: Label
+var _disconnect_wait_button: Button
+var _disconnect_continue_button: Button
 
 var _hint_secondary: Label
 var _hint_tertiary: Label
@@ -195,6 +203,7 @@ func _ready() -> void:
 	_build_pause_overlay()
 	_build_result_overlay()
 	_build_settings_overlay()
+	_build_disconnect_overlay()
 	_setup_settings_save_timer()
 	_setup_auto_end_timer()
 	_setup_adventure_timer()
@@ -576,7 +585,7 @@ func _make_action_menu_button(text: String, tooltip: String, callback: Callable)
 
 
 func _adventure_menu_active() -> bool:
-	if mode == GameMode.LOCAL_PVP or screen != Screen.GAME:
+	if mode == GameMode.LOCAL_PVP or screen != Screen.GAME or _adventure_paused:
 		return false
 	if selected_unit == null or not selected_unit.is_alive() or selected_unit.done:
 		return false
@@ -1185,6 +1194,30 @@ func _build_result_overlay() -> void:
 	vbox.add_child(_result_menu_button)
 
 
+func _build_disconnect_overlay() -> void:
+	var built := _create_overlay(560.0)
+	_disconnect_layer = built["layer"] as ColorRect
+	_disconnect_layer.visible = false
+	var vbox := built["vbox"] as VBoxContainer
+
+	var title := GameStyle.make_label("PARTIDA EN PAUSA", 44, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
+	vbox.add_child(title)
+
+	_disconnect_subtitle = GameStyle.make_label("", 17, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_disconnect_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_disconnect_subtitle.custom_minimum_size = Vector2(480.0, 0.0)
+	vbox.add_child(_disconnect_subtitle)
+	vbox.add_child(GameStyle.make_divider(340.0))
+
+	_disconnect_wait_button = GameStyle.make_button("SEGUIR ESPERANDO", false, 0.0, 17, 46.0)
+	_disconnect_wait_button.pressed.connect(_on_disconnect_wait_pressed)
+	vbox.add_child(_disconnect_wait_button)
+
+	_disconnect_continue_button = GameStyle.make_button("CONTINUAR SIN EL JUGADOR", true, 0.0, 17, 46.0)
+	_disconnect_continue_button.pressed.connect(_on_disconnect_continue_pressed)
+	vbox.add_child(_disconnect_continue_button)
+
+
 func _build_settings_overlay() -> void:
 	var built := _create_overlay(820.0)
 	_settings_layer = built["layer"] as ColorRect
@@ -1508,6 +1541,8 @@ func _connect_online_signals() -> void:
 	_online.snapshot_received.connect(_on_online_snapshot)
 	_online.intent_received.connect(_on_online_intent)
 	_online.peer_left.connect(_on_online_peer_left)
+	_online.player_reconnected.connect(_on_online_player_reconnected)
+	_online.reconnected.connect(_on_online_reconnected)
 	_online.connection_failed.connect(_on_online_connection_failed)
 	_online.disconnected_from_server.connect(_on_online_disconnected)
 	_online.error_message.connect(_on_online_message)
@@ -1760,6 +1795,7 @@ func _on_lobby_start_pressed() -> void:
 		return
 	if _online.is_host:
 		_play_sfx(_ui_click_player, 0.02)
+		_reset_disconnect_pause()
 		var heroes: Array[Dictionary] = []
 		for entry_variant in _online.lobby_payload()["players"]:
 			var entry: Dictionary = entry_variant
@@ -1807,6 +1843,9 @@ func _make_adventure_snapshot(adv: AdventureGame, busy: bool, event: Dictionary)
 	snapshot["log"] = log_lines.duplicate()
 	snapshot["busy"] = busy
 	snapshot["event"] = event
+	snapshot["paused"] = _adventure_paused
+	snapshot["paused_owners"] = _adventure_paused_owners.duplicate()
+	snapshot["paused_names"] = _paused_owner_names()
 	return snapshot
 
 
@@ -1841,6 +1880,7 @@ func _prepare_adventure_screen() -> void:
 
 func _start_local_adventure(heroes: Array[Dictionary], adv_seed: int) -> void:
 	_cancel_adventure_flow()
+	_reset_disconnect_pause()
 	_adventure_hero_specs = heroes.duplicate(true)
 	var adv := AdventureGame.new()
 	adv.reset_adventure(adv_seed, heroes)
@@ -1862,6 +1902,7 @@ func _start_local_adventure(heroes: Array[Dictionary], adv_seed: int) -> void:
 
 func _on_online_match_started(snapshot: Dictionary) -> void:
 	_cancel_adventure_flow()
+	_reset_disconnect_pause()
 	var adv := AdventureGame.new()
 	adv.apply_snapshot(snapshot)
 	game = adv
@@ -1912,29 +1953,90 @@ func _on_online_intent(peer_id: int, intent: Dictionary) -> void:
 		_server_apply_adventure_action(peer_id, intent)
 
 
-func _on_online_peer_left(peer_id: int) -> void:
+func _on_online_peer_left(owner_id: int) -> void:
+	if screen != Screen.GAME or mode != GameMode.ONLINE_ADVENTURE or not _online.is_host:
+		return
+	var adv := game as AdventureGame
+	if adv == null or adv.winner != -1:
+		return
+	if _adventure_paused_owners.has(owner_id):
+		return
+	_adventure_paused_owners.append(owner_id)
+	_adventure_paused = true
+	_adventure_wait_confirmed = false
+	_cancel_adventure_flow()
+	_clear_selection()
+	if _pause_layer != null:
+		_pause_layer.visible = false
+	if _settings_layer != null:
+		_settings_layer.visible = false
+	_rebind_action = &""
+	_duck_music(true)
+	_append_log("%s se desconectó; la partida queda en pausa." % _player_display_name(owner_id))
+	_sync_board()
+	_update_ui()
+	_refresh_disconnect_overlay()
+	_broadcast_adventure_snapshot({"kind": "paused", "owner_id": owner_id})
+
+
+func _on_online_player_reconnected(owner_id: int, peer_id: int) -> void:
 	if screen != Screen.GAME or mode != GameMode.ONLINE_ADVENTURE or not _online.is_host:
 		return
 	var adv := game as AdventureGame
 	if adv == null:
 		return
-	var was_active := false
-	for unit in adv.units:
-		if unit.is_alive() and unit.owner_id == peer_id and unit.id == adv.active_unit_id:
-			was_active = true
-	adv.deactivate_owner(peer_id)
-	_append_log("Un jugador se desconectó; sus unidades quedan inactivas.")
-	_clear_selection()
-	if adv.winner == -1 and not _adventure_busy and not _adventure_enemy_running and was_active:
-		var transition := adv.advance_turn()
-		if bool(transition.get("new_round", false)):
-			_append_log("Ronda %d · Por iniciativa" % adv.round_number())
-		_show_turn_banner_for_active()
-		_begin_adventure_turn_flow({"kind": "resync"})
+	if not _adventure_paused_owners.has(owner_id):
+		_online.send_reconnected(peer_id, owner_id, _make_adventure_snapshot(adv, _adventure_busy, {"kind": "resync"}))
 		return
+	_adventure_paused_owners.erase(owner_id)
+	_adventure_paused = not _adventure_paused_owners.is_empty()
+	var player_name := _player_display_name(owner_id)
+	_append_log("%s se reconectó; la partida continúa." % player_name)
+	if _adventure_paused:
+		_refresh_disconnect_overlay()
+		_update_ui()
+		var paused_snapshot := _make_adventure_snapshot(adv, false, {"kind": "paused"})
+		_online.send_reconnected(peer_id, owner_id, paused_snapshot)
+		_broadcast_adventure_snapshot({"kind": "paused"})
+		return
+	_adventure_wait_confirmed = false
+	_paused_display_names.clear()
+	_duck_music(false)
+	_clear_selection()
 	_sync_board()
 	_update_ui()
-	_broadcast_adventure_snapshot({"kind": "resync"})
+	_refresh_disconnect_overlay()
+	var snapshot_for_player := _make_adventure_snapshot(adv, _adventure_busy, {"kind": "resumed"})
+	_online.send_reconnected(peer_id, owner_id, snapshot_for_player)
+	_begin_adventure_turn_flow({"kind": "resumed"})
+
+
+func _on_online_reconnected(owner_id: int, snapshot: Dictionary) -> void:
+	_cancel_adventure_flow()
+	_reset_disconnect_pause()
+	var adv := AdventureGame.new()
+	adv.apply_snapshot(snapshot)
+	game = adv
+	mode = GameMode.ONLINE_ADVENTURE
+	_my_player_id = owner_id
+	log_lines.clear()
+	for line in snapshot.get("log", []):
+		log_lines.append(String(line))
+	_adventure_busy = bool(snapshot.get("busy", false))
+	_adventure_enemy_running = false
+	_adventure_ally_running = false
+	_load_pause_from_snapshot(snapshot)
+	_prepare_adventure_screen()
+	_play_sfx(_turn_player, 0.0)
+	_sync_board()
+	_update_ui()
+	_refresh_disconnect_overlay()
+	if _adventure_paused:
+		_duck_music(true)
+	else:
+		_show_turn_banner_for_active()
+	if adv.winner != -1 and not _result_layer.visible:
+		_show_result_overlay()
 
 
 func _on_online_snapshot(snapshot: Dictionary) -> void:
@@ -1949,6 +2051,15 @@ func _on_online_snapshot(snapshot: Dictionary) -> void:
 	for line in snapshot.get("log", []):
 		log_lines.append(String(line))
 	_adventure_busy = bool(snapshot.get("busy", false))
+	_load_pause_from_snapshot(snapshot)
+	_refresh_disconnect_overlay()
+	if _adventure_paused:
+		_duck_music(true)
+		_clear_selection()
+		_sync_board()
+		_update_ui()
+		return
+	_duck_music(false)
 	var event: Dictionary = (snapshot.get("event", {}) as Dictionary).duplicate()
 	_clear_selection()
 	_play_adventure_event(event)
@@ -1969,7 +2080,7 @@ func _on_online_snapshot(snapshot: Dictionary) -> void:
 
 
 func _submit_adventure_action(action: Dictionary) -> void:
-	if mode == GameMode.LOCAL_PVP:
+	if mode == GameMode.LOCAL_PVP or _adventure_paused:
 		return
 	if _online.is_client():
 		_online.send_intent(action)
@@ -1981,7 +2092,7 @@ func _submit_adventure_action(action: Dictionary) -> void:
 
 
 func _on_adventure_square_clicked(square: int) -> void:
-	if _adventure_busy or _adventure_enemy_running or game.winner != -1:
+	if _adventure_paused or _adventure_busy or _adventure_enemy_running or game.winner != -1:
 		return
 	var clicked := game.unit_at_square(square)
 	if selected_unit == null or not selected_unit.is_alive() or phase == Phase.NONE:
@@ -2070,7 +2181,7 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 	if _online.is_client():
 		return false
 	var adv := game as AdventureGame
-	if adv == null or _adventure_busy or _adventure_enemy_running or screen != Screen.GAME or _result_layer.visible:
+	if adv == null or _adventure_busy or _adventure_enemy_running or _adventure_paused or screen != Screen.GAME or _result_layer.visible:
 		return false
 	if adv.winner != -1:
 		return false
@@ -2297,6 +2408,8 @@ func _on_adventure_timer_timeout() -> void:
 func _begin_adventure_turn_flow(event: Dictionary = {}) -> void:
 	# Authoritative side (local or online host): find the active unit and either schedule
 	# the AI or hand control to the human player who owns it.
+	if _adventure_paused:
+		return
 	if screen != Screen.GAME or (mode != GameMode.LOCAL_ADVENTURE and mode != GameMode.ONLINE_ADVENTURE):
 		return
 	if _online.is_client():
@@ -2336,6 +2449,8 @@ func _begin_adventure_turn_flow(event: Dictionary = {}) -> void:
 
 
 func _run_adventure_ai_turn() -> void:
+	if _adventure_paused:
+		return
 	if screen != Screen.GAME or (mode != GameMode.LOCAL_ADVENTURE and mode != GameMode.ONLINE_ADVENTURE):
 		_adventure_busy = false
 		return
@@ -2361,7 +2476,7 @@ func _run_adventure_ai_turn() -> void:
 	_sync_board()
 	_update_ui()
 	await get_tree().create_timer(step_delay).timeout
-	if generation != _adventure_generation or screen != Screen.GAME:
+	if generation != _adventure_generation or screen != Screen.GAME or _adventure_paused:
 		return
 	adv = game as AdventureGame
 	if adv == null or adv.winner != -1:
@@ -2422,6 +2537,7 @@ func _show_menu(status_message: String = "") -> void:
 		_online.leave()
 	_cancel_auto_end()
 	_cancel_adventure_flow()
+	_reset_disconnect_pause()
 	screen = Screen.MENU
 	mode = GameMode.LOCAL_PVP
 	_my_player_id = 1
@@ -2544,7 +2660,10 @@ func _update_ui() -> void:
 	elif mode != GameMode.LOCAL_PVP:
 		var adventure := game as AdventureGame
 		var active_unit: TacticsUnit = adventure.active_unit() if adventure != null else null
-		if _adventure_busy or _adventure_enemy_running:
+		if _adventure_paused:
+			status = "Partida en pausa"
+			status_color = GameStyle.ACCENT
+		elif _adventure_busy or _adventure_enemy_running:
 			if active_unit != null and active_unit.team == TacticsGame.Team.RED:
 				status = "Turno enemigo..."
 			elif active_unit != null and active_unit.owner_id == AdventureData.AI_OWNER_ID:
@@ -2622,7 +2741,7 @@ func _update_ui() -> void:
 			_tag_label.text = "AVENTURA"
 
 	var active := screen == Screen.GAME and not _auto_end_pending
-	if mode != GameMode.LOCAL_PVP and _adventure_busy:
+	if mode != GameMode.LOCAL_PVP and (_adventure_busy or _adventure_paused):
 		active = false
 	var can_end := active and game.winner == -1
 	if mode != GameMode.LOCAL_PVP:
@@ -2894,6 +3013,8 @@ func _is_attack_target(unit: TacticsUnit) -> bool:
 func _on_board_square_clicked(square: int) -> void:
 	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or _auto_end_pending:
 		return
+	if _adventure_paused:
+		return
 	if game.winner != -1:
 		return
 	if mode != GameMode.LOCAL_PVP:
@@ -3034,7 +3155,7 @@ func _complete_auto_end_turn() -> void:
 
 
 func _on_end_turn_pressed() -> void:
-	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or game.winner != -1 or _auto_end_pending:
+	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or game.winner != -1 or _auto_end_pending or _adventure_paused:
 		return
 	if mode != GameMode.LOCAL_PVP:
 		var adv := game as AdventureGame
@@ -3061,7 +3182,7 @@ func _perform_end_turn() -> void:
 
 
 func _on_restart_pressed() -> void:
-	if screen != Screen.GAME or _auto_end_pending:
+	if screen != Screen.GAME or _auto_end_pending or _adventure_paused:
 		return
 	if mode == GameMode.LOCAL_ADVENTURE:
 		if _adventure_busy or _adventure_enemy_running:
@@ -3082,6 +3203,7 @@ func _on_restart_pressed() -> void:
 func _start_online_adventure_restart() -> void:
 	if _adventure_hero_specs.is_empty():
 		return
+	_reset_disconnect_pause()
 	var adv := AdventureGame.new()
 	adv.reset_adventure(_pick_adventure_seed(), _adventure_hero_specs)
 	log_lines = _initial_adventure_log(adv)
@@ -3090,12 +3212,127 @@ func _start_online_adventure_restart() -> void:
 
 
 func _on_flip_pressed() -> void:
-	if screen != Screen.GAME or _auto_end_pending:
+	if screen != Screen.GAME or _auto_end_pending or _adventure_paused:
 		return
 	_play_sfx(_ui_click_player, 0.02)
 	_flipped = not _flipped
 	board_view.flipped = _flipped
 	board_view.queue_redraw()
+
+
+func _reset_disconnect_pause() -> void:
+	var was_paused := _adventure_paused
+	_adventure_paused = false
+	_adventure_paused_owners.clear()
+	_adventure_wait_confirmed = false
+	_paused_display_names.clear()
+	if _disconnect_layer != null:
+		_disconnect_layer.visible = false
+	if was_paused:
+		_duck_music(false)
+
+
+func _player_display_name(owner_id: int) -> String:
+	if _online != null and _online.lobby_players.has(owner_id):
+		var entry: Dictionary = _online.lobby_players[owner_id]
+		var entry_name := String(entry.get("name", ""))
+		if entry_name != "":
+			return entry_name
+	return "Jugador %d" % owner_id
+
+
+func _paused_owner_names() -> Array[String]:
+	var names: Array[String] = []
+	for owner_id in _adventure_paused_owners:
+		names.append(_player_display_name(owner_id))
+	return names
+
+
+func _load_pause_from_snapshot(snapshot: Dictionary) -> void:
+	_adventure_paused = bool(snapshot.get("paused", false))
+	_adventure_paused_owners.clear()
+	for owner_variant in snapshot.get("paused_owners", []):
+		_adventure_paused_owners.append(int(owner_variant))
+	_paused_display_names.clear()
+	for name_variant in snapshot.get("paused_names", []):
+		_paused_display_names.append(String(name_variant))
+
+
+func _refresh_disconnect_overlay() -> void:
+	if _disconnect_layer == null:
+		return
+	var show_overlay := _adventure_paused and screen == Screen.GAME and mode == GameMode.ONLINE_ADVENTURE
+	_disconnect_layer.visible = show_overlay
+	if not show_overlay:
+		return
+	var names: Array[String] = _paused_owner_names() if _online.is_host else _paused_display_names.duplicate()
+	if names.is_empty():
+		names = _paused_owner_names()
+	var joined := ", ".join(names) if not names.is_empty() else "Un jugador"
+	if _online.is_host:
+		if names.size() <= 1:
+			_disconnect_subtitle.text = "%s se desconectó durante el combate.\nLa partida está en pausa hasta que decidas." % joined
+		else:
+			_disconnect_subtitle.text = "%s se desconectaron durante el combate.\nLa partida está en pausa hasta que decidas." % joined
+		_disconnect_wait_button.visible = true
+		_disconnect_continue_button.visible = true
+		_disconnect_wait_button.disabled = _adventure_wait_confirmed
+		_disconnect_wait_button.text = "ESPERANDO RECONEXIÓN..." if _adventure_wait_confirmed else "SEGUIR ESPERANDO"
+		_disconnect_continue_button.disabled = false
+	else:
+		var verb := "se desconectó" if names.size() <= 1 else "se desconectaron"
+		_disconnect_subtitle.text = "%s %s durante el combate.\nEsperando la decisión del anfitrión..." % [joined, verb]
+		_disconnect_wait_button.visible = false
+		_disconnect_continue_button.visible = false
+	_disconnect_layer.move_to_front()
+
+
+func _on_disconnect_wait_pressed() -> void:
+	if not _adventure_paused or _online == null or not _online.is_host:
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_adventure_wait_confirmed = true
+	_refresh_disconnect_overlay()
+	_update_ui()
+
+
+func _on_disconnect_continue_pressed() -> void:
+	if not _adventure_paused or _online == null or not _online.is_host:
+		return
+	var adv := game as AdventureGame
+	if adv == null:
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	var owners: Array[int] = []
+	for owner_variant in _adventure_paused_owners:
+		owners.append(int(owner_variant))
+	var names: Array[String] = []
+	for owner_id in owners:
+		names.append(_player_display_name(owner_id))
+	var removal: Dictionary = adv.remove_owners_units(owners)
+	_online.drop_disconnected_owners(owners)
+	_adventure_paused = false
+	_adventure_paused_owners.clear()
+	_adventure_wait_confirmed = false
+	_paused_display_names.clear()
+	_duck_music(false)
+	if not names.is_empty():
+		var verb := "abandona" if names.size() <= 1 else "abandonan"
+		_append_log("%s %s el combate; sus unidades se retiran." % [", ".join(names), verb])
+	if bool(removal.get("new_round", false)):
+		_append_log("Ronda %d · Por iniciativa" % adv.round_number())
+		_play_sfx(_turn_player)
+	_clear_selection()
+	_sync_board()
+	_update_ui()
+	_refresh_disconnect_overlay()
+	if adv.active_unit_id >= 0:
+		_show_turn_banner_for_active()
+	var event := {
+		"kind": "remove_units", "owners": owners,
+		"removed_ids": removal.get("removed_ids", []),
+	}
+	_begin_adventure_turn_flow(event)
 
 
 func _show_result_overlay() -> void:
@@ -3132,7 +3369,7 @@ func _show_result_overlay() -> void:
 
 
 func _open_pause() -> void:
-	if screen != Screen.GAME or _result_layer.visible or _auto_end_pending:
+	if screen != Screen.GAME or _result_layer.visible or _auto_end_pending or _adventure_paused:
 		return
 	if mode != GameMode.LOCAL_PVP:
 		if _adventure_busy or _adventure_enemy_running:
@@ -3195,6 +3432,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _settings_layer.visible:
 		if event.is_action_pressed("back"):
 			_close_settings()
+		return
+
+	if _adventure_paused:
 		return
 
 	if screen == Screen.MENU:

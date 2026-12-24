@@ -92,6 +92,69 @@ func deactivate_owner(owner_id: int) -> void:
 			unit.done = true
 
 
+func remove_owners_units(owners: Array[int]) -> Dictionary:
+	var removed_ids: Array[int] = []
+	for unit in units:
+		if owners.has(unit.owner_id):
+			removed_ids.append(unit.id)
+	if removed_ids.is_empty():
+		return {"removed_ids": removed_ids, "was_active": false, "new_round": false, "round_number": turn_number, "winner": winner}
+	for owner_id in owners:
+		inactive_owners.erase(owner_id)
+	var old_order := turn_order.duplicate()
+	var old_active_pos := old_order.find(active_unit_id)
+	var was_active := removed_ids.has(active_unit_id)
+	var kept_units: Array[TacticsUnit] = []
+	for unit in units:
+		if not removed_ids.has(unit.id):
+			kept_units.append(unit)
+	units = kept_units
+	var new_order: Array[int] = []
+	for order_id in old_order:
+		if not removed_ids.has(int(order_id)):
+			new_order.append(int(order_id))
+	turn_order = new_order
+	if winner == -1 and _heroes_alive_count() == 0:
+		winner = Team.RED
+	var new_round := false
+	if winner != -1:
+		active_unit_id = -1
+		return {
+			"removed_ids": removed_ids, "was_active": was_active, "new_round": false,
+			"round_number": turn_number, "winner": winner,
+		}
+	if was_active:
+		var next_id := -1
+		for index in range(old_active_pos + 1, old_order.size()):
+			var candidate_id := int(old_order[index])
+			if removed_ids.has(candidate_id):
+				continue
+			var candidate := unit_by_id(candidate_id)
+			if candidate != null and candidate.is_alive() and not candidate.done and not _is_inactive_unit(candidate):
+				next_id = candidate_id
+				break
+		if next_id >= 0:
+			active_unit_id = next_id
+			turn_index = maxi(0, turn_order.find(next_id))
+			var next_unit := unit_by_id(next_id)
+			active_team = next_unit.team
+		else:
+			new_round = true
+			_begin_round(true)
+	else:
+		var active := unit_by_id(active_unit_id)
+		if active == null or not active.is_alive():
+			new_round = true
+			_begin_round(true)
+		else:
+			turn_index = maxi(0, turn_order.find(active_unit_id))
+			active_team = active.team
+	return {
+		"removed_ids": removed_ids, "was_active": was_active, "new_round": new_round,
+		"round_number": turn_number, "winner": winner,
+	}
+
+
 func _comes_before(first: TacticsUnit, second: TacticsUnit) -> bool:
 	if first == null:
 		return false

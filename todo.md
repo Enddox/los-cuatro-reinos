@@ -16,7 +16,8 @@ El jugador pidió dejar al GM para el final y pensarlo mejor. Pendiente de dise�
 
 ## Otros pendientes
 
-- Guardado/persistencia de partidas en línea y reconexión de clientes.
+- Guardado/persistencia de partidas en línea y reconexión tras reiniciar la app (la
+  reconexión de la misma sesión cliente durante una pausa por desconexión ya funciona).
 - Invitación sin abrir puertos: UPnP/relay/servidor dedicado headless o código de sala.
 - Nombres de jugador y personajes personalizados en el lobby.
 - **Reclutamiento fuera de batalla**: el jugador decidió que reclutar no ocurra en combate.
