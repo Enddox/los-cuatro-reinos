@@ -8,6 +8,8 @@ signal match_started(snapshot: Dictionary)
 signal snapshot_received(snapshot: Dictionary)
 signal intent_received(peer_id: int, intent: Dictionary)
 signal peer_left(peer_id: int)
+signal player_reconnected(owner_id: int, peer_id: int)
+signal reconnected(owner_id: int, snapshot: Dictionary)
 signal connection_failed(reason: String)
 signal disconnected_from_server(reason: String)
 signal error_message(text: String)
@@ -22,6 +24,11 @@ var in_match: bool = false
 var lobby_players: Dictionary = {}
 var _pending_name: String = ""
 var _signals_connected: bool = false
+var _client_token: String = ""
+var _peer_to_owner: Dictionary = {}
+var _owner_to_peer: Dictionary = {}
+var _player_tokens: Dictionary = {}
+var _disconnected_owners: Dictionary = {}
 
 
 func is_active() -> bool:
@@ -50,6 +57,10 @@ func reset_state() -> void:
 	in_match = false
 	lobby_players.clear()
 	_pending_name = ""
+	_peer_to_owner.clear()
+	_owner_to_peer.clear()
+	_player_tokens.clear()
+	_disconnected_owners.clear()
 
 
 func host_game(port: int, player_name: String = "Anfitrión") -> Error:
@@ -63,6 +74,10 @@ func host_game(port: int, player_name: String = "Anfitrión") -> Error:
 	local_id = 1
 	in_lobby = true
 	in_match = false
+	_peer_to_owner.clear()
+	_owner_to_peer.clear()
+	_player_tokens.clear()
+	_disconnected_owners.clear()
 	lobby_players = {1: {"id": 1, "name": player_name, "race": 0, "unit_class": 0, "host": true}}
 	emit_signal("lobby_updated", lobby_payload())
 	return OK
@@ -74,12 +89,15 @@ func join_game(ip: String, port: int, player_name: String = "") -> Error:
 	var err := peer.create_client(ip, port)
 	if err != OK:
 		return err
+	if _client_token == "":
+		_client_token = "%d-%d-%d" % [Time.get_ticks_usec(), randi(), OS.get_process_id()]
 	multiplayer.multiplayer_peer = peer
 	is_host = false
 	local_id = 0
 	in_lobby = false
 	in_match = false
 	lobby_players.clear()
+	_disconnected_owners.clear()
 	_pending_name = player_name
 	return OK
 
@@ -124,6 +142,7 @@ func start_match(snapshot: Dictionary) -> void:
 		return
 	in_lobby = false
 	in_match = true
+	_disconnected_owners.clear()
 	for id in multiplayer.get_peers():
 		_s2c_match_started.rpc_id(id, snapshot)
 	emit_signal("match_started", snapshot)
@@ -134,6 +153,26 @@ func broadcast_snapshot(snapshot: Dictionary) -> void:
 		return
 	for id in multiplayer.get_peers():
 		_s2c_snapshot.rpc_id(id, snapshot)
+
+
+func send_reconnected(peer_id: int, owner_id: int, snapshot: Dictionary) -> void:
+	if not is_host or not in_match:
+		return
+	_s2c_reconnected.rpc_id(peer_id, owner_id, snapshot)
+
+
+func drop_disconnected_owners(owners: Array) -> void:
+	if not is_host:
+		return
+	for owner_variant in owners:
+		var owner_id := int(owner_variant)
+		_disconnected_owners.erase(owner_id)
+		_player_tokens.erase(owner_id)
+		_owner_to_peer.erase(owner_id)
+		lobby_players.erase(owner_id)
+		for peer_variant in _peer_to_owner.keys():
+			if int(_peer_to_owner[peer_variant]) == owner_id:
+				_peer_to_owner.erase(peer_variant)
 
 
 func leave() -> void:
@@ -154,27 +193,49 @@ func _broadcast_lobby() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _c2s_hello(player_name: String) -> void:
-	if not is_host or not in_lobby:
+func _c2s_hello(player_name: String, token: String) -> void:
+	if not is_host:
 		return
 	var sender := multiplayer.get_remote_sender_id()
-	if lobby_players.has(sender):
+	if in_lobby:
+		if lobby_players.has(sender):
+			return
+		var count: int = lobby_players.size()
+		if count >= AdventureData.MAX_PLAYERS:
+			multiplayer.multiplayer_peer.disconnect_peer(sender)
+			return
+		var display_name := "Jugador %d" % (count + 1)
+		if player_name.strip_edges() != "":
+			display_name = player_name.strip_edges()
+		lobby_players[sender] = {
+			"id": sender,
+			"name": display_name,
+			"race": count % AdventureData.RACES.size(),
+			"unit_class": int(AdventureData.CLASS_ORDER[count % AdventureData.CLASS_ORDER.size()]),
+			"host": false,
+		}
+		_player_tokens[sender] = token
+		_peer_to_owner[sender] = sender
+		_owner_to_peer[sender] = sender
+		_broadcast_lobby()
 		return
-	var count: int = lobby_players.size()
-	if count >= AdventureData.MAX_PLAYERS:
-		multiplayer.multiplayer_peer.disconnect_peer(sender)
+	if in_match:
+		var matched_owner := -1
+		if token != "":
+			for owner_variant in _disconnected_owners.keys():
+				var owner_id := int(owner_variant)
+				if String(_player_tokens.get(owner_id, "")) == token:
+					matched_owner = owner_id
+					break
+		if matched_owner < 0:
+			multiplayer.multiplayer_peer.disconnect_peer(sender)
+			return
+		_disconnected_owners.erase(matched_owner)
+		_peer_to_owner[sender] = matched_owner
+		_owner_to_peer[matched_owner] = sender
+		emit_signal("player_reconnected", matched_owner, sender)
 		return
-	var display_name := "Jugador %d" % (count + 1)
-	if player_name.strip_edges() != "":
-		display_name = player_name.strip_edges()
-	lobby_players[sender] = {
-		"id": sender,
-		"name": display_name,
-		"race": count % AdventureData.RACES.size(),
-		"unit_class": int(AdventureData.CLASS_ORDER[count % AdventureData.CLASS_ORDER.size()]),
-		"host": false,
-	}
-	_broadcast_lobby()
+	multiplayer.multiplayer_peer.disconnect_peer(sender)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -195,7 +256,9 @@ func _c2s_pick(race: int, unit_class: int) -> void:
 func _c2s_intent(intent: Dictionary) -> void:
 	if not is_host or not in_match:
 		return
-	emit_signal("intent_received", multiplayer.get_remote_sender_id(), intent)
+	var sender := multiplayer.get_remote_sender_id()
+	var logical_owner := int(_peer_to_owner.get(sender, sender))
+	emit_signal("intent_received", logical_owner, intent)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -219,31 +282,46 @@ func _s2c_snapshot(snapshot: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _s2c_reconnected(owner_id: int, snapshot: Dictionary) -> void:
+	in_lobby = false
+	in_match = true
+	emit_signal("reconnected", owner_id, snapshot)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _s2c_message(text: String) -> void:
 	emit_signal("error_message", text)
 
 
-func _on_peer_connected(peer_id: int) -> void:
+func _on_peer_connected(_peer_id: int) -> void:
 	if not is_host or not is_active():
 		return
-	if not in_lobby:
-		# A match is running: reject late joiners.
-		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+	# During a match new connections are held until hello: known reconnect tokens resume a
+	# paused slot, unknown/late joiners are disconnected by _c2s_hello.
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	if not is_host or not is_active():
 		return
-	if lobby_players.has(peer_id):
-		lobby_players.erase(peer_id)
-		if in_lobby:
+	var logical_owner := int(_peer_to_owner.get(peer_id, peer_id))
+	_peer_to_owner.erase(peer_id)
+	if int(_owner_to_peer.get(logical_owner, -1)) == peer_id:
+		_owner_to_peer.erase(logical_owner)
+	if in_lobby:
+		if lobby_players.has(logical_owner):
+			lobby_players.erase(logical_owner)
+			_player_tokens.erase(logical_owner)
 			_broadcast_lobby()
-	emit_signal("peer_left", peer_id)
+			emit_signal("peer_left", logical_owner)
+		return
+	if in_match and _player_tokens.has(logical_owner):
+		_disconnected_owners[logical_owner] = true
+		emit_signal("peer_left", logical_owner)
 
 
 func _on_connected_to_server() -> void:
 	local_id = multiplayer.get_unique_id()
-	rpc_id(1, "_c2s_hello", _pending_name)
+	rpc_id(1, "_c2s_hello", _pending_name, _client_token)
 
 
 func _on_connection_failed() -> void:

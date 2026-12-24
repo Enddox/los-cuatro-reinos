@@ -37,6 +37,7 @@ func _run_tests() -> void:
 	_test_adventure_rules()
 	_test_movement_points_rules()
 	_test_initiative_turns()
+	_test_disconnect_rules()
 	_test_enemy_ai()
 	_test_settings_store()
 	_test_gothic_identity()
@@ -865,6 +866,76 @@ func _test_initiative_turns() -> void:
 		if copied == null or copied.initiative != unit.initiative:
 			snap_ok = false
 	_check(snap_ok, "snapshot round-trips initiative, active unit and turn order")
+
+
+func _test_disconnect_rules() -> void:
+	var adv := AdventureGame.new()
+	adv.reset_adventure(4242, [
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+		{"owner_id": 2, "race": AdventureData.Race.ELFO, "unit_class": TacticsGame.UnitClass.MAGE},
+		{"owner_id": 3, "race": AdventureData.Race.ENANO, "unit_class": CS.ARCHER},
+	])
+	var hero1: TacticsUnit = null
+	var hero2: TacticsUnit = null
+	var hero3: TacticsUnit = null
+	var enemies := adv.living_units(TM.RED)
+	for unit in adv.heroes():
+		match unit.owner_id:
+			1: hero1 = unit
+			2: hero2 = unit
+			3: hero3 = unit
+	hero1.initiative = 20
+	hero2.initiative = 15
+	hero3.initiative = 10
+	for index in enemies.size():
+		enemies[index].initiative = 12 - index * 2
+	var spirit := adv.add_unit(TM.BLUE, CS.WARRIOR, 6, 6, 2)
+	AdventureData.apply_stats(spirit, AdventureData.SUMMON_STATS)
+	spirit.kind = TacticsUnit.Kind.SUMMON
+	spirit.label = AdventureData.SUMMON_NAME
+	spirit.initiative = 13
+	adv._begin_round(false)
+	_check(adv.active_unit_id == hero1.id, "disconnect rules setup starts with owner 1 hero")
+	adv.end_turn()
+	_check(adv.active_unit_id == hero2.id, "owner 2 mage is active before disconnecting")
+	var total_before := adv.units.size()
+	var order_before := adv.turn_order.size()
+	var removal: Dictionary = adv.remove_owners_units([2])
+	_check(
+		removal.get("removed_ids", []).has(hero2.id) and (removal.get("removed_ids", []) as Array).has(spirit.id)
+		and (removal.get("removed_ids", []) as Array).size() == 2,
+		"continuing without a player removes the hero and every summon owned by that player"
+	)
+	_check(adv.unit_by_id(hero2.id) == null and adv.unit_by_id(spirit.id) == null, "removed units disappear from the battlefield")
+	_check(adv.units.size() == total_before - 2 and adv.turn_order.size() == order_before - 2, "removed units leave both units and the initiative order")
+	_check(adv.active_unit_id == enemies[0].id and adv.turn_index == adv.turn_order.find(enemies[0].id), "removing the active unit advances to the next surviving initiative unit")
+	_check(not adv.turn_order.has(hero2.id) and not adv.turn_order.has(spirit.id), "removed ids no longer consume turns in the order")
+	var active_before := adv.active_unit_id
+	var removal3: Dictionary = adv.remove_owners_units([3])
+	_check(
+		(removal3.get("removed_ids", []) as Array).has(hero3.id) and adv.unit_by_id(hero3.id) == null
+		and adv.active_unit_id == active_before and not adv.turn_order.has(hero3.id),
+		"removing a non-active player's units keeps the current active unit"
+	)
+	_check(adv.winner == -1 and adv.unit_by_id(hero1.id) != null, "remaining heroes and combat state stay valid after removals")
+	var snap := adv.to_snapshot()
+	var copy := AdventureGame.new()
+	copy.apply_snapshot(snap)
+	_check(
+		copy.unit_by_id(hero2.id) == null and copy.unit_by_id(spirit.id) == null and copy.unit_by_id(hero3.id) == null
+		and copy.active_unit_id == adv.active_unit_id and copy.turn_order == adv.turn_order,
+		"snapshot after removing players carries no removed units or turn slots"
+	)
+
+	var solo := AdventureGame.new()
+	solo.reset_adventure(900, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}])
+	var last_hero: TacticsUnit = solo.heroes()[0]
+	var solo_removal: Dictionary = solo.remove_owners_units([1])
+	_check(
+		(solo_removal.get("removed_ids", []) as Array).has(last_hero.id) and solo.heroes().is_empty()
+		and solo.winner == TM.RED and solo.active_unit_id == -1,
+		"if the last hero leaves, the adventure ends in defeat without leaving a ghost unit"
+	)
 
 
 func _test_enemy_ai() -> void:

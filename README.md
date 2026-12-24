@@ -115,8 +115,13 @@ para reclutamiento fuera de batalla (ver `todo.md`), no aparece en el campo.
    la IA) o `2` (dos jugadores en la misma PC) y selectores de raza y clase para ambos héroes.
 4. Para jugar por Internet hay que permitir el puerto UDP elegido en el router/firewall del
    anfitrión (reenvío de puerto); en la misma red local basta la IP local que muestra la sala.
-5. Si el anfitrión sale o cierra la partida, los clientes vuelven al menú con un aviso. Si un
-   jugador se desconecta a mitad de partida, sus unidades quedan inactivas.
+5. Si el anfitrión sale o cierra la partida, los clientes vuelven al menú con un aviso.
+6. **Desconexiones durante el combate**: si un cliente se desconecta, la partida se pausa
+   automáticamente y se detienen los turnos, timers e IA. El anfitrión elige `SEGUIR ESPERANDO`
+   (la partida sigue en pausa y puede volver a decidir más tarde) o `CONTINUAR SIN EL JUGADOR`
+   (sus héroes e invocaciones se retiran del campo y de la cola de turnos al instante).
+   El cliente puede volver a pulsar `UNIRSE` mientras el anfitrión espera: recupera su lugar y
+   la partida se reanuda automáticamente. Mientras está en pausa nadie puede actuar.
 
 El anfitrión es el servidor autoritativo: valida las intenciones de los clientes y les envía
 el estado completo (snapshot) tras cada acción, con evento para animaciones y sonido, registro
@@ -166,6 +171,9 @@ python tools/generate_gothic_ui.py
 
 # Test de integración en línea (lanza un cliente headless hijo)
 & $godot --headless --path $proj --script res://tests/test_multiplayer.gd
+
+# Test de integración de desconexión, pausa, reconexión y continuar sin jugador
+& $godot --headless --path $proj --script res://tests/test_disconnect.gd
 
 # Exportar para Windows (requiere plantillas de exportación 4.8)
 & $godot --headless --path $proj --export-release "Windows Desktop" build/windows/LosCuatroReinos.exe
@@ -217,6 +225,7 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 - `todo.md`: pendientes acordados, incluido el diseño del Game Master.
 - `tests/test_tactics.gd`: pruebas headless de reglas, aventura, IA, procedural, red básica, audio, animaciones, picking isométrico, identidad visual y flujos de interfaz.
 - `tests/test_multiplayer.gd` y `tests/net_client.gd`: integración en línea real con dos procesos (host + cliente headless).
+- `tests/test_disconnect.gd` y `tests/net_reconnect_client.gd`: integración real de desconexión, pausa, espera, reconexión y retirada de unidades al continuar sin el jugador.
 
 ## Identidad y presentación
 
@@ -244,8 +253,9 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 791 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, snapshot con iniciativa/unidad activa/cola, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica).
+- `test_tactics.gd`: 802 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (36 + 52 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
+- `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
 - Revisión visual en ventana real del menú, sala de espera, aventura local, menú de acciones/submenú Habilidades y PVP local.
@@ -253,6 +263,6 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 ## Pendiente de prueba manual
 
 - Partidas en línea entre dos equipos físicos en LAN/Internet (incluido reenvío de puerto UDP).
-- Partida en línea con 3 o 4 jugadores reales para confirmar la rotación de turnos por iniciativa con personas distintas.
+- Partida en línea con 3 o 4 jugadores reales para confirmar la rotación de turnos por iniciativa con personas distintas y las decisiones de pausa con varios desconectados.
 - Partidas completas PVP y de aventura con ratón y teclado, escuchando música y efectos.
 - Valorar equilibrio de razas/clases, iniciativa, dificultad de la IA y escalado en pantalla completa.
