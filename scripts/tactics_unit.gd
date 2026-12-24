@@ -20,6 +20,7 @@ var col: int = 0
 var done: bool = false
 var move_left: int = 4
 var attacked: bool = false
+var initiative: int = 10
 var owner_id: int = 0
 var race: int = -1
 var kind: int = Kind.TROOP

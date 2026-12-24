@@ -1,7 +1,8 @@
 extends SceneTree
 
 ## Online integration test: this process hosts a match with the real main scene and spawns a
-## headless client process (tests/net_client.gd). Both play through lobby, summon and round 1.
+## headless client process (tests/net_client.gd). Both play through lobby, initiative turns,
+## summon/spirit turns and round 2.
 ## Run: godot --headless --path . --script res://tests/test_multiplayer.gd
 
 const PORT := 17777
@@ -74,12 +75,10 @@ func _run() -> void:
 		if int(id) != 1:
 			client_id = int(id)
 	_check(client_id > 1, "server assigned a peer id to the client")
-	var picked := await _wait_until(
-			func() -> bool:
-				var entry: Dictionary = main._online.lobby_players.get(client_id, {})
-				return int(entry.get("race", -1)) == AdventureData.Race.ELFO and int(entry.get("unit_class", -1)) == TacticsGame.UnitClass.MAGE,
-			12.0
-	)
+	var picked_cond := func() -> bool:
+		var entry: Dictionary = main._online.lobby_players.get(client_id, {})
+		return int(entry.get("race", -1)) == AdventureData.Race.ELFO and int(entry.get("unit_class", -1)) == TacticsGame.UnitClass.MAGE
+	var picked := await _wait_until(picked_cond, 12.0)
 	_check(picked, "host lobby receives the client's Elf Mage pick")
 	_check(main._lobby_players_box.get_child_count() == 2, "lobby lists both players")
 	await create_timer(0.35).timeout
@@ -105,66 +104,87 @@ func _run() -> void:
 	if host_hero == null or client_hero == null:
 		await _finish(main)
 		return
+	_check(main.log_lines.has("Ronda 1 · Por iniciativa"), "host starts on round 1 using initiative order")
+	_check(adv.turn_order.size() == adv.living_units().size(), "host initiative order includes every living unit")
+	var order_sorted := true
+	for index in adv.turn_order.size():
+		var unit := adv.unit_by_id(adv.turn_order[index])
+		if unit == null or not unit.is_alive():
+			order_sorted = false
+		elif index > 0:
+			var prev := adv.unit_by_id(adv.turn_order[index - 1])
+			if prev != null and prev.initiative < unit.initiative:
+				order_sorted = false
+	_check(order_sorted, "host turn order is sorted by initiative")
+	_check(client_hero.initiative == 14 and host_hero.initiative == 10, "host and client heroes carry race/class initiative")
 	main._on_board_square_clicked(client_hero.square_index())
 	_check(main.selected_unit == null, "host cannot command the client's hero")
 
-	# Let the client take its whole first turn first (avoids racing snapshots against input).
-	var client_turn_done := await _wait_until(
-			func() -> bool:
-				var current := main.game as AdventureGame
-				if current == null:
-					return false
-				var any := false
-				var has_spirit := false
-				for unit in current.units:
-					if not unit.is_alive() or unit.owner_id != client_id:
-						continue
-					any = true
-					if unit.kind == TacticsUnit.Kind.SUMMON:
-						has_spirit = true
-					if not unit.done:
-						return false
-				return any and has_spirit,
-			15.0
-	)
-	_check(client_turn_done, "host applies the client's summon, spirit move and wait intents")
+	# Let the client play its Mage turn and its separate Spirit turn (AI turns resolve automatically).
+	var client_done_cond := func() -> bool:
+		var current := main.game as AdventureGame
+		if current == null:
+			return false
+		var any := false
+		var has_spirit := false
+		for unit in current.units:
+			if not unit.is_alive() or unit.owner_id != client_id:
+				continue
+			any = true
+			if unit.kind == TacticsUnit.Kind.SUMMON:
+				has_spirit = true
+			if not unit.done:
+				return false
+		return any and has_spirit
+	var client_turn_done := await _wait_until(client_done_cond, 25.0)
+	_check(client_turn_done, "host applies the client's Mage summon/wait and separate Spirit move/wait intents")
 	_check(main.log_lines.has("Elfo Mago invoca a Espíritu"), "host log records the client's summon")
-	var host_id := host_hero.id
-	main._on_board_square_clicked(host_hero.square_index())
-	var host_selected := main.selected_unit != null and main.selected_unit.id == host_id and main.phase == TacticsMain.Phase.MOVING
-	_check(host_selected, "host selects its own hero")
-	_check(main._action_menu.visible and not main._action_menu_move_button.disabled, "host hero selection opens the action menu with Move enabled")
-	main._action_menu_move_button.pressed.emit()
-	_check(main._action_focus == "move", "host chooses Move from the action menu")
-	var has_moves := main.reachable_tiles.size() >= 1
-	_check(has_moves, "host hero has reachable tiles")
-	if host_selected and has_moves:
-		var destination: int = main.reachable_tiles[0]
-		var dest_row := destination >> 3
-		var dest_col := destination & 7
-		main._on_board_square_clicked(destination)
-		var moved_hero := (main.game as AdventureGame).unit_by_id(host_id)
-		_check(moved_hero != null and moved_hero.row == dest_row and moved_hero.col == dest_col, "host hero moves on the authoritative game")
-		if moved_hero != null and not moved_hero.done:
-			if main._action_menu.visible:
-				main._action_menu_wait_button.pressed.emit()
-			else:
-				main._submit_adventure_action({"type": "wait", "unit_id": host_id})
-		await process_frame
+	_check(main.log_lines.has("Elfo Mago espera") and main.log_lines.has("Espíritu espera"), "host log records separate waits for the mage and the spirit")
+	var host_hero_id := host_hero.id
+	var host_turn_cond := func() -> bool:
+		var current := main.game as AdventureGame
+		return current != null and current.winner == -1 and current.active_unit_id == host_hero_id \
+			and not main._adventure_busy and not main._adventure_enemy_running
+	var host_turn := await _wait_until(host_turn_cond, 20.0)
+	_check(host_turn, "initiative order reaches the host hero's own turn")
+	_check(host_hero.done == false and main.log_lines.has("Ronda 1 · Por iniciativa"), "host hero starts ready while previous units stay finished")
+	if host_turn:
+		main._on_board_square_clicked(host_hero.square_index())
+		var host_selected := main.selected_unit != null and main.selected_unit.id == host_hero_id and main.phase == TacticsMain.Phase.MOVING
+		_check(host_selected, "host selects its own active hero")
+		_check(main._action_menu.visible and not main._action_menu_move_button.disabled, "host hero selection opens the action menu with Move enabled")
+		main._action_menu_move_button.pressed.emit()
+		_check(main._action_focus == "move", "host chooses Move from the action menu")
+		var has_moves := main.reachable_tiles.size() >= 1
+		_check(has_moves, "host hero has reachable tiles")
+		if host_selected and has_moves:
+			var destination: int = main.reachable_tiles[0]
+			var dest_row := destination >> 3
+			var dest_col := destination & 7
+			main._on_board_square_clicked(destination)
+			var moved_hero := (main.game as AdventureGame).unit_by_id(host_hero_id)
+			_check(moved_hero != null and moved_hero.row == dest_row and moved_hero.col == dest_col, "host hero moves on the authoritative game")
+			if moved_hero != null and not moved_hero.done:
+				if main._action_menu.visible:
+					main._action_menu_wait_button.pressed.emit()
+				else:
+					main._submit_adventure_action({"type": "wait", "unit_id": host_hero_id})
+			await process_frame
+			_check(moved_hero != null and moved_hero.done, "host Wait ends only its own active hero turn")
 
-	var round_two := await _wait_until(
-			func() -> bool:
-				var current := main.game as AdventureGame
-				return current != null and current.active_team == TacticsGame.Team.BLUE and current.turn_number >= 3 \
-					and current.winner == -1 and not main._adventure_busy,
-			25.0
-	)
-	_check(round_two, "host resolves the enemy AI phase and returns to round 2")
-	_check(main.log_lines.has("Ronda 1 · Enemigos") and main.log_lines.has("Ronda 2 · Héroes"), "host log covers enemy phase and round 2")
-	_check(main._mode_label.text.contains("RONDA 2") and main._turn_banner.text == "TURNO DE LOS HÉROES", "host HUD and banner show round 2")
+	var host_round_cond := func() -> bool:
+		var current := main.game as AdventureGame
+		return current != null and current.round_number() >= 2 and current.winner == -1 \
+			and not main._adventure_busy and current.active_unit() != null and current.active_unit().owner_id > 0
+	var host_round_two_ready := await _wait_until(host_round_cond, 25.0)
+	_check(host_round_two_ready, "host resolves remaining AI turns and reaches round 2")
+	_check(main.log_lines.has("Ronda 2 · Por iniciativa"), "host log announces round 2 initiative")
+	_check(main._mode_label.text.contains("RONDA 2") and main._turn_banner.text.contains("TURNO DE"), "host HUD and banner show the active unit of round 2")
+	var refreshed_host := (main.game as AdventureGame).unit_by_id(host_hero_id)
+	_check(refreshed_host != null and not refreshed_host.done and not refreshed_host.attacked and refreshed_host.move_left == refreshed_host.move_range, "host hero is refreshed at the start of round 2")
 
-	# Wait until the client confirms it received round 2 before closing the server.
-	var client_saw_round_two := await _wait_until(func() -> bool: return FileAccess.file_exists(_result_path + ".round2"), 15.0)
+	# Wait until the client confirms it received round 2 and its refreshed turn before closing the server.
+	var client_saw_round_two := await _wait_until(func() -> bool: return FileAccess.file_exists(_result_path + ".round2"), 20.0)
 	_check(client_saw_round_two, "client acknowledges round 2 before the host closes")
 	main._on_main_menu_pressed()
 	await process_frame

@@ -36,6 +36,7 @@ func _run_tests() -> void:
 	_test_procedural_generation()
 	_test_adventure_rules()
 	_test_movement_points_rules()
+	_test_initiative_turns()
 	_test_enemy_ai()
 	_test_settings_store()
 	_test_gothic_identity()
@@ -346,6 +347,17 @@ func _test_adventure_data() -> void:
 	_check(
 		AdventureData.hero_label(AdventureData.Race.ELFO, TacticsGame.UnitClass.ARCHER) == "Elfo Arquero",
 		"hero label combines race and class names"
+	)
+	_check(
+		int(AdventureData.hero_stats(AdventureData.Race.ELFO, TacticsGame.UnitClass.ARCHER)["initiative"]) == 16
+		and int(AdventureData.hero_stats(AdventureData.Race.HUMANO, TacticsGame.UnitClass.WARRIOR)["initiative"]) == 11
+		and int(AdventureData.hero_stats(AdventureData.Race.ENANO, TacticsGame.UnitClass.MAGE)["initiative"]) == 12
+		and int(AdventureData.hero_stats(AdventureData.Race.ORCO, TacticsGame.UnitClass.WARRIOR)["initiative"]) == 9,
+		"initiative combines class base value and race modifier"
+	)
+	_check(
+		int(AdventureData.SUMMON_STATS["initiative"]) == 13 and int(AdventureData.MERCENARY_STATS["initiative"]) == 11,
+		"summons and reserved mercenaries have their own initiative values"
 	)
 	_check(AdventureData.MAX_SUMMONS_PER_OWNER == 2, "summon cap is two spirits per owner")
 
@@ -728,6 +740,133 @@ func _test_movement_points_rules() -> void:
 	_check(hero2.move_left == hero2.move_range and not hero2.attacked and not hero2.done, "new round restores movement points and attack action")
 
 
+func _test_initiative_turns() -> void:
+	var adv := AdventureGame.new()
+	adv.reset_adventure(4242, [
+		{"owner_id": 1, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
+		{"owner_id": 2, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+		{"owner_id": 3, "race": AdventureData.Race.ENANO, "unit_class": TacticsGame.UnitClass.MAGE},
+	])
+	var living := adv.living_units()
+	_check(adv.round_number() == 1 and adv.turn_order.size() == living.size(), "initiative round includes every living unit")
+	var order_ok := true
+	var seen: Array[int] = []
+	for index in adv.turn_order.size():
+		var unit := adv.unit_by_id(adv.turn_order[index])
+		if unit == null or not unit.is_alive() or seen.has(unit.id):
+			order_ok = false
+		else:
+			seen.append(unit.id)
+		if index > 0:
+			var prev := adv.unit_by_id(adv.turn_order[index - 1])
+			if prev != null and unit != null and prev.initiative < unit.initiative:
+				order_ok = false
+	_check(order_ok, "turn order is sorted by initiative descending with every unit once")
+	_check(adv.active_unit_id == adv.turn_order[0] and adv.active_unit() != null, "first initiative unit starts active")
+	var total := adv.turn_order.size()
+	var acted_ok := true
+	var advanced_ids: Array[int] = []
+	for index in total:
+		var active_before := adv.active_unit()
+		if active_before == null or active_before.done:
+			acted_ok = false
+			break
+		advanced_ids.append(active_before.id)
+		adv.end_turn()
+		if index < total - 1 and not active_before.done:
+			acted_ok = false
+	_check(acted_ok and advanced_ids.size() == total, "each unit acts exactly once per round through its own turn")
+	_check(adv.round_number() == 2, "after every unit acts once the round advances")
+	_check(adv.turn_order.size() == total and adv.active_unit_id == adv.turn_order[0], "new round rebuilds the initiative order")
+	var refreshed := true
+	for unit in adv.units:
+		if unit.is_alive() and (unit.done or unit.attacked or unit.move_left != unit.move_range):
+			refreshed = false
+	_check(refreshed, "new round refreshes every living unit's movement and action")
+
+	# A 3-player party: finishing one player's active unit must not end another player's unit.
+	var trio := AdventureGame.new()
+	trio.reset_adventure(999, [
+		{"owner_id": 1, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
+		{"owner_id": 2, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+		{"owner_id": 3, "race": AdventureData.Race.ENANO, "unit_class": TacticsGame.UnitClass.MAGE},
+	])
+	for unit in trio.units:
+		if unit.team == TM.RED:
+			unit.initiative = 1
+	trio._begin_round(false)
+	var first := trio.active_unit()
+	_check(first != null and first.owner_id == 1 and first.label == "Elfo Arquero", "3-player party starts with fastest hero (Elf Archer 16)")
+	trio.end_turn()
+	var other_players_ready := true
+	for unit in trio.units:
+		if unit.is_alive() and unit.owner_id > 1 and unit.done:
+			other_players_ready = false
+	_check(first.done and other_players_ready, "ending player 1's unit does not finish other players' units")
+	var next_hero := trio.active_unit()
+	_check(next_hero != null and next_hero.owner_id == 3 and next_hero.label == "Enano Mago", "next human hero follows initiative order (12 before 11)")
+	trio.end_turn()
+	var third_hero := trio.active_unit()
+	_check(third_hero != null and third_hero.owner_id == 2, "third human hero acts after its own initiative slot")
+	trio.end_turn()
+	_check(third_hero.done and trio.active_unit() != null and trio.active_unit().team == TM.RED, "ending the last hero lets the enemies act")
+	var enemy_turns := 0
+	while trio.active_unit() != null and trio.active_unit().team == TM.RED and enemy_turns < 2:
+		enemy_turns += 1
+		trio.end_turn()
+	if trio.active_unit() != null and trio.active_unit().team == TM.RED:
+		enemy_turns += 1
+	_check(third_hero.done and enemy_turns == 3, "all three enemies get individual turns after the heroes in initiative order")
+	trio.end_turn()
+	_check(trio.round_number() == 2 and trio.active_unit() != null and trio.active_unit().team == TM.BLUE, "round wraps after every enemy acted")
+
+	# Summons join the turn order with their own initiative and act separately.
+	var mage_adv := AdventureGame.new()
+	mage_adv.reset_adventure(602, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": TacticsGame.UnitClass.MAGE}])
+	var mage_hero: TacticsUnit = null
+	var mage_enemies := mage_adv.living_units(TM.RED)
+	for unit in mage_adv.units:
+		if not unit.is_alive():
+			continue
+		if unit.team == TM.BLUE:
+			mage_hero = unit
+			unit.initiative = 20
+		elif unit == mage_enemies[0]:
+			unit.initiative = 15
+		else:
+			unit.initiative = 5
+	mage_adv._begin_round(false)
+	_check(mage_adv.active_unit_id == mage_hero.id and mage_adv.turn_order.size() == 3, "controlled initiative setup starts with the Mage")
+	var mage_tile: int = mage_adv.summon_tiles(mage_hero)[0]
+	var spirit := mage_adv.summon_spirit(mage_hero, mage_tile >> 3, mage_tile & 7)
+	_check(
+		spirit != null and spirit.initiative == 13 and mage_adv.turn_order.has(spirit.id),
+		"summoned spirit carries its initiative and joins the turn order"
+	)
+	_check(
+		spirit != null and mage_adv.turn_order.find(spirit.id) == 2,
+		"new spirit is queued after not-yet-acted units with higher initiative (20, 15, 13, 5)"
+	)
+	_check(spirit != null and not spirit.done and mage_adv.active_unit_id == mage_hero.id, "summon does not steal the caster's current turn")
+	mage_adv.end_turn()
+	_check(mage_adv.active_unit_id == mage_enemies[0].id, "higher initiative enemy acts before the newly summoned spirit")
+	mage_adv.end_turn()
+	_check(mage_adv.active_unit_id == spirit.id and not spirit.done, "summoned spirit receives its own separate turn")
+	_check(mage_hero.done and mage_enemies[0].done, "previously finished units stay finished while the spirit acts")
+	mage_adv.end_turn()
+	_check(mage_adv.active_unit_id == mage_enemies[1].id, "lower initiative enemy acts after the spirit turn")
+	var snap := mage_adv.to_snapshot()
+	var copy := AdventureGame.new()
+	copy.apply_snapshot(snap)
+	var snap_ok := copy.active_unit_id == mage_adv.active_unit_id and copy.turn_order == mage_adv.turn_order \
+		and copy.turn_index == mage_adv.turn_index and copy.round_number() == mage_adv.round_number()
+	for unit in mage_adv.units:
+		var copied := copy.unit_by_id(unit.id)
+		if copied == null or copied.initiative != unit.initiative:
+			snap_ok = false
+	_check(snap_ok, "snapshot round-trips initiative, active unit and turn order")
+
+
 func _test_enemy_ai() -> void:
 	var game := AdventureGame.new()
 	game.reset_adventure(77, [
@@ -882,11 +1021,14 @@ func _test_adventure_local_flow() -> void:
 	_check(main.game is AdventureGame, "adventure match uses AdventureGame rules")
 	var adv := main.game as AdventureGame
 	_check(adv.map_seed == 20261223, "local adventure uses the configured procedural seed")
-	_check(main.log_lines.has("Ronda 1 · Héroes") and main.log_lines.has("Campo procedural · semilla 20261223"), "adventure log announces round and seed")
+	_check(main.log_lines.has("Ronda 1 · Por iniciativa") and main.log_lines.has("Campo procedural · semilla 20261223"), "adventure log announces round and seed")
 	_check(main.log_lines.has("Compañero controlado por la IA: Elfo Arquero."), "adventure log announces the AI companion")
-	_check(main._turn_banner.text == "TURNO DE LOS HÉROES", "adventure turn banner announces the heroes")
+	var order_logged := false
+	for line in main.log_lines:
+		if line.begins_with("Orden: ") and line.contains("INIC "):
+			order_logged = true
+	_check(order_logged, "adventure log lists the initiative order")
 	_check(main._mode_label.text.contains("RONDA 1") and main._mode_label.text.contains("AVENTURA LOCAL"), "HUD shows local adventure round")
-	_check(main._status_label.text == "Tu turno", "HUD says it is the player's turn")
 	_check(adv.heroes().size() == 2 and adv.living_units(TM.RED).size() == 2, "local 1-player demo is a 2v2 encounter")
 	var hero: TacticsUnit = null
 	var companion: TacticsUnit = null
@@ -899,7 +1041,14 @@ func _test_adventure_local_flow() -> void:
 	_check(hero.max_hp == 12 and hero.atk == 9 and hero.def == 0 and hero.max_range == 2, "Elf Mage hero carries race and class stats")
 	_check(hero.move_left == 4 and not hero.attacked, "hero starts with full movement points and attack available")
 	_check(companion != null and companion.label == "Elfo Arquero", "AI companion hero is created as the second party member")
+	# Faster AI units act first on their own initiative turns; wait for the player's hero turn.
+	var human_active := await _wait_for_human_active(main, 1, 8.0)
+	_check(human_active != null and human_active.id == hero.id, "initiative order reaches the human Mage turn")
+	_check(main._turn_banner.text == "TURNO DE ELFO MAGO", "turn banner announces the active unit")
+	_check(main._status_label.text.contains("Tu turno") and main._status_label.text.contains("Elfo Mago"), "HUD says it is the player's hero turn")
+	_check(main._end_turn_button.text == "ESPERAR UNIDAD" and not main._end_turn_button.disabled, "adventure HUD offers per-unit Wait instead of team End Turn")
 	_check(main._info_title.text == "TU HÉROE" and main._info_body.text.contains("Elfo Mago") and main._info_body.text.contains("Compañero IA: Elfo Arquero"), "info panel summarises the hero and the AI companion")
+	_check(main._info_body.text.contains("Unidad activa: Elfo Mago"), "info panel shows the active unit")
 
 	# Select the mage: the action menu opens near the unit and highlights wait for a choice.
 	await _click_board_view(main, hero.row, hero.col)
@@ -940,70 +1089,73 @@ func _test_adventure_local_flow() -> void:
 	_check(main._action_menu_abilities_button.disabled and not main._action_menu_move_button.disabled, "after using the ability Habilidades is disabled while Move remains available")
 	_check(main._action_menu_attack_button.disabled and main._action_menu_move_button.text == "MOVER (4)", "after summoning, Attack is disabled and the remaining movement is shown")
 
-	# Select the spirit, choose Move in the menu, and spend part of its movement.
+	# Summoned spirits wait for their own initiative turn and cannot be commanded out of turn.
+	_check(spirit != null and adv.turn_order.has(spirit.id) and spirit.initiative == int(AdventureData.SUMMON_STATS["initiative"]), "summoned spirit joins the turn order with its own initiative")
+	_check(adv.active_unit_id == hero.id and adv.turn_order.find(spirit.id) > adv.turn_index, "summoned spirit is scheduled for a later separate turn")
 	await _click_board_view(main, spirit.row, spirit.col)
-	_check(main.selected_unit != null and main.selected_unit.id == spirit.id and main._action_menu.visible, "clicking the spirit switches selection to it")
-	_check(main._action_menu_move_button.text == "MOVER (4)", "spirit menu shows its movement points")
-	main._action_menu_move_button.pressed.emit()
-	await process_frame
-	_check(main._action_focus == "move" and main.board_view.reachable_tiles == main.reachable_tiles and not main.reachable_tiles.is_empty(), "choosing Move highlights reachable tiles")
-	_check(main.board_view.summon_tiles.is_empty(), "only movement tiles are highlighted in move mode")
-	var enemy_positions: Dictionary = {}
-	for enemy in adv.living_units(TM.RED):
-		enemy_positions[enemy.id] = Vector2i(enemy.row, enemy.col)
-	var spirit_move: int = main.reachable_tiles[0]
-	var chosen_cost := 99
-	for square_variant in main.reachable_tiles:
-		var square := int(square_variant)
-		var cost := adv.move_cost_to(spirit, square >> 3, square & 7)
-		if cost < chosen_cost:
-			chosen_cost = cost
-			spirit_move = square
-	await _click_board_view(main, spirit_move >> 3, spirit_move & 7)
-	await process_frame
-	_check(spirit.row == (spirit_move >> 3) and spirit.col == (spirit_move & 7), "spirit moves to the chosen reachable tile")
-	_check(spirit.move_left == spirit.move_range - chosen_cost and chosen_cost >= 1, "moving spends the path cost in movement points")
-	_check(not spirit.done and main.selected_unit != null and main.selected_unit.id == spirit.id and main._action_menu.visible, "spirit stays selected with the action menu after moving")
-
-	# Wait with the spirit; the mage still has movement left so the turn keeps going.
-	main._action_menu_wait_button.pressed.emit()
-	await process_frame
-	_check(spirit.done and main.selected_unit == null and not main._action_menu.visible, "Wait finishes the spirit and closes the menu")
-	_check(not main._adventure_busy and adv.human_side_has_actions(), "party turn continues while the mage still has movement points")
+	_check(main.selected_unit == null and main._info_title.text == "AVISO" and main._info_body.text.contains("No es el turno"), "summoned spirit cannot be commanded during the mage's turn")
 	await _click_board_view(main, hero.row, hero.col)
-	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "hero can be selected again to spend remaining movement")
-	_check(main._action_menu_attack_button.disabled and main._action_menu_abilities_button.disabled and not main._action_menu_move_button.disabled, "after using the action only Move and Wait remain")
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "mage can be selected again with remaining movement")
+	_check(main._action_menu_attack_button.disabled and main._action_menu_abilities_button.disabled and not main._action_menu_move_button.disabled, "after the ability only Move and Wait remain")
 	main._action_menu_wait_button.pressed.emit()
 	await process_frame
-	_check(hero.done and main._adventure_busy, "waiting with the last ready hero hands the turn to the AI companion and enemies")
+	_check(hero.done and main.selected_unit == null and not main._action_menu.visible, "Wait ends only the active mage turn and closes the menu")
 
-	var waited := 0.0
-	while (adv.active_team != TM.BLUE or adv.turn_number < 3 or main._adventure_busy) and waited < 8.0:
-		await create_timer(0.03).timeout
-		waited += 0.03
-	_check(adv.active_team == TM.BLUE and adv.turn_number == 3 and not main._adventure_busy, "AI companion and enemy phases resolve automatically into round 2")
-	_check(main.log_lines.has("Ronda 1 · Enemigos") and main.log_lines.has("Ronda 2 · Héroes"), "companion/enemy phase and next hero round are logged")
+	# AI units between the mage and the spirit resolve automatically; the spirit gets its own turn.
+	var spirit_turn := await _wait_for_active_unit(main, spirit.id, 10.0)
+	_check(spirit_turn != null and spirit_turn.id == spirit.id, "summoned spirit receives its own separate turn in initiative order")
+	if spirit_turn != null:
+		_check(hero.done, "the finished mage does not act again during the spirit turn")
+		await _click_board_view(main, spirit.row, spirit.col)
+		_check(main.selected_unit != null and main.selected_unit.id == spirit.id and main._action_menu.visible, "spirit can be selected when its own turn arrives")
+		_check(main._action_menu_move_button.text == "MOVER (4)", "spirit menu shows its movement points")
+		main._action_menu_move_button.pressed.emit()
+		await process_frame
+		_check(main._action_focus == "move" and main.board_view.reachable_tiles == main.reachable_tiles and not main.reachable_tiles.is_empty(), "choosing Move highlights the spirit's reachable tiles")
+		_check(main.board_view.summon_tiles.is_empty(), "only movement tiles are highlighted in move mode")
+		var spirit_move: int = main.reachable_tiles[0]
+		var chosen_cost := 99
+		for square_variant in main.reachable_tiles:
+			var square := int(square_variant)
+			var cost := adv.move_cost_to(spirit, square >> 3, square & 7)
+			if cost < chosen_cost:
+				chosen_cost = cost
+				spirit_move = square
+		await _click_board_view(main, spirit_move >> 3, spirit_move & 7)
+		await process_frame
+		_check(spirit.row == (spirit_move >> 3) and spirit.col == (spirit_move & 7), "spirit moves to the chosen reachable tile")
+		_check(spirit.move_left == spirit.move_range - chosen_cost and chosen_cost >= 1, "moving spends the path cost in movement points")
+		_check(not spirit.done and main.selected_unit != null and main.selected_unit.id == spirit.id and main._action_menu.visible, "spirit stays selected with the action menu after moving")
+		main._action_menu_wait_button.pressed.emit()
+		await process_frame
+		_check(spirit.done and main.selected_unit == null and not main._action_menu.visible, "Wait finishes the spirit on its own turn")
+
+	var enemy_labels: Array[String] = []
+	for enemy in adv.living_units(TM.RED):
+		enemy_labels.append(_unit_label_for_log(enemy))
+	var round_two_human := await _wait_for_round_human(main, 2, 12.0)
+	_check(round_two_human != null, "AI companion and enemies resolve their own initiative turns into round 2")
+	_check(adv.round_number() >= 2 and main.log_lines.has("Ronda 2 · Por iniciativa"), "round 2 is reached and announced in the log")
 	_check(main._mode_label.text.contains("RONDA 2"), "HUD advances to round 2")
 	_check(not hero.done and hero.move_left == hero.move_range and not hero.attacked, "hero is ready again on round 2 with restored movement points")
+	if spirit != null and spirit.is_alive():
+		_check(not spirit.done and spirit.move_left == spirit.move_range and not spirit.attacked, "summoned spirit is reset for round 2")
 	var companion_acted := false
 	for line in main.log_lines:
 		if line.begins_with("Elfo Arquero"):
 			companion_acted = true
-	_check(companion_acted, "AI companion took its own action during its phase")
+	_check(companion_acted, "AI companion took its own action on its initiative turn")
 	var enemies_acted := false
-	for enemy in adv.living_units(TM.RED):
-		var before: Vector2i = enemy_positions.get(enemy.id, Vector2i(enemy.row, enemy.col))
-		if before != Vector2i(enemy.row, enemy.col):
-			enemies_acted = true
-	for line in main.log_lines:
-		if line.contains("Enemigos") or line.contains("ataca a"):
-			enemies_acted = true
-	_check(enemies_acted, "enemies moved or attacked during their phase")
+	for label in enemy_labels:
+		for line in main.log_lines:
+			if line.begins_with(label) and (line.contains(" se mueve") or line.contains(" ataca a ") or line.contains(" derrota a ") or line.contains(" espera")):
+				enemies_acted = true
+	_check(enemies_acted, "enemies acted on their own initiative turns")
 	var owned_ready := adv.owned_units(1).size() >= 1
 	for unit in adv.owned_units(1):
 		if unit.done:
 			owned_ready = false
-	_check(owned_ready, "owned units are ready again on round 2")
+	_check(owned_ready, "owned units are ready on their round 2 initiative turns")
 
 	# Pause overlay and local adventure restart keep the mode.
 	main._menu_button.pressed.emit()
@@ -1015,7 +1167,7 @@ func _test_adventure_local_flow() -> void:
 	await process_frame
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE, "restart stays in local adventure")
-	_check(main.game is AdventureGame and (main.game as AdventureGame).turn_number == 1 and main.log_lines.has("Ronda 1 · Héroes"), "restart creates a fresh adventure round")
+	_check(main.game is AdventureGame and (main.game as AdventureGame).turn_number == 1 and main.log_lines.has("Ronda 1 · Por iniciativa"), "restart creates a fresh adventure round")
 	_check((main.game as AdventureGame).heroes().size() == 2, "restart keeps both the hero and the AI companion")
 
 	# Return to menu restores the PVP game object and closes overlays.
@@ -1079,16 +1231,19 @@ func _test_adventure_local_modes_flow() -> void:
 	_check(human_hero != null and human_hero.label == "Humano Guerrero", "player hero uses the selected race and class")
 	_check(ai_hero != null and ai_hero.label == "Elfo Arquero", "companion hero is AI controlled")
 	_check(adv.human_side_has_actions() and adv.ai_ally_has_actions(), "both the human hero and the AI companion have actions")
-	_check(not main._adventure_busy, "round 1 starts ready for the player")
+	var human_active := await _wait_for_human_active(main, 1, 8.0)
+	_check(human_active != null and human_active.id == human_hero.id, "player hero gets its own initiative turn")
+	_check(not main._adventure_busy, "human turn is ready for the player")
 	main._on_board_square_clicked(ai_hero.square_index())
 	await process_frame
 	_check(main.selected_unit == null and not main._action_menu.visible, "player cannot select the AI companion hero")
 	_check(main._info_title.text == "AVISO" and main._info_body.text.contains("IA"), "clicking the AI companion explains that the AI controls it")
 	var human_id := human_hero.id
 	main._on_board_square_clicked(human_hero.square_index())
-	_check(main.selected_unit != null and main.selected_unit.id == human_id and main._action_menu.visible, "human hero selection opens the action menu on round 1")
+	_check(main.selected_unit != null and main.selected_unit.id == human_id and main._action_menu.visible, "human hero selection opens the action menu on its turn")
 	main._action_menu_move_button.pressed.emit()
 	_check(main._action_focus == "move" and main.reachable_tiles.size() >= 1, "choosing Move shows reachable tiles for the human hero")
+	var human_round2: TacticsUnit = null
 	if main.reachable_tiles.size() >= 1:
 		var destination: int = main.reachable_tiles[0]
 		var best_cost := 99
@@ -1102,34 +1257,23 @@ func _test_adventure_local_modes_flow() -> void:
 		if main.selected_unit != null and main.selected_unit.id == human_id and main._action_menu.visible:
 			_check(main._adventure_busy == false and not human_hero.done, "hero stays active after spending part of its movement")
 			main._action_menu_wait_button.pressed.emit()
-		_check(main._adventure_busy, "after the human hero acts the AI companion phase is scheduled")
-		var reached_round2 := await _wait_until_main(
-				main,
-				func() -> bool:
-					var current := main.game as AdventureGame
-					return current != null and current.active_team == TM.BLUE and current.turn_number >= 3 \
-						and main._adventure_busy == false and current.winner == -1,
-				10.0
-		)
-		_check(reached_round2, "AI companion and enemy phases resolve into round 2")
+		_check(human_hero.done, "Wait ends the active hero turn")
+		human_round2 = await _wait_for_round_human(main, 2, 10.0)
+		_check(human_round2 != null, "AI companion and enemy turns resolve into round 2")
 		var companion_acted := false
 		for line in main.log_lines:
 			if line.begins_with("Elfo Arquero"):
 				companion_acted = true
-		_check(companion_acted, "AI companion takes its own action during the ally phase")
-	# Manual end turn also goes through the AI companion before the enemies.
-	main._end_turn_button.pressed.emit()
-	_check(main._adventure_busy, "manual end turn schedules the AI companion phase")
-	var turn_before := (main.game as AdventureGame).turn_number
-	var reached_round3 := await _wait_until_main(
-			main,
-			func() -> bool:
-				var current := main.game as AdventureGame
-				return current != null and current.active_team == TM.BLUE and current.turn_number >= turn_before + 2 \
-					and main._adventure_busy == false and current.winner == -1,
-			10.0
-	)
-	_check(reached_round3, "manual end turn with AI companion resolves into the next hero round")
+		_check(companion_acted, "AI companion takes its own action on its initiative turn")
+	# Manual end turn ends only the active hero unit; the companion and enemies keep their own turns.
+	if human_round2 != null:
+		main._end_turn_button.pressed.emit()
+		await process_frame
+		_check(human_hero.done, "PASAR UNIDAD ends only the active unit turn")
+		_check(not adv.ai_ally_has_actions() or adv.active_unit_id != human_hero.id, "the finished hero does not keep the turn")
+		var human_round3 := await _wait_for_round_human(main, 3, 10.0)
+		_check(human_round3 != null and human_round3.id == human_hero.id, "manual wait resolves through the other initiative turns into round 3")
+		_check(not human_hero.done and human_hero.move_left == human_hero.move_range and not human_hero.attacked, "hero starts round 3 refreshed")
 	main._on_main_menu_pressed()
 	await process_frame
 
@@ -1160,56 +1304,63 @@ func _test_adventure_local_modes_flow() -> void:
 	_check(hero1 != null and hero1.label == "Humano Guerrero", "player 1 hero is owned by player 1")
 	_check(hero2 != null and hero2.label == "Elfo Mago", "player 2 hero uses the second slot race and class")
 	_check(not adv.ai_ally_has_actions(), "local 2-player match has no AI companion")
-	_check(main.log_lines.has("Ronda 1 · Héroes") and main._info_body.text.contains("Elfo Mago"), "local 2-player HUD lists both local heroes")
-	var hero1_id := hero1.id
-	var hero2_id := hero2.id
-	main._on_board_square_clicked(hero2.square_index())
-	_check(main.selected_unit != null and main.selected_unit.id == hero2_id and main._action_menu.visible, "player 2 hero is selectable on the same PC and opens the menu")
+	_check(main.log_lines.has("Ronda 1 · Por iniciativa") and main._info_body.text.contains("Elfo Mago"), "local 2-player HUD lists both local heroes")
+	_check(hero2.initiative > hero1.initiative and hero2.initiative == 14 and hero1.initiative == 11, "local heroes have race/class initiative values")
+	var first_human := await _wait_for_human_active(main, -1, 8.0)
+	_check(first_human != null and first_human.id == hero2.id, "faster local hero (Elfo Mago) acts first by initiative")
+	var first_id := first_human.id if first_human != null else hero2.id
+	var other_hero: TacticsUnit = hero1 if first_id == hero2.id else hero2
+	var started_with := first_human if first_human != null else hero2
+	_check(started_with.move_left == started_with.move_range and not started_with.attacked, "active local hero starts with full movement and action")
+	# The other local player's hero cannot be commanded out of turn.
+	main._on_board_square_clicked(other_hero.square_index())
+	await process_frame
+	_check(main.selected_unit == null and not main._action_menu.visible, "the other local hero cannot be selected out of initiative order")
+	_check(main._info_title.text == "AVISO" and main._info_body.text.contains("No es el turno"), "out-of-turn local hero click explains turn order")
+	main._on_board_square_clicked(started_with.square_index())
+	_check(main.selected_unit != null and main.selected_unit.id == first_id and main._action_menu.visible, "active local hero is selectable on the same PC and opens the menu")
 	main._action_menu_move_button.pressed.emit()
-	_check(main._action_focus == "move" and main.reachable_tiles.size() >= 1, "player 2 hero can choose Move")
+	_check(main._action_focus == "move" and main.reachable_tiles.size() >= 1, "active local hero can choose Move")
 	if main.reachable_tiles.size() >= 1:
-		var d2 := int(main.reachable_tiles[0])
-		var best2 := 99
+		var d_first := int(main.reachable_tiles[0])
+		var best_first := 99
 		for square_variant in main.reachable_tiles:
 			var square := int(square_variant)
-			var cost := adv.move_cost_to(hero2, square >> 3, square & 7)
-			if cost < best2:
-				best2 = cost
-				d2 = square
-		main._on_board_square_clicked(d2)
-		if main.selected_unit != null and main.selected_unit.id == hero2_id and main._action_menu.visible:
+			var cost := adv.move_cost_to(started_with, square >> 3, square & 7)
+			if cost < best_first:
+				best_first = cost
+				d_first = square
+		main._on_board_square_clicked(d_first)
+		if main.selected_unit != null and main.selected_unit.id == first_id and main._action_menu.visible:
 			main._action_menu_wait_button.pressed.emit()
-		_check(not main._adventure_busy and adv.human_side_has_actions(), "turn stays with the heroes while player 1 still has actions")
-		main._on_board_square_clicked(hero1.square_index())
-		_check(main.selected_unit != null and main.selected_unit.id == hero1_id and main._action_menu.visible, "player 1 hero is selectable after player 2 acted")
-		main._action_menu_move_button.pressed.emit()
-		if main.reachable_tiles.size() >= 1:
-			var d1 := int(main.reachable_tiles[0])
-			var best1 := 99
-			for square_variant in main.reachable_tiles:
-				var square := int(square_variant)
-				var cost := adv.move_cost_to(hero1, square >> 3, square & 7)
-				if cost < best1:
-					best1 = cost
-					d1 = square
-			main._on_board_square_clicked(d1)
-			if main.selected_unit != null and main.selected_unit.id == hero1_id and main._action_menu.visible:
-				main._action_menu_wait_button.pressed.emit()
-			_check(main._adventure_busy, "enemy phase starts once both local players acted")
-			var round_two := await _wait_until_main(
-					main,
-					func() -> bool:
-						var current := main.game as AdventureGame
-						return current != null and current.active_team == TM.BLUE and current.turn_number >= 3 \
-							and main._adventure_busy == false and current.winner == -1,
-					10.0
-			)
-			_check(round_two, "local 2-player enemy phase resolves into round 2")
-			var ready_ok := (main.game as AdventureGame).heroes().size() >= 1
-			for unit in (main.game as AdventureGame).heroes():
-				if unit.done or unit.attacked or unit.move_left != unit.move_range:
-					ready_ok = false
-			_check(ready_ok, "living local heroes are ready again on round 2 with restored movement points")
+		_check(started_with.done, "first local hero finishes its own turn")
+		var second_human := await _wait_for_human_active(main, -1, 8.0)
+		_check(second_human != null and second_human.id == other_hero.id, "next local human unit gets its own initiative turn")
+		_check(started_with.done and not second_human.done, "finishing one player's unit does not finish the other player's unit")
+		if second_human != null:
+			main._on_board_square_clicked(second_human.square_index())
+			_check(main.selected_unit != null and main.selected_unit.id == second_human.id and main._action_menu.visible, "second local hero becomes selectable on its own turn")
+			main._action_menu_move_button.pressed.emit()
+			if main.reachable_tiles.size() >= 1:
+				var d_second := int(main.reachable_tiles[0])
+				var best_second := 99
+				for square_variant in main.reachable_tiles:
+					var square := int(square_variant)
+					var cost := adv.move_cost_to(second_human, square >> 3, square & 7)
+					if cost < best_second:
+						best_second = cost
+						d_second = square
+				main._on_board_square_clicked(d_second)
+				if main.selected_unit != null and main.selected_unit.id == second_human.id and main._action_menu.visible:
+					main._action_menu_wait_button.pressed.emit()
+				_check(second_human.done, "second local hero finishes its own turn")
+				var round_two_human := await _wait_for_round_human(main, 2, 12.0)
+				_check(round_two_human != null, "AI turns resolve into round 2 for local 2-player")
+				var ready_ok := (main.game as AdventureGame).heroes().size() >= 1
+				for unit in (main.game as AdventureGame).heroes():
+					if unit.done or unit.attacked or unit.move_left != unit.move_range:
+						ready_ok = false
+				_check(ready_ok, "living local heroes are ready again on round 2 with restored movement points")
 
 	main.queue_free()
 	await create_timer(0.25).timeout
@@ -1234,6 +1385,7 @@ func _test_adventure_movement_points_flow() -> void:
 	main._menu_adventure_button.pressed.emit()
 	await process_frame
 	main._lobby_start_button.pressed.emit()
+	main._cancel_adventure_flow()
 	await process_frame
 	await process_frame
 	var adv := main.game as AdventureGame
@@ -1267,21 +1419,20 @@ func _test_adventure_movement_points_flow() -> void:
 	hero.move_left = 4
 	hero.attacked = false
 	hero.done = false
-	main._clear_selection()
-	main._sync_board()
-	main._update_ui()
+	_prepare_local_adventure(main, hero, [hero.id, enemy.id])
 	_check(hero.move_left == 4 and not hero.attacked and not hero.done, "hero starts with four movement points and attack available")
+	_check(adv.active_unit_id == hero.id, "hero is the active initiative unit")
 
 	# Select hero, choose Move: reachable tiles respect the four movement points.
-	main._on_board_square_clicked(hero.square_index())
-	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "clicking the hero opens the action menu")
+	main._on_adventure_square_clicked(hero.square_index())
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "clicking the active hero opens the action menu")
 	_check(main._action_menu_move_button.text == "MOVER (4)" and not main._action_menu_move_button.disabled, "Move button shows four movement points")
 	main._action_menu_move_button.pressed.emit()
 	_check(main._action_focus == "move", "pressing Move enters movement mode")
 	_check(main.reachable_tiles.has(4 * 8 + 1), "two tiles away is reachable with four movement points")
 	_check(not main.reachable_tiles.has(4 * 8 + 4), "five tiles away is out of range for four movement points")
 	# Move two tiles: from (6,1) to (4,1). Two movement points are spent.
-	main._on_board_square_clicked(4 * 8 + 1)
+	main._on_adventure_square_clicked(4 * 8 + 1)
 	_check(hero.row == 4 and hero.col == 1, "hero moved two tiles")
 	_check(hero.move_left == 2, "moving two tiles spends two movement points")
 	_check(not hero.done and main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "hero stays active and the menu reopens with remaining movement")
@@ -1291,7 +1442,7 @@ func _test_adventure_movement_points_flow() -> void:
 	main._action_menu_attack_button.pressed.emit()
 	_check(main._action_focus == "attack", "pressing Attack enters attack targeting")
 	_check(main.attack_targets_by_square.has(enemy.square_index()), "adjacent enemy is highlighted as attack target")
-	main._on_board_square_clicked(enemy.square_index())
+	main._on_adventure_square_clicked(enemy.square_index())
 	_check(enemy.hp == 17 and hero.attacked, "attack deals damage and spends the attack action")
 	_check(hero.move_left == 2 and not hero.done, "attacking with movement left does not end the unit turn")
 	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "attacker stays selected with the menu after attacking")
@@ -1301,7 +1452,7 @@ func _test_adventure_movement_points_flow() -> void:
 	_check(main._action_focus == "move", "pressing Move again enters movement mode with two points left")
 	_check(main.reachable_tiles.has(4 * 8 + 3), "two tiles away is reachable with the remaining two movement points")
 	_check(not main.reachable_tiles.has(4 * 8 + 4), "three tiles away is not reachable with two movement points")
-	main._on_board_square_clicked(4 * 8 + 3)
+	main._on_adventure_square_clicked(4 * 8 + 3)
 	_check(hero.row == 4 and hero.col == 3 and hero.move_left == 0, "hero spends the last movement points moving after attacking")
 	_check(hero.done and main.selected_unit == null and not main._action_menu.visible, "unit finishes automatically when movement is exhausted after attacking")
 	var attack_logged := false
@@ -1309,9 +1460,9 @@ func _test_adventure_movement_points_flow() -> void:
 		if line.begins_with("Humano Guerrero ataca a ") and line.contains("(-7 PV)"):
 			attack_logged = true
 	_check(attack_logged, "attack is written to the log")
-	main._on_board_square_clicked(hero.square_index())
+	main._on_adventure_square_clicked(hero.square_index())
 	_check(main.selected_unit == null, "a finished unit cannot be selected again this turn")
-	_check(main._adventure_busy, "turn moves on automatically once the human hero is spent")
+	_check(main._adventure_busy, "next initiative unit (enemy AI) gets its own turn once the hero is spent")
 
 	main.queue_free()
 	await create_timer(0.25).timeout
@@ -1338,15 +1489,14 @@ func _test_ability_flows() -> void:
 		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
 		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
 	], 888)
-	await process_frame
-	await process_frame
 	var adv := main.game as AdventureGame
 	var hero: TacticsUnit = null
 	for unit in adv.heroes():
 		if unit.owner_id == 1:
 			hero = unit
 	_check(hero != null and hero.label == "Humano Guerrero", "ability flow starts with the Human Warrior hero")
-	main._on_board_square_clicked(hero.square_index())
+	_prepare_local_adventure(main, hero, [hero.id])
+	main._on_adventure_square_clicked(hero.square_index())
 	_check(main._action_menu.visible and main._action_menu_abilities_button.visible and not main._action_menu_abilities_button.disabled, "Guerrero action menu shows Habilidades enabled")
 	main._action_menu_abilities_button.pressed.emit()
 	await process_frame
@@ -1357,7 +1507,7 @@ func _test_ability_flows() -> void:
 	await process_frame
 	_check(main._action_menu.visible and not main._ability_menu.visible, "Volver returns from the ability list to the action menu")
 	hero.hp = 12
-	main._on_board_square_clicked(hero.square_index())
+	main._on_adventure_square_clicked(hero.square_index())
 	main._action_menu_abilities_button.pressed.emit()
 	await process_frame
 	_check(not main._ability_buttons["second_wind"].disabled, "Segundo aliento is enabled when the hero is hurt")
@@ -1376,8 +1526,6 @@ func _test_ability_flows() -> void:
 		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.ARCHER},
 		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.ELFO, "unit_class": CS.WARRIOR},
 	], 889)
-	await process_frame
-	await process_frame
 	adv = main.game as AdventureGame
 	adv.terrain.fill(TacticsGame.Terrain.GRASS)
 	var archer: TacticsUnit = null
@@ -1407,10 +1555,8 @@ func _test_ability_flows() -> void:
 	archer.move_left = 4
 	archer.attacked = false
 	archer.done = false
-	main._clear_selection()
-	main._sync_board()
-	main._update_ui()
-	main._on_board_square_clicked(archer.square_index())
+	_prepare_local_adventure(main, archer, [archer.id])
+	main._on_adventure_square_clicked(archer.square_index())
 	_check(main.selected_unit != null and main.selected_unit.id == archer.id and main._action_menu.visible, "Archer selection opens the action menu")
 	_check(not main._action_menu_attack_button.disabled, "basic Attack is enabled with an enemy at range 2")
 	main._action_menu_abilities_button.pressed.emit()
@@ -1420,7 +1566,7 @@ func _test_ability_flows() -> void:
 	await process_frame
 	_check(main._action_focus == "ability" and main._selected_ability == "precise_shot" and main._status_label.text == "Elige enemigo rojo", "targeted ability enters enemy targeting")
 	_check(not main._action_menu.visible and not main._ability_menu.visible and main.board_view.attack_targets.has(target.square_index()), "ability targeting highlights the enemy")
-	main._on_board_square_clicked(target.square_index())
+	main._on_adventure_square_clicked(target.square_index())
 	await process_frame
 	var expected_damage := archer.atk + 2
 	_check(target.hp == 24 - expected_damage and archer.attacked and not archer.done, "Disparo certero deals +2 damage ignoring DEF and keeps remaining movement")
@@ -1472,6 +1618,89 @@ func _wait_until_main(main: TacticsMain, condition: Callable, timeout: float) ->
 		await create_timer(0.05).timeout
 		waited += 0.05
 	return condition.call()
+
+
+func _unit_label_for_log(unit: TacticsUnit) -> String:
+	if unit == null:
+		return ""
+	if unit.label != "":
+		return unit.label
+	return "%s %s" % [TacticsGame.class_name_for(unit.unit_class), TacticsGame.team_name(unit.team)]
+
+
+func _wait_for_human_active(main: TacticsMain, owner_id: int = -1, timeout: float = 10.0) -> TacticsUnit:
+	var waited := 0.0
+	while waited < timeout:
+		var adv := main.game as AdventureGame
+		if main.screen == TacticsMain.Screen.GAME and adv != null and adv.winner == -1 \
+				and not main._adventure_busy and not main._adventure_enemy_running:
+			var active := adv.active_unit()
+			if active != null and active.is_alive() and not active.done and active.owner_id > 0 \
+					and (owner_id < 0 or active.owner_id == owner_id):
+				return active
+		if adv != null and adv.winner != -1:
+			return null
+		await create_timer(0.03).timeout
+		waited += 0.03
+	return null
+
+
+func _wait_for_active_unit(main: TacticsMain, unit_id: int, timeout: float = 10.0) -> TacticsUnit:
+	var waited := 0.0
+	while waited < timeout:
+		var adv := main.game as AdventureGame
+		if main.screen == TacticsMain.Screen.GAME and adv != null and adv.winner == -1 \
+				and not main._adventure_busy and not main._adventure_enemy_running \
+				and adv.active_unit_id == unit_id:
+			var active := adv.active_unit()
+			if active != null and active.is_alive():
+				return active
+		if adv != null and adv.winner != -1:
+			return null
+		await create_timer(0.03).timeout
+		waited += 0.03
+	return null
+
+
+func _wait_for_round_human(main: TacticsMain, target_round: int, timeout: float = 12.0) -> TacticsUnit:
+	var waited := 0.0
+	while waited < timeout:
+		var adv := main.game as AdventureGame
+		if main.screen == TacticsMain.Screen.GAME and adv != null and adv.winner == -1 \
+				and adv.round_number() >= target_round and not main._adventure_busy \
+				and not main._adventure_enemy_running:
+			var active := adv.active_unit()
+			if active != null and active.is_alive() and not active.done and active.owner_id > 0:
+				return active
+		if adv != null and adv.winner != -1:
+			return null
+		await create_timer(0.03).timeout
+		waited += 0.03
+	return null
+
+
+func _set_adventure_active(adv: AdventureGame, unit: TacticsUnit, order: Array = []) -> void:
+	adv.turn_order.clear()
+	if order.is_empty():
+		adv.turn_order.append(unit.id)
+	else:
+		for entry in order:
+			adv.turn_order.append(int(entry))
+	adv.turn_index = maxi(0, adv.turn_order.find(unit.id))
+	adv.active_unit_id = unit.id
+	adv.active_team = unit.team
+
+
+func _prepare_local_adventure(main: TacticsMain, unit: TacticsUnit, order: Array = []) -> void:
+	var adv := main.game as AdventureGame
+	main._cancel_adventure_flow()
+	_set_adventure_active(adv, unit, order)
+	main._adventure_busy = false
+	main._adventure_enemy_running = false
+	main._adventure_ally_running = false
+	main._clear_selection()
+	main._sync_board()
+	main._update_ui()
 
 
 func _cleanup_settings_files(path: String) -> void:

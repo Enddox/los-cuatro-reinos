@@ -11,10 +11,10 @@ const DEFAULT_COMPANION_RACE := Race.ELFO
 const DEFAULT_COMPANION_CLASS := 1 # Arquero
 
 const RACES: Array[Dictionary] = [
-	{"name": "Humano", "desc": "Equilibrado: +2 PV, +1 ATQ.", "hp": 2, "atk": 1, "def": 0, "move": 0},
-	{"name": "Elfo", "desc": "Certero y frágil: +2 ATQ, -2 PV.", "hp": -2, "atk": 2, "def": 0, "move": 0},
-	{"name": "Enano", "desc": "Robusto y lento: +4 PV, +1 DEF, -1 MOV.", "hp": 4, "atk": 0, "def": 1, "move": -1},
-	{"name": "Orco", "desc": "Feroz: +2 PV, +2 ATQ, -1 DEF.", "hp": 2, "atk": 2, "def": -1, "move": 0},
+	{"name": "Humano", "desc": "Equilibrado: +2 PV, +1 ATQ, +1 INIC.", "hp": 2, "atk": 1, "def": 0, "move": 0, "init": 1},
+	{"name": "Elfo", "desc": "Certero y ágil: +2 ATQ, -2 PV, +2 INIC.", "hp": -2, "atk": 2, "def": 0, "move": 0, "init": 2},
+	{"name": "Enano", "desc": "Robusto y lento: +4 PV, +1 DEF, -1 MOV.", "hp": 4, "atk": 0, "def": 1, "move": -1, "init": 0},
+	{"name": "Orco", "desc": "Feroz: +2 PV, +2 ATQ, -1 DEF, -1 INIC.", "hp": 2, "atk": 2, "def": -1, "move": 0, "init": -1},
 ]
 
 const CLASS_ORDER: Array[int] = [
@@ -25,15 +25,15 @@ const CLASS_ORDER: Array[int] = [
 
 const CLASS_STATS: Dictionary = {
 	TacticsGame.UnitClass.WARRIOR: {
-		"hp": 24, "atk": 9, "def": 3, "move": 4, "min": 1, "max": 1,
+		"hp": 24, "atk": 9, "def": 3, "move": 4, "min": 1, "max": 1, "init": 10,
 		"desc": "Cuerpo a cuerpo (alcance 1).",
 	},
 	TacticsGame.UnitClass.ARCHER: {
-		"hp": 18, "atk": 8, "def": 1, "move": 4, "min": 2, "max": 2,
+		"hp": 18, "atk": 8, "def": 1, "move": 4, "min": 2, "max": 2, "init": 14,
 		"desc": "A distancia (alcance 2, no adyacente).",
 	},
 	TacticsGame.UnitClass.MAGE: {
-		"hp": 14, "atk": 7, "def": 0, "move": 4, "min": 1, "max": 2,
+		"hp": 14, "atk": 7, "def": 0, "move": 4, "min": 1, "max": 2, "init": 12,
 		"desc": "Magia (alcance 1-2). Puede invocar Espíritus.",
 	},
 }
@@ -66,11 +66,11 @@ const ABILITIES: Dictionary = {
 	],
 }
 
-const SUMMON_STATS := {"hp": 10, "atk": 5, "def": 1, "move_range": 4, "min_range": 1, "max_range": 1}
+const SUMMON_STATS := {"hp": 10, "atk": 5, "def": 1, "move_range": 4, "min_range": 1, "max_range": 1, "initiative": 13}
 const SUMMON_NAME := "Espíritu"
 const MAX_SUMMONS_PER_OWNER := 2
 # Reserved for out-of-battle recruitment (see todo.md); recruiting does not happen mid-combat.
-const MERCENARY_STATS := {"hp": 16, "atk": 7, "def": 2, "move_range": 4, "min_range": 1, "max_range": 1}
+const MERCENARY_STATS := {"hp": 16, "atk": 7, "def": 2, "move_range": 4, "min_range": 1, "max_range": 1, "initiative": 11}
 const MERCENARY_NAME := "Mercenario"
 
 
@@ -101,6 +101,7 @@ static func hero_stats(race: int, unit_class: int) -> Dictionary:
 		"move_range": maxi(2, int(base["move"]) + int(bonus["move"])),
 		"min_range": int(base["min"]),
 		"max_range": int(base["max"]),
+		"initiative": maxi(1, int(base.get("init", 10)) + int(bonus.get("init", 0))),
 	}
 
 
@@ -142,3 +143,4 @@ static func apply_stats(unit: TacticsUnit, stats: Dictionary) -> void:
 	unit.max_range = int(stats["max_range"])
 	unit.move_left = unit.move_range
 	unit.attacked = false
+	unit.initiative = int(stats.get("initiative", 10))

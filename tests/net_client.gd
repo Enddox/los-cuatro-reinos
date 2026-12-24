@@ -37,9 +37,10 @@ func _finish() -> void:
 	var text := "CLIENT %s checks=%d failures=%d\n" % ["OK" if ok else "FAIL", _checks, _failures]
 	if _main != null:
 		var adv := _main.game as AdventureGame
-		text += "STATE screen=%d mode=%d busy=%s active=%s turn=%s winner=%s\n" % [
+		text += "STATE screen=%d mode=%d busy=%s active=%s round=%s winner=%s\n" % [
 			_main.screen, _main.mode, str(_main._adventure_busy),
-			str(adv.active_team) if adv != null else "?", str(adv.turn_number) if adv != null else "?", str(adv.winner) if adv != null else "?",
+			str(adv.active_unit_id) if adv != null else "?", str(adv.round_number()) if adv != null else "?",
+			str(adv.winner) if adv != null else "?",
 		]
 	text += "\n".join(_lines) + "\n"
 	var file := FileAccess.open(_result_path, FileAccess.WRITE)
@@ -81,6 +82,18 @@ func _find_owned_spirit(main: TacticsMain) -> TacticsUnit:
 	return null
 
 
+func _is_my_turn(main: TacticsMain, unit_id: int) -> bool:
+	var adv := main.game as AdventureGame
+	if main.screen != TacticsMain.Screen.GAME or main.mode != TacticsMain.GameMode.ONLINE_ADVENTURE:
+		return false
+	if adv == null or adv.winner != -1 or main._adventure_busy or main._adventure_enemy_running:
+		return false
+	if adv.active_unit_id != unit_id:
+		return false
+	var active := adv.active_unit()
+	return active != null and active.is_alive() and not active.done and active.owner_id == main._my_player_id
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var port := int(args[0]) if args.size() > 0 else 17777
@@ -116,11 +129,9 @@ func _run() -> void:
 		"client race and class picks are echoed by the host"
 	)
 
-	var started := await _wait_until(
-			func() -> bool:
-				return main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.ONLINE_ADVENTURE,
-			12.0
-	)
+	var started_cond := func() -> bool:
+		return main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.ONLINE_ADVENTURE
+	var started := await _wait_until(started_cond, 12.0)
 	_check(started, "client enters the online adventure when the host starts")
 	if not started:
 		_finish()
@@ -141,17 +152,43 @@ func _run() -> void:
 	if my_hero == null or host_hero == null:
 		_finish()
 		return
+	_check(adv.turn_order.size() == adv.living_units().size(), "snapshot carries the full initiative order")
+	var expected_order_ok := true
+	for index in adv.turn_order.size():
+		var unit := adv.unit_by_id(adv.turn_order[index])
+		if unit == null or not unit.is_alive() or unit.initiative <= 0:
+			expected_order_ok = false
+		elif index > 0:
+			var prev := adv.unit_by_id(adv.turn_order[index - 1])
+			if prev != null and prev.initiative < unit.initiative:
+				expected_order_ok = false
+	_check(expected_order_ok, "snapshot turn order is sorted by initiative")
+	_check(my_hero.initiative == 14 and host_hero.initiative == 10, "client and host heroes carry race/class initiative")
+
+	# Other faster AI units may act first; wait until the authoritative host reaches the client's mage turn.
+	var hero_id := my_hero.id
+	var my_turn := await _wait_until(func() -> bool: return _is_my_turn(main, hero_id), 25.0)
+	_check(my_turn, "initiative order reaches the client's Mage turn")
+	if not my_turn:
+		_finish()
+		return
+	adv = main.game as AdventureGame
+	my_hero = _find_owned_hero(main)
+	host_hero = null
+	for unit in adv.heroes():
+		if unit.owner_id != main._my_player_id:
+			host_hero = unit
 	main._on_board_square_clicked(host_hero.square_index())
 	await process_frame
 	_check(main.selected_unit == null and not main._action_menu.visible, "client cannot select another player's hero")
+	_check(main._info_title.text == "AVISO" and main._info_body.text.contains("No es el turno"), "selecting out-of-turn host hero explains initiative order")
 
-	# Select the client hero; the action menu opens locally from the synced state.
-	var hero_id := my_hero.id
+	# Select the active client hero; the action menu opens locally from the synced state.
 	main._on_board_square_clicked(my_hero.square_index())
 	await process_frame
 	_check(
 		main.selected_unit != null and main.selected_unit.id == hero_id and main.phase == TacticsMain.Phase.MOVING,
-		"client selects its own hero"
+		"client selects its own active hero"
 	)
 	_check(main._action_menu.visible and main._action_menu_abilities_button.visible and not main._action_menu_abilities_button.disabled, "client mage sees Habilidades enabled in the action menu")
 	_check(main.summon_tiles.size() >= 1, "client mage has summon tiles available")
@@ -163,13 +200,14 @@ func _run() -> void:
 	await process_frame
 	_check(main._action_focus == "ability" and main._selected_ability == "summon_spirit" and not main._ability_menu.visible, "client choosing the summon ability enters target selection")
 	_check(main.board_view.summon_tiles == main.summon_tiles, "client board shows summon tiles in ability targeting")
-	if main.summon_tiles.is_empty():
-		_finish()
-		return
-	main._on_board_square_clicked(int(main.summon_tiles[0]))
+	var summon_square: int = main.summon_tiles[0]
+	main._on_board_square_clicked(summon_square)
 	await process_frame
 	_check(main.selected_unit == null or main.selected_unit.id == hero_id, "client selection after summon clears or re-selects the caster")
-	var summoned := await _wait_until(func() -> bool: return _find_owned_spirit(main) != null, 6.0)
+	var summoned_cond := func() -> bool:
+		var spirit_now := _find_owned_spirit(main)
+		return spirit_now != null and main.selected_unit != null and main.selected_unit.id == hero_id
+	var summoned := await _wait_until(summoned_cond, 6.0)
 	_check(summoned, "client summon intent is applied by the host and synced back")
 	if not summoned:
 		_finish()
@@ -180,21 +218,48 @@ func _run() -> void:
 	_check(my_hero != null and my_hero.attacked and not my_hero.done, "client hero spends its action on summon but keeps remaining movement points")
 	_check(my_hero != null and my_hero.move_left == my_hero.move_range, "summoned client hero keeps its four movement points")
 	_check(main.selected_unit != null and main.selected_unit.id == my_hero.id and main._action_menu.visible, "summoned caster stays selected with the action menu for remaining movement")
+	_check(spirit != null and adv.turn_order.has(spirit.id) and spirit.initiative == 13, "synced spirit joins the initiative order with its own initiative")
+	_check(adv.active_unit_id == my_hero.id and adv.turn_order.find(spirit.id) > adv.turn_index, "synced spirit is scheduled for its own later turn")
 	if spirit == null or my_hero == null:
 		_finish()
 		return
-	# Switch selection to the spirit and move it through the action menu.
 	var spirit_id := spirit.id
+	# The spirit cannot be commanded during the mage's initiative slot.
 	main._on_board_square_clicked(spirit.square_index())
 	await process_frame
-	_check(main.selected_unit != null and main.selected_unit.id == spirit_id and main._action_menu.visible, "client selects its summoned spirit on the same PC")
-	_check(main.reachable_tiles.size() >= 1 and not main._action_menu_move_button.disabled, "client spirit has moves and Move is enabled")
-	if main.reachable_tiles.is_empty():
+	_check(main.selected_unit == null and main._info_title.text == "AVISO" and main._info_body.text.contains("No es el turno"), "client cannot command its spirit during the mage turn")
+	main._on_board_square_clicked(my_hero.square_index())
+	await process_frame
+	_check(main.selected_unit != null and main.selected_unit.id == hero_id and main._action_menu.visible, "client mage can be selected again to end its turn")
+	main._action_menu_wait_button.pressed.emit()
+	await process_frame
+	var mage_done_cond := func() -> bool:
+		var current := _find_owned_hero(main)
+		return current != null and current.id == hero_id and current.done
+	var mage_done := await _wait_until(mage_done_cond, 6.0)
+	_check(mage_done, "client Wait finishes only the active mage on the authoritative state")
+	_check(not _is_my_turn(main, hero_id), "finished mage is no longer the active unit")
+
+	# The spirit acts on its own separate initiative turn after any faster AI units resolve.
+	var spirit_turn := await _wait_until(func() -> bool: return _is_my_turn(main, spirit_id), 25.0)
+	_check(spirit_turn, "initiative order reaches the client's summoned spirit turn")
+	if not spirit_turn:
 		_finish()
 		return
+	adv = main.game as AdventureGame
+	spirit = _find_owned_spirit(main)
+	my_hero = _find_owned_hero(main)
+	_check(my_hero != null and my_hero.done and spirit != null and not spirit.done, "mage stays finished while the spirit gets its own turn")
+	if spirit == null:
+		_finish()
+		return
+	main._on_board_square_clicked(spirit.square_index())
+	await process_frame
+	_check(main.selected_unit != null and main.selected_unit.id == spirit_id and main._action_menu.visible, "client selects its summoned spirit on its own turn")
+	_check(main.reachable_tiles.size() >= 1 and not main._action_menu_move_button.disabled, "client spirit has moves and Move is enabled")
 	main._action_menu_move_button.pressed.emit()
 	await process_frame
-	_check(main._action_focus == "move" and main.board_view.reachable_tiles == main.reachable_tiles, "client choosing Move highlights reachable tiles")
+	_check(main._action_focus == "move" and main.board_view.reachable_tiles == main.reachable_tiles, "client choosing Move highlights reachable spirit tiles")
 	var destination: int = main.reachable_tiles[0]
 	var best_cost := 99
 	for square_variant in main.reachable_tiles:
@@ -213,8 +278,6 @@ func _run() -> void:
 	var moved := await _wait_until(moved_cond, 6.0)
 	_check(moved, "client spirit move intent is applied and synced back")
 	_check(main.log_lines.has("Elfo Mago invoca a Espíritu"), "client log records the summon")
-
-	# Wait with the spirit (if it still has movement) and then with the mage.
 	await process_frame
 	if main.selected_unit != null and main.selected_unit.id == spirit_id and main._action_menu.visible:
 		main._action_menu_wait_button.pressed.emit()
@@ -224,32 +287,21 @@ func _run() -> void:
 		return current != null and current.id == spirit_id and current.done
 	var spirit_waited := await _wait_until(spirit_waited_cond, 6.0)
 	_check(spirit_waited, "client Wait intent finishes the spirit on the authoritative state")
-	my_hero = _find_owned_hero(main)
-	if my_hero != null:
-		main._on_board_square_clicked(my_hero.square_index())
-		await process_frame
-		if main.selected_unit != null and main.selected_unit.id == my_hero.id and main._action_menu.visible:
-			main._action_menu_wait_button.pressed.emit()
-			await process_frame
-	var hero_waited_cond := func() -> bool:
-		var current := _find_owned_hero(main)
-		return current != null and current.done
-	var hero_waited := await _wait_until(hero_waited_cond, 6.0)
-	_check(hero_waited, "client Wait intent finishes the mage on the authoritative state")
 
-	var round_two := await _wait_until(
-			func() -> bool:
-				var current := main.game as AdventureGame
-				return current != null and current.active_team == TacticsGame.Team.BLUE and current.turn_number >= 3 \
-					and current.winner == -1 and main._adventure_busy == false,
-			25.0
-	)
-	_check(round_two, "client receives round 2 after the enemy AI phase")
-	_check(main.log_lines.has("Ronda 2 · Héroes"), "client log includes round 2")
+	# Wait for round 2 and the client's mage to get its refreshed initiative turn again.
+	var my_round_two_cond := func() -> bool:
+		var current := main.game as AdventureGame
+		return current != null and current.round_number() >= 2 and _is_my_turn(main, hero_id) and current.winner == -1
+	var my_round_two := await _wait_until(my_round_two_cond, 25.0)
+	_check(my_round_two, "client reaches round 2 and the Mage gets its refreshed turn")
+	_check(main.log_lines.has("Ronda 2 · Por iniciativa"), "client log includes round 2")
 	_check(main._mode_label.text.contains("RONDA 2"), "client HUD shows round 2")
-	_check(main._turn_banner.text == "TURNO DE LOS HÉROES", "client banner announces the heroes turn")
+	_check(main._turn_banner.text == "TURNO DE ELFO MAGO", "client banner announces the active Mage unit")
 	var ready_hero := _find_owned_hero(main)
-	_check(ready_hero != null and not ready_hero.done and not ready_hero.attacked and ready_hero.move_left == ready_hero.move_range, "client hero is refreshed on round 2 with full movement and action")
+	_check(ready_hero != null and ready_hero.id == hero_id and not ready_hero.done and not ready_hero.attacked and ready_hero.move_left == ready_hero.move_range, "client hero is refreshed on round 2 with full movement and action")
+	var ready_spirit := _find_owned_spirit(main)
+	if ready_spirit != null and ready_spirit.is_alive():
+		_check(not ready_spirit.done and not ready_spirit.attacked and ready_spirit.move_left == ready_spirit.move_range, "client summoned spirit is refreshed on round 2")
 	var round2_marker := FileAccess.open(_result_path + ".round2", FileAccess.WRITE)
 	if round2_marker != null:
 		round2_marker.store_string("ok")

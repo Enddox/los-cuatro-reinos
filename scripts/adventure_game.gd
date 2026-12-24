@@ -2,9 +2,13 @@ class_name AdventureGame
 extends TacticsGame
 
 ## Co-op adventure rules on top of the pure tactics core: heroes with race and class,
-## summons, recruitment, procedural setup and full-state snapshots for online play.
+## summons, initiative-based unit turns, procedural setup and full-state snapshots for online play.
 
 var map_seed: int = 0
+var active_unit_id: int = -1
+var turn_order: Array[int] = []
+var turn_index: int = 0
+var inactive_owners: Array[int] = []
 
 
 func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
@@ -13,6 +17,8 @@ func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
 	var data := BattlefieldGenerator.generate(map_seed, maxi(1, heroes_spec.size()))
 	terrain = data["terrain"]
 	units.clear()
+	turn_order.clear()
+	inactive_owners.clear()
 	var party_spawns: Array = data["party_spawns"]
 	for index in heroes_spec.size():
 		var spec: Dictionary = heroes_spec[index]
@@ -39,9 +45,10 @@ func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
 		enemy.done = false
 		enemy.move_left = enemy.move_range
 		enemy.attacked = false
-	active_team = Team.BLUE
-	turn_number = 1
 	winner = -1
+	active_unit_id = -1
+	turn_number = 1
+	_begin_round(false)
 
 
 func heroes() -> Array[TacticsUnit]:
@@ -61,7 +68,161 @@ func owned_units(owner_id: int) -> Array[TacticsUnit]:
 
 
 func round_number() -> int:
-	return (turn_number + 1) / 2
+	return turn_number
+
+
+func active_unit() -> TacticsUnit:
+	return unit_by_id(active_unit_id)
+
+
+func is_active_unit(unit: TacticsUnit) -> bool:
+	return unit != null and unit.id == active_unit_id and turn_order.has(unit.id)
+
+
+func _is_inactive_unit(unit: TacticsUnit) -> bool:
+	return unit != null and inactive_owners.has(unit.owner_id)
+
+
+func deactivate_owner(owner_id: int) -> void:
+	if owner_id <= 0 or inactive_owners.has(owner_id):
+		return
+	inactive_owners.append(owner_id)
+	for unit in units:
+		if unit.owner_id == owner_id:
+			unit.done = true
+
+
+func _comes_before(first: TacticsUnit, second: TacticsUnit) -> bool:
+	if first == null:
+		return false
+	if second == null:
+		return true
+	if first.initiative != second.initiative:
+		return first.initiative > second.initiative
+	if first.team != second.team:
+		return first.team < second.team
+	return first.id < second.id
+
+
+func _sorted_ready_ids() -> Array[int]:
+	var ids: Array[int] = []
+	for unit in units:
+		if unit.is_alive() and not _is_inactive_unit(unit) and not is_unowned_recruit(unit):
+			ids.append(unit.id)
+	ids.sort_custom(func(a: int, b: int) -> bool:
+		return _comes_before(unit_by_id(a), unit_by_id(b))
+	)
+	return ids
+
+
+func _reset_unit_for_round(unit: TacticsUnit) -> void:
+	if unit == null or not unit.is_alive() or _is_inactive_unit(unit) or is_unowned_recruit(unit):
+		return
+	unit.done = false
+	if use_movement_points:
+		unit.move_left = unit.move_range
+		unit.attacked = false
+
+
+func _next_ready_index(start_index: int) -> int:
+	var index := maxi(0, start_index)
+	while index < turn_order.size():
+		var unit := unit_by_id(turn_order[index])
+		if unit != null and unit.is_alive() and not unit.done and not _is_inactive_unit(unit):
+			return index
+		index += 1
+	return -1
+
+
+func _begin_round(advance_round: bool) -> void:
+	if advance_round:
+		turn_number += 1
+	for unit in units:
+		_reset_unit_for_round(unit)
+	turn_order = _sorted_ready_ids()
+	turn_index = 0
+	var next_index := _next_ready_index(0)
+	if next_index == -1:
+		active_unit_id = -1
+		active_team = Team.BLUE
+		return
+	turn_index = next_index
+	var unit := unit_by_id(turn_order[next_index])
+	active_unit_id = unit.id
+	active_team = unit.team
+
+
+func advance_turn() -> Dictionary:
+	var previous_id := active_unit_id
+	var next_index := _next_ready_index(turn_index + 1)
+	var new_round := false
+	if next_index == -1:
+		new_round = true
+		turn_number += 1
+		for unit in units:
+			_reset_unit_for_round(unit)
+		turn_order = _sorted_ready_ids()
+		turn_index = 0
+		next_index = _next_ready_index(0)
+	else:
+		turn_index = next_index
+	var next_unit: TacticsUnit = null
+	if next_index >= 0 and next_index < turn_order.size():
+		turn_index = next_index
+		next_unit = unit_by_id(turn_order[next_index])
+	if next_unit != null and next_unit.is_alive():
+		active_unit_id = next_unit.id
+		active_team = next_unit.team
+	else:
+		active_unit_id = -1
+	return {
+		"previous_unit_id": previous_id,
+		"active_unit_id": active_unit_id,
+		"new_round": new_round,
+		"round_number": turn_number,
+	}
+
+
+func end_turn() -> bool:
+	if winner != -1:
+		return false
+	var current := active_unit()
+	if current == null and turn_order.is_empty():
+		return false
+	if current != null and current.is_alive() and not current.done:
+		current.done = true
+	advance_turn()
+	return true
+
+
+func is_ai_controlled(unit: TacticsUnit) -> bool:
+	if unit == null or not unit.is_alive():
+		return false
+	return unit.team == Team.RED or unit.owner_id == AdventureData.AI_OWNER_ID
+
+
+func active_unit_is_ai() -> bool:
+	return is_ai_controlled(active_unit())
+
+
+func _insert_into_turn_order(unit: TacticsUnit) -> void:
+	if unit == null or not unit.is_alive() or _is_inactive_unit(unit):
+		return
+	if turn_order.has(unit.id):
+		return
+	if turn_order.is_empty():
+		turn_order = _sorted_ready_ids()
+		return
+	var index := clampi(turn_index + 1, 0, turn_order.size())
+	while index < turn_order.size():
+		var other := unit_by_id(turn_order[index])
+		if other == null or not other.is_alive() or _is_inactive_unit(other):
+			index += 1
+			continue
+		if _comes_before(unit, other):
+			break
+		index += 1
+	turn_order.insert(index, unit.id)
 
 
 func _summon_count(owner_id: int) -> int:
@@ -109,6 +270,7 @@ func summon_spirit(caster: TacticsUnit, row: int, col: int) -> TacticsUnit:
 	spirit.done = false
 	spirit.move_left = spirit.move_range
 	spirit.attacked = false
+	_insert_into_turn_order(spirit)
 	caster.attacked = true
 	caster.done = caster.move_left <= 0
 	return spirit
@@ -317,7 +479,7 @@ func to_snapshot() -> Dictionary:
 			"row": unit.row, "col": unit.col, "hp": unit.hp, "max_hp": unit.max_hp,
 			"atk": unit.atk, "def": unit.def, "move_range": unit.move_range,
 			"min_range": unit.min_range, "max_range": unit.max_range, "done": unit.done,
-			"move_left": unit.move_left, "attacked": unit.attacked,
+			"move_left": unit.move_left, "attacked": unit.attacked, "initiative": unit.initiative,
 			"owner_id": unit.owner_id, "race": unit.race, "kind": unit.kind, "label": unit.label,
 		})
 	return {
@@ -325,6 +487,10 @@ func to_snapshot() -> Dictionary:
 		"terrain": Array(terrain),
 		"units": unit_list,
 		"active_team": active_team,
+		"active_unit_id": active_unit_id,
+		"turn_order": turn_order.duplicate(),
+		"turn_index": turn_index,
+		"inactive_owners": inactive_owners.duplicate(),
 		"turn_number": turn_number,
 		"winner": winner,
 	}
@@ -350,6 +516,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		unit.done = bool(entry["done"])
 		unit.move_left = int(entry.get("move_left", unit.move_range))
 		unit.attacked = bool(entry.get("attacked", false))
+		unit.initiative = int(entry.get("initiative", 10))
 		unit.owner_id = int(entry["owner_id"])
 		unit.race = int(entry["race"])
 		unit.kind = int(entry["kind"])
@@ -358,3 +525,22 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	active_team = int(snapshot.get("active_team", 0))
 	turn_number = int(snapshot.get("turn_number", 1))
 	winner = int(snapshot.get("winner", -1))
+	inactive_owners.clear()
+	for owner_variant in snapshot.get("inactive_owners", []):
+		inactive_owners.append(int(owner_variant))
+	turn_order.clear()
+	for id_variant in snapshot.get("turn_order", []):
+		turn_order.append(int(id_variant))
+	if turn_order.is_empty():
+		turn_order = _sorted_ready_ids()
+	turn_index = clampi(int(snapshot.get("turn_index", 0)), 0, maxi(0, turn_order.size() - 1))
+	active_unit_id = int(snapshot.get("active_unit_id", -1))
+	if active_unit_id >= 0 and unit_by_id(active_unit_id) == null:
+		active_unit_id = -1
+	if active_unit_id < 0 and not turn_order.is_empty():
+		var fallback := unit_by_id(turn_order[turn_index])
+		if fallback != null and fallback.is_alive():
+			active_unit_id = fallback.id
+	var active := active_unit()
+	if active != null:
+		active_team = active.team

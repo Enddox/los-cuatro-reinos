@@ -27,6 +27,9 @@ El jugador pidió dejar al GM para el final y pensarlo mejor. Pendiente de dise�
   Arquero: Disparo certero; Mago: Invocar Espíritu). Pendiente añadir más habilidades por
   clase, costes de maná/PV, niveles y lista de invocaciones por escuela de magia.
 - IA enemiga y aliada con magos que invoquen, habilidades y dificultad escalable.
+- Iniciativa avanzada: ahora es fija y determinista por raza/clase (`INIC`); pendiente añadir
+  tiradas de dados, desempates configurables, retrasar/adelantar turno, reacciones y bonos
+  por equipo/arma.
 - Mapas procedurales más grandes/cuadrados irregulares, niebla y objetivos (escoltar, sobrevivir).
 - Sonidos y animaciones propias para invocación y muerte.
 - Música/ambiente en lobby y turno enemigo.
