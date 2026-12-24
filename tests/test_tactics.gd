@@ -32,6 +32,7 @@ func _run_tests() -> void:
 	_test_attacks_and_win()
 	_test_turns()
 	_test_settings_store()
+	_test_gothic_identity()
 	await _test_scene_flow()
 	print("TESTS: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -342,6 +343,73 @@ func _test_settings_store() -> void:
 	_cleanup_settings_files(path)
 
 
+func _test_gothic_identity() -> void:
+	var texture_names: Array[String] = [
+		"panel", "panel_inset", "button_normal", "button_hover", "button_pressed",
+		"button_disabled", "button_focus", "button_primary_normal", "button_primary_hover",
+		"button_primary_pressed", "button_primary_disabled", "ribbon", "slider_track",
+		"slider_fill", "grabber", "grabber_hl", "divider",
+	]
+	var missing: Array[String] = []
+	for texture_name in texture_names:
+		if not ResourceLoader.exists("res://assets/ui/%s.png" % texture_name):
+			missing.append(texture_name)
+	_check(missing.is_empty(), "all gothic UI textures exist")
+	for font_file in [
+		"PirataOne-Regular.ttf", "GrenzeGotisch.ttf", "CrimsonText-Regular.ttf",
+		"CrimsonText-SemiBold.ttf", "OFL-PirataOne.txt", "OFL-GrenzeGotisch.txt", "OFL-CrimsonText.txt",
+	]:
+		_check(FileAccess.file_exists("res://assets/fonts/" + font_file), "font asset exists: " + font_file)
+	_check(GameStyle.title_font().get_font_name().contains("Pirata"), "title font is Pirata One")
+	_check(GameStyle.heading_font().get_font_name().contains("Grenze"), "heading font is Grenze Gotisch")
+	_check(GameStyle.body_font().get_font_name().contains("Crimson"), "body font is Crimson Text")
+	var panel := GameStyle.panel_style()
+	_check(panel is StyleBoxTexture and panel.texture != null, "panel style uses generated gothic texture")
+	_check(GameStyle.inset_style() is StyleBoxTexture, "inset style uses generated texture")
+	_check(GameStyle.ribbon_style() is StyleBoxTexture, "ribbon style uses generated texture")
+	var primary_button := GameStyle.make_button("X", true)
+	var primary_normal := primary_button.get_theme_stylebox("normal") as StyleBoxTexture
+	_check(
+		primary_normal != null and primary_normal.texture.resource_path.ends_with("button_primary_normal.png"),
+		"primary button uses crimson gothic skin"
+	)
+	var secondary_button := GameStyle.make_button("X", false)
+	_check(secondary_button.get_theme_stylebox("hover") is StyleBoxTexture, "secondary button uses gothic skin")
+	var toggle := GameStyle.make_toggle_button("X")
+	_check(toggle.get_theme_stylebox("pressed") is StyleBoxTexture, "toggle pressed state uses gothic skin")
+	var divider := GameStyle.make_divider()
+	_check(divider is TextureRect, "divider is a texture ornament")
+	primary_button.free()
+	secondary_button.free()
+	toggle.free()
+	divider.free()
+	_check(GameStyle.ACCENT.r > GameStyle.ACCENT.g and GameStyle.ACCENT.g > GameStyle.ACCENT.b, "accent is antique gold")
+	_check(GameStyle.ACCENT_GOLD.r > GameStyle.ACCENT_GOLD.b, "heading accent is warm gold, not cyan")
+	_check(
+		GameStyle.BG.get_luminance() < 0.08 and GameStyle.TEXT.get_luminance() > 0.65,
+		"dark gothic contrast between background and bone text"
+	)
+	_check(
+		GameStyle.TEAM_BLUE.b > GameStyle.TEAM_BLUE.r and GameStyle.TEAM_RED.r > GameStyle.TEAM_RED.b,
+		"heraldic blue and crimson team colors"
+	)
+	_check(TacticsBoardView.BACKDROP.get_luminance() < 0.05, "board backdrop is near-black")
+	_check(
+		TacticsBoardView.WATER_LIGHT.get_luminance() < 0.30 and TacticsBoardView.WATER_LIGHT.b > TacticsBoardView.WATER_LIGHT.r,
+		"moat water is dark blue-green"
+	)
+	_check(TacticsBoardView.GRASS_LIGHT.get_luminance() < 0.42, "churchyard grass is dark")
+	_check(TacticsBoardView.REACHABLE_EDGE.b > TacticsBoardView.REACHABLE_EDGE.r, "movement highlight is heraldic blue")
+	_check(TacticsBoardView.ATTACK_EDGE.r > TacticsBoardView.ATTACK_EDGE.g, "attack highlight is crimson")
+	_check(TacticsBoardView.SELECTED_EDGE.r > TacticsBoardView.SELECTED_EDGE.b, "selection highlight is gold")
+	_check(
+		TacticsBoardView.TEAM_COLORS[0] == GameStyle.TEAM_BLUE and TacticsBoardView.TEAM_COLORS[1] == GameStyle.TEAM_RED,
+		"board team colors match game palette"
+	)
+	var icon := FileAccess.get_file_as_string("res://icon.svg")
+	_check(icon.contains("#c9a24a") and not icon.contains("#63c6dc"), "app icon uses the old-gold gothic palette")
+
+
 func _test_scene_flow() -> void:
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	_check(scene != null, "main scene loads")
@@ -359,6 +427,10 @@ func _test_scene_flow() -> void:
 	_check(main.screen == TacticsMain.Screen.MENU, "scene starts in menu")
 	_check(main._menu_layer.visible and not main._pause_layer.visible and not main._result_layer.visible, "menu overlay visible and others hidden")
 	_check(main._pause_layer != null and main._result_layer != null, "pause and result overlays exist")
+	_check(main._turn_banner.get_node_or_null("Ribbon") != null, "turn banner sits on a gothic ribbon")
+	_check(main._turn_banner.get_theme_font("font").get_font_name().contains("Pirata"), "turn banner uses blackletter display font")
+	_check(main._status_label.get_theme_font("font").get_font_name().contains("Grenze"), "HUD headings use gothic heading font")
+	_check(main._log_label.get_theme_font("font").get_font_name().contains("Crimson"), "HUD body text uses Crimson Text")
 	_check(main.board_view.game == main.game and main.board_view.game.units.size() == 6, "board view bound to six-unit game")
 	_check(AudioServer.get_bus_index(&"Music") != -1 and AudioServer.get_bus_index(&"SFX") != -1, "Music and SFX buses exist")
 	_check(main._music_player != null and main._music_player.playing, "theme music starts playing")

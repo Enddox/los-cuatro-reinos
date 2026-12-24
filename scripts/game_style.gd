@@ -1,75 +1,132 @@
 class_name GameStyle
 extends RefCounted
 
-## Shared pixel-diorama palette and Control styling helpers for Los Cuatro Reinos.
+## Dark Gothic palette, open-license typefaces and 9-patch skin for Los Cuatro Reinos.
 
-const BG := Color("081018")
-const BG_SOFT := Color(0.030, 0.070, 0.100, 0.92)
-const PANEL := Color(0.040, 0.095, 0.135, 0.96)
-const PANEL_ALT := Color(0.070, 0.145, 0.200, 0.98)
-const PANEL_HOVER := Color(0.105, 0.215, 0.290, 1.0)
-const PANEL_PRESSED := Color(0.045, 0.085, 0.120, 1.0)
-const BORDER := Color("365a70")
-const BORDER_STRONG := Color("6fa9c0")
-const TEXT := Color("e9f2f4")
-const TEXT_MUTED := Color("8fb0bf")
-const TEXT_DIM := Color("526f80")
-const ACCENT := Color("f0a94e")
-const ACCENT_HOVER := Color("ffc06e")
-const ACCENT_PRESSED := Color("c88634")
-const ACCENT_INK := Color("1a1206")
-const ACCENT_CYAN := Color("63c6dc")
-const TEAM_BLUE := Color("66c2f0")
-const TEAM_RED := Color("f08470")
-const DANGER := Color("e06558")
-const SUCCESS := Color("86d897")
+const INK := Color("07050a")
+const BG := Color("0b0910")
+const BG_SOFT := Color(0.035, 0.027, 0.043, 0.94)
+const PANEL := Color(0.086, 0.071, 0.102, 0.97)
+const PANEL_ALT := Color(0.149, 0.122, 0.169, 1.0)
+const PANEL_HOVER := Color(0.216, 0.180, 0.243, 1.0)
+const PANEL_PRESSED := Color(0.082, 0.066, 0.098, 1.0)
+const BORDER := Color("584c46")
+const BORDER_STRONG := Color("c9a24a")
+const TEXT := Color("e8d9be")
+const TEXT_MUTED := Color("b3a596")
+const TEXT_DIM := Color("7d7169")
+const ACCENT := Color("c9a24a")
+const ACCENT_HOVER := Color("e7c268")
+const ACCENT_PRESSED := Color("8f6b34")
+const ACCENT_GOLD := Color("e7c268")
+const ACCENT_INK := Color("1c130a")
+const TEAM_BLUE := Color("7fa9de")
+const TEAM_RED := Color("d85a48")
+const DANGER := Color("c2483c")
+const SUCCESS := Color("8fae6a")
+const CRIMSON := Color("70201f")
+
+const BUTTON_TEXT_HOVER := Color("fff3d6")
+
+const UI_DIR := "res://assets/ui/"
+const FONT_DIR := "res://assets/fonts/"
+const TITLE_FONT := preload("res://assets/fonts/PirataOne-Regular.ttf")
+const HEADING_FONT := preload("res://assets/fonts/GrenzeGotisch.ttf")
+const BODY_FONT := preload("res://assets/fonts/CrimsonText-Regular.ttf")
+const BODY_BOLD_FONT := preload("res://assets/fonts/CrimsonText-SemiBold.ttf")
+const BODY_ITALIC_FONT := preload("res://assets/fonts/CrimsonText-Italic.ttf")
+const PANEL_TEXTURE := preload("res://assets/ui/panel.png")
+const INSET_TEXTURE := preload("res://assets/ui/panel_inset.png")
+const RIBBON_TEXTURE := preload("res://assets/ui/ribbon.png")
+const DIVIDER_TEXTURE := preload("res://assets/ui/divider.png")
+const SLIDER_TRACK_TEXTURE := preload("res://assets/ui/slider_track.png")
+const SLIDER_FILL_TEXTURE := preload("res://assets/ui/slider_fill.png")
+const GRABBER_TEXTURE := preload("res://assets/ui/grabber.png")
+const GRABBER_HL_TEXTURE := preload("res://assets/ui/grabber_hl.png")
+
+const PANEL_MARGIN := 20
+const INSET_MARGIN := 10
+const BUTTON_MARGIN := 16
+const RIBBON_MARGIN_H := 28
+const RIBBON_MARGIN_V := 16
+const SLIDER_MARGIN_H := 5
+const SLIDER_MARGIN_V := 4
+const HEADING_WEIGHT := 650
 
 
-static func bold_font(embolden: float = 0.55) -> Font:
+static func title_font() -> Font:
+	return TITLE_FONT
+
+
+static func heading_font(weight: int = HEADING_WEIGHT) -> Font:
 	var font := FontVariation.new()
-	font.base_font = ThemeDB.fallback_font
-	font.variation_embolden = embolden
+	font.base_font = HEADING_FONT
+	font.variation_opentype = {"wght": weight}
 	return font
 
 
-static func flat(
-		color: Color,
-		radius: int = 3,
-		border_color: Color = Color.TRANSPARENT,
-		border_width: int = 0,
-		padding: int = 12
-) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.corner_radius_top_left = radius
-	box.corner_radius_top_right = radius
-	box.corner_radius_bottom_left = radius
-	box.corner_radius_bottom_right = radius
-	box.border_color = border_color
-	box.border_width_left = border_width
-	box.border_width_top = border_width
-	box.border_width_right = border_width
-	box.border_width_bottom = border_width
-	box.content_margin_left = padding
-	box.content_margin_right = padding
-	box.content_margin_top = padding
-	box.content_margin_bottom = padding
-	box.anti_aliasing = true
-	return box
+static func body_font(italic: bool = false, bold: bool = false) -> Font:
+	if italic:
+		return BODY_ITALIC_FONT
+	return BODY_BOLD_FONT if bold else BODY_FONT
 
 
 static func make_label(
 		text: String,
 		font_size: int,
 		color: Color = TEXT,
-		alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT
+		alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
+		font: Font = null
 ) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = alignment
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
+	label.add_theme_font_override("font", font if font != null else body_font())
 	return label
+
+
+static func _texture_style(
+		texture: Texture2D,
+		margin_h: int,
+		margin_v: int,
+		pad_h: int = 0,
+		pad_v: int = 0
+) -> StyleBoxTexture:
+	var box := StyleBoxTexture.new()
+	box.texture = texture
+	box.texture_margin_left = margin_h
+	box.texture_margin_right = margin_h
+	box.texture_margin_top = margin_v
+	box.texture_margin_bottom = margin_v
+	box.content_margin_left = pad_h
+	box.content_margin_right = pad_h
+	box.content_margin_top = pad_v
+	box.content_margin_bottom = pad_v
+	return box
+
+
+static func panel_style(pad_h: int = 0, pad_v: int = 0) -> StyleBoxTexture:
+	return _texture_style(PANEL_TEXTURE, PANEL_MARGIN, PANEL_MARGIN, pad_h, pad_v)
+
+
+static func inset_style(pad_h: int = 0, pad_v: int = 0) -> StyleBoxTexture:
+	return _texture_style(INSET_TEXTURE, INSET_MARGIN, INSET_MARGIN, pad_h, pad_v)
+
+
+static func ribbon_style(pad_h: int = 0, pad_v: int = 0) -> StyleBoxTexture:
+	return _texture_style(RIBBON_TEXTURE, RIBBON_MARGIN_H, RIBBON_MARGIN_V, pad_h, pad_v)
+
+
+static func _skin(skin_name: String) -> StyleBoxTexture:
+	var texture: Texture2D = load(UI_DIR + skin_name + ".png")
+	return _texture_style(texture, BUTTON_MARGIN, BUTTON_MARGIN, 12, 6)
+
+
+static func _slider_style(texture: Texture2D) -> StyleBoxTexture:
+	# Bottom/top content margins give the groove its 12 px minimum height.
+	return _texture_style(texture, SLIDER_MARGIN_H, SLIDER_MARGIN_V, 0, 6)
 
 
 static func make_button(
@@ -84,8 +141,9 @@ static func make_button(
 	button.focus_mode = Control.FOCUS_ALL
 	button.custom_minimum_size = Vector2(min_width, min_height)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	button.add_theme_font_size_override("font_size", font_size)
-	button.add_theme_font_override("font", bold_font(0.35))
+	button.add_theme_font_override("font", heading_font())
 	_apply_button_styles(button, primary)
 	return button
 
@@ -93,33 +151,49 @@ static func make_button(
 static func make_toggle_button(text: String, font_size: int = 14) -> Button:
 	var button := make_button(text, false, 0.0, font_size, 38.0)
 	button.toggle_mode = true
-	button.add_theme_stylebox_override("pressed", flat(ACCENT, 3, ACCENT_HOVER, 2, 6))
-	button.add_theme_stylebox_override("hover_pressed", flat(ACCENT_HOVER, 3, ACCENT_HOVER, 2, 6))
-	button.add_theme_stylebox_override("pressed_focus", flat(ACCENT, 3, ACCENT_HOVER, 2, 6))
-	button.add_theme_color_override("font_pressed_color", ACCENT_INK)
-	button.add_theme_color_override("font_hover_pressed_color", ACCENT_INK)
-	button.add_theme_color_override("font_pressed_focus_color", ACCENT_INK)
+	button.add_theme_stylebox_override("pressed", _skin("button_primary_normal"))
+	button.add_theme_stylebox_override("hover_pressed", _skin("button_primary_hover"))
+	button.add_theme_stylebox_override("pressed_focus", _skin("button_primary_hover"))
+	button.add_theme_color_override("font_pressed_color", TEXT)
+	button.add_theme_color_override("font_hover_pressed_color", BUTTON_TEXT_HOVER)
+	button.add_theme_color_override("font_pressed_focus_color", TEXT)
 	return button
 
 
 static func _apply_button_styles(button: Button, primary: bool) -> void:
-	var normal_bg := ACCENT if primary else PANEL_ALT
-	var hover_bg := ACCENT_HOVER if primary else PANEL_HOVER
-	var pressed_bg := ACCENT_PRESSED if primary else PANEL_PRESSED
-	var normal_border := ACCENT_HOVER if primary else BORDER
-	var hover_border := ACCENT_HOVER if primary else BORDER_STRONG
-	var normal_text := ACCENT_INK if primary else TEXT
-	var hover_text := ACCENT_INK if primary else Color.WHITE
-	var pressed_text := ACCENT_INK if primary else TEXT
-
-	button.add_theme_stylebox_override("normal", flat(normal_bg, 3, normal_border, 2, 6))
-	button.add_theme_stylebox_override("hover", flat(hover_bg, 3, hover_border, 2, 6))
-	button.add_theme_stylebox_override("pressed", flat(pressed_bg, 3, normal_border, 2, 6))
-	button.add_theme_stylebox_override("disabled", flat(BG_SOFT, 3, BORDER, 2, 6))
-	button.add_theme_stylebox_override("focus", flat(Color.TRANSPARENT, 3, ACCENT_CYAN, 2, 6))
-	button.add_theme_color_override("font_color", normal_text)
-	button.add_theme_color_override("font_hover_color", hover_text)
-	button.add_theme_color_override("font_pressed_color", pressed_text)
-	button.add_theme_color_override("font_hover_pressed_color", pressed_text)
-	button.add_theme_color_override("font_focus_color", normal_text)
+	var prefix := "button_primary_" if primary else "button_"
+	button.add_theme_stylebox_override("normal", _skin(prefix + "normal"))
+	button.add_theme_stylebox_override("hover", _skin(prefix + "hover"))
+	button.add_theme_stylebox_override("pressed", _skin(prefix + "pressed"))
+	button.add_theme_stylebox_override("disabled", _skin(prefix + "disabled"))
+	button.add_theme_stylebox_override("focus", _skin("button_focus"))
+	button.add_theme_color_override("font_color", TEXT)
+	button.add_theme_color_override("font_hover_color", BUTTON_TEXT_HOVER)
+	button.add_theme_color_override("font_pressed_color", TEXT)
+	button.add_theme_color_override("font_hover_pressed_color", BUTTON_TEXT_HOVER)
+	button.add_theme_color_override("font_focus_color", TEXT)
 	button.add_theme_color_override("font_disabled_color", TEXT_DIM)
+
+
+static func make_divider(width: float = 320.0) -> TextureRect:
+	var divider := TextureRect.new()
+	divider.texture = DIVIDER_TEXTURE
+	divider.custom_minimum_size = Vector2(minf(width, 320.0), 9.0)
+	divider.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	divider.stretch_mode = TextureRect.STRETCH_SCALE
+	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	divider.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	divider.modulate = Color(1.0, 1.0, 1.0, 0.9)
+	return divider
+
+
+static func apply_slider_style(slider: HSlider) -> void:
+	slider.add_theme_stylebox_override("slider", _slider_style(SLIDER_TRACK_TEXTURE))
+	slider.add_theme_stylebox_override("grabber_area", _slider_style(SLIDER_FILL_TEXTURE))
+	slider.add_theme_stylebox_override("grabber_area_highlight", _slider_style(SLIDER_FILL_TEXTURE))
+	slider.add_theme_icon_override("grabber", GRABBER_TEXTURE)
+	slider.add_theme_icon_override("grabber_highlight", GRABBER_HL_TEXTURE)
+	slider.add_theme_icon_override("grabber_disabled", GRABBER_TEXTURE)
+	slider.add_theme_constant_override("center_grabber", 1)
+	slider.add_theme_constant_override("grabber_offset", 0)

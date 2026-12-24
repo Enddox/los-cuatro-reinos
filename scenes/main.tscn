@@ -20,7 +20,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.031, 0.063, 0.094, 1)
+color = Color(0.027, 0.024, 0.039, 1)
 
 [node name="BoardView" type="Control" parent="."]
 layout_mode = 1

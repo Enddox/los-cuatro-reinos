@@ -2,7 +2,9 @@
 
 Táctico PVP por turnos para dos jugadores en el mismo equipo, hecho en Godot 4.8. El Reino del Alba (Azul) y el Reino del Ocaso (Rojo) se disputan el campo con dos clases, **Guerrero** y **Arquero**, y un único ataque básico. No hay IA, armas, habilidades ni objetos.
 
-La vista es un diorama pixel-art isométrico 2:1 con piezas y escenarios propios.
+La vista es un diorama pixel-art isométrico 2:1 con piezas y escenarios propios, y toda la
+presentación tiene identidad **medieval Dark Gothic**: piedra oscura, hierro forjado, oro viejo,
+carmesí y ventanas góticas.
 
 ## Cómo se juega
 
@@ -49,6 +51,9 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 # Jugar con ventana
 & 'D:\Godot\Godot_v4.8-stable_win64.exe' --path $proj
 
+# Regenerar la skin de UI gótica (opcional)
+python tools/generate_gothic_ui.py
+
 # Tests headless
 & $godot --headless --path $proj --script res://tests/test_tactics.gd
 ```
@@ -58,23 +63,31 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 - `scripts/tactics_game.gd`: reglas puras PVP, mapa, movimiento BFS, combate, turnos y victoria. Sin nodos ni IA.
 - `scripts/tactics_unit.gd`: datos de una unidad.
 - `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
-- `scripts/board_view.gd`: mapa isométrico 2:1, terreno, rocas, unidades, barras de vida, animación de movimiento, feedback de golpe y selección.
-- `scripts/game_style.gd`: paleta y estilos del HUD.
+- `scripts/board_view.gd`: diorama isométrico 2:1 Dark Gothic (ventanas lancetadas de fondo, sillería con arcos ciegos, cementerio, adoquines, foso, monolitos), unidades, barras de vida, animación de movimiento, feedback de golpe y selección.
+- `scripts/game_style.gd`: paleta Dark Gothic, fuentes OFL, skin 9-patch y estilos del HUD y menús.
 - `scripts/settings_store.gd`: carga/guardado JSON versionado y seguro de los ajustes.
 - `scripts/tactics_main.gd`: flujo de menú, selección, ataques, audio, pausa, resultado, ajustes y HUD.
 - `scenes/main.tscn`: escena raíz de 1280×720.
 - `assets/units/*.png`: sprites pixel-art originales de Guerrero y Arquero para Azul y Rojo (24×24, escalados ×3).
+- `assets/ui/*.png`: skin 9-patch original (paneles, botones, ribbon, sliders, divisor) generada por `tools/generate_gothic_ui.py`.
+- `assets/fonts/*`: Pirata One, Grenze Gotisch y Crimson Text bajo SIL Open Font License 1.1 (licencias `OFL-*.txt` incluidas).
 - `assets/audio/*.wav`: tema original en bucle y efectos de sonido generados localmente.
 - `tools/generate_unit_sprites.py`: generador local de sprites con Pillow.
+- `tools/generate_gothic_ui.py`: generador determinista de la skin de UI gótica con Pillow.
 - `tools/generate_audio.py`: generador local del tema y los SFX con Python estándar.
-- `tests/test_tactics.gd`: pruebas headless de reglas, combate, turnos, audio, animaciones, picking isométrico y flujo de interfaz.
+- `docs/art-direction-brief.md` y `assets/asset-manifest.json`: dirección de arte y procedencia de assets.
+- `tests/test_tactics.gd`: pruebas headless de reglas, combate, turnos, audio, animaciones, picking isométrico, identidad visual y flujo de interfaz.
 
 ## Identidad y presentación
 
+- **Estilo**: medieval Dark Gothic. Fondo negro violáceo con ventanas góticas tenues, ascuas y suelo vino; tablero de sillería con arcos ciegos, hierba de cementerio, adoquines, foso oscuro y monolitos con cruz tallada. Sin rejilla, cian ni halo tecnológico.
+- **Paleta**: piedra `#17131b`–`#57505c`, hierro `#584c46`, oro viejo `#8f6b34`–`#e7c268`, carmesí `#2c0b0f`–`#963c2e`, hueso `#e8d9be`. Alba en azul heráldico `#7fa9de`; Ocaso en carmesí `#d85a48`.
+- **Tipografía**: *Pirata One* (blackletter) para títulos y banner de turno; *Grenze Gotisch* para encabezados y botones; *Crimson Text* para reglas, pistas, registro y ajustes. Las tres son OFL 1.1 y viven en `assets/fonts/` con sus licencias.
+- **UI**: paneles y botones con skin 9-patch de piedra, oro y remaches; botón primario carmesí; resaltados de movimiento azul estandarte, ataque carmesí y selección dorada; banner de turno sobre ribbon oscuro con puntas de golondrina.
 - **Reinos**: Azul es el Reino del Alba y Rojo el Reino del Ocaso. El HUD y el banner de turno usan esos nombres.
 - **Audio**: tema de 16 compases a 100 BPM con flauta, laúd, bajo y percusión; efectos para seleccionar, mover, disparar, golpear, derrota, cambio de turno y victoria. La música se reproduce en bucle, baja al pausar y se puede silenciar con `M`.
-- **Feedback**: las unidades saltan al moverse; los ataques muestran daño flotante, partículas, destello en la casilla, flash en la unidad y sacudida corta del tablero.
-- **Arte**: regenerar sprites con `python tools/generate_unit_sprites.py`; regenerar audio con `python tools/generate_audio.py`.
+- **Feedback**: las unidades saltan al moverse; los ataques muestran daño flotante sobre la barra de vida, partículas doradas/carmesí, destello en la casilla, flash en la unidad y sacudida corta del tablero.
+- **Arte**: regenerar sprites con `python tools/generate_unit_sprites.py`; regenerar la skin gótica con `python tools/generate_gothic_ui.py`; regenerar audio con `python tools/generate_audio.py`.
 
 ## Ajustes
 
@@ -91,9 +104,10 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 409 comprobaciones, 0 fallos (incluye ajustes, persistencia, rebinding con conflicto, audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento y feedback de ataque).
-- `--check-only` en los 6 scripts, importación headless y escena headless sin errores.
-- Revisión visual en ventana real del menú, banner de turno, movimiento y golpe.
+- `test_tactics.gd`: 443 comprobaciones, 0 fallos (incluye ajustes, persistencia, rebinding con conflicto, audio, bucle de música, silencio con `M`, picking isométrico, animación de movimiento, feedback de ataque e identidad gótica: texturas, fuentes, estilos y paleta).
+- `--check-only` en los 7 scripts, importación headless y escena headless sin errores.
+- `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
+- Revisión visual en ventana real del menú, partida, selección, ataque, pausa, ajustes (4 pestañas), banner de turno y resultado.
 
 ## Pendiente de prueba manual
 

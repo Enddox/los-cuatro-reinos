@@ -11,58 +11,74 @@ const HALF_H := 33.0
 const SLAB_THICKNESS := 32.0
 const SPRITE_SIZE := 72.0
 
-const BACKDROP := Color("081018")
-const BACKDROP_LINE := Color(0.07, 0.12, 0.16, 0.55)
-const BACKDROP_GLOW_OUTER := Color("0c1922")
-const BACKDROP_GLOW_INNER := Color("0f202b")
+# Dark Gothic backdrop: near-black violet fading to a dark wine floor.
+const BACKDROP := Color("07060a")
+const BACKDROP_DEEP := Color("0b0810")
+const BACKDROP_WARM := Color("170d12")
+const BACKDROP_GLOW_OUTER := Color("120c12")
+const BACKDROP_GLOW_INNER := Color("1b1119")
+const TRACERY := Color(0.62, 0.50, 0.32, 0.15)
+const GLASS_BLUE := Color(0.16, 0.22, 0.36, 0.40)
+const GLASS_CRIMSON := Color(0.36, 0.12, 0.14, 0.40)
+const GLASS_AMBER := Color(0.38, 0.28, 0.14, 0.32)
+const EMBER := Color(0.85, 0.50, 0.28, 0.34)
+const ASH := Color(0.72, 0.66, 0.60, 0.18)
 
-const GRASS_LIGHT := Color("64927b")
-const GRASS_DARK := Color("426c5d")
-const STONE_LIGHT := Color("747f84")
-const STONE_DARK := Color("5c696f")
-const WATER_LIGHT := Color("3e8ca3")
-const WATER_DARK := Color("2c6d84")
-const WATER_WAVE := Color("93d9e2")
-const WATER_DEEP := Color("1d4d62")
-const DIRT_LIGHT := Color("4e6155")
-const DIRT_DARK := Color("405248")
+# Churchyard terrain at dusk: dark meadow, slate cobbles, moat and mud.
+const GRASS_LIGHT := Color("46543a")
+const GRASS_DARK := Color("38452f")
+const STONE_LIGHT := Color("57505c")
+const STONE_DARK := Color("453f4b")
+const WATER_LIGHT := Color("1d3b45")
+const WATER_DARK := Color("142c36")
+const WATER_WAVE := Color("6f9aa3")
+const WATER_DEEP := Color("0c1d26")
+const DIRT_LIGHT := Color("3d322d")
+const DIRT_DARK := Color("322823")
+const MORTAR := Color(0.06, 0.05, 0.075, 0.72)
 
-const MOSS_DARK := Color("29483d")
-const MOSS_LIGHT := Color("86b795")
-const PEBBLE := Color("9bb9a6")
+const MOSS_DARK := Color("27352a")
+const MOSS_LIGHT := Color("6f835e")
+const PEBBLE := Color("8b8a7a")
 
-const TILE_SEAM := Color(0.06, 0.13, 0.11, 0.50)
-const TILE_LIGHT_EDGE := Color(0.66, 0.88, 0.74, 0.50)
-const TILE_DARK_EDGE := Color(0.08, 0.17, 0.14, 0.40)
+const TILE_SEAM := Color(0.03, 0.025, 0.04, 0.62)
+const TILE_LIGHT_EDGE := Color(0.72, 0.68, 0.52, 0.20)
+const TILE_DARK_EDGE := Color(0.02, 0.015, 0.025, 0.50)
 
-const SLAB_LEFT := Color("43566a")
-const SLAB_LEFT_ALT := Color("3b4d60")
-const SLAB_RIGHT := Color("2b3a49")
-const SLAB_RIGHT_ALT := Color("253341")
-const SLAB_SEAM := Color("1a2732")
-const SLAB_TRIM := Color("62788c")
+# Slab sides: dark ashlar masonry with blind gothic arches instead of a metal platform.
+const SLAB_LEFT := Color("463c40")
+const SLAB_LEFT_ALT := Color("3e3439")
+const SLAB_RIGHT := Color("2a2329")
+const SLAB_RIGHT_ALT := Color("241e24")
+const SLAB_SEAM := Color("0d0a0f")
+const SLAB_TRIM := Color("74624e")
+const SLAB_NICHE_LEFT := Color("2b242a")
+const SLAB_NICHE_RIGHT := Color("17131a")
+const SLAB_NICHE_EDGE_LEFT := Color("5c4e46")
+const SLAB_NICHE_EDGE_RIGHT := Color("3a3034")
 
-const ROCK_OUTLINE := Color("151b20")
-const ROCK_MID := Color("6c6458")
-const ROCK_LIGHT := Color("978b78")
-const ROCK_SHADE := Color("4a443c")
-const ROCK_MOSS := Color("4f7c60")
-const ROCK_MOSS_LIGHT := Color("76a27b")
+const ROCK_OUTLINE := Color("0c0a0e")
+const ROCK_MID := Color("4c443f")
+const ROCK_LIGHT := Color("73665a")
+const ROCK_SHADE := Color("2f2926")
+const ROCK_CHISEL := Color("5e5349")
+const ROCK_MOSS := Color("3d573f")
+const ROCK_MOSS_LIGHT := Color("647c56")
 
-const REACHABLE_FILL := Color(0.20, 0.62, 0.85, 0.30)
-const REACHABLE_EDGE := Color("7ad7ee")
-const ATTACK_FILL := Color(0.92, 0.28, 0.22, 0.38)
-const ATTACK_EDGE := Color("ff8068")
-const SELECTED_FILL := Color(0.99, 0.82, 0.38, 0.42)
-const SELECTED_EDGE := Color("ffe08a")
-const HOVER_FILL := Color(0.45, 0.80, 0.90, 0.12)
-const HOVER_EDGE := Color("7fd4e6")
+const REACHABLE_FILL := Color(0.28, 0.45, 0.72, 0.30)
+const REACHABLE_EDGE := Color("8fb4dc")
+const ATTACK_FILL := Color(0.62, 0.12, 0.12, 0.42)
+const ATTACK_EDGE := Color("d85a48")
+const SELECTED_FILL := Color(0.88, 0.66, 0.28, 0.36)
+const SELECTED_EDGE := Color("f0cd78")
+const HOVER_FILL := Color(0.85, 0.78, 0.62, 0.10)
+const HOVER_EDGE := Color("cdbf9f")
 
-const TEAM_COLORS: Array[Color] = [Color("59b4e8"), Color("ee7966")]
-const HEALTH_HIGH := Color("7fdc7a")
-const HEALTH_MID := Color("f0c05a")
-const HEALTH_LOW := Color("e06558")
-const SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.30)
+const TEAM_COLORS: Array[Color] = [GameStyle.TEAM_BLUE, GameStyle.TEAM_RED]
+const HEALTH_HIGH := Color("8fae6a")
+const HEALTH_MID := Color("c9a24a")
+const HEALTH_LOW := Color("b8402f")
+const SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.36)
 const MOVE_DURATION := 0.22
 const HIT_FLASH_DURATION := 0.30
 const SHAKE_DECAY := 1.9
@@ -95,7 +111,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_exited.connect(_on_mouse_exited)
 	_rng.seed = 20261222
-	_popup_font = GameStyle.bold_font(0.85)
+	_popup_font = GameStyle.heading_font(700)
 	set_process(false)
 
 
@@ -261,10 +277,10 @@ func play_attack_feedback(square: int, damage: int, defeated: bool) -> void:
 	var center := square_center(square)
 	_popups.append({
 		"text": "-%d" % damage,
-		"pos": center + Vector2(0.0, -34.0),
+		"pos": center + Vector2(0.0, -74.0),
 		"elapsed": 0.0,
 		"duration": POPUP_DURATION,
-		"color": Color("ff8b70") if defeated else Color("ffd36b"),
+		"color": Color("e2604f") if defeated else Color("f7e2a6"),
 	})
 	var count := 16 if defeated else 9
 	for index in count:
@@ -275,7 +291,7 @@ func play_attack_feedback(square: int, damage: int, defeated: bool) -> void:
 			"vel": Vector2(cos(angle) * speed, sin(angle) * speed),
 			"life": _rng.randf_range(0.32, 0.58),
 			"max_life": 0.58,
-			"color": Color("ffd36b") if index % 3 == 0 else Color("ff8b70"),
+			"color": Color("f2cf7a") if index % 3 == 0 else Color("c9533f"),
 		})
 	set_process(true)
 	queue_redraw()
@@ -293,25 +309,57 @@ func clear_effects() -> void:
 
 
 func _draw_backdrop() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BACKDROP)
-	var grid_x := 0.0
-	while grid_x <= size.x:
-		draw_line(Vector2(grid_x, 0.0), Vector2(grid_x, size.y), BACKDROP_LINE, 1.0, false)
-		grid_x += 48.0
-	var grid_y := 0.0
-	while grid_y <= size.y:
-		draw_line(Vector2(0.0, grid_y), Vector2(size.x, grid_y), BACKDROP_LINE, 1.0, false)
-		grid_y += 48.0
+	# Vertical gradient: near-black violet above, dark wine floor below.
+	draw_polygon(
+			PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]),
+			PackedColorArray([BACKDROP, BACKDROP, BACKDROP_WARM, BACKDROP_WARM])
+	)
+	_draw_gothic_windows()
 
-	draw_colored_polygon(_board_outline(Vector2(0.0, 14.0), 74.0), BACKDROP_GLOW_OUTER)
-	draw_colored_polygon(_board_outline(Vector2(0.0, 10.0), 34.0), BACKDROP_GLOW_INNER)
+	# Warm candle-lit halo behind the diorama (no cold tech glow).
+	draw_colored_polygon(_board_outline(Vector2(0.0, 14.0), 78.0), BACKDROP_GLOW_OUTER)
+	draw_colored_polygon(_board_outline(Vector2(0.0, 10.0), 36.0), BACKDROP_GLOW_INNER)
 
-	for index in 34:
+	# Floating embers and ash motes instead of a scan grid.
+	for index in 46:
 		var hash_value := (index * 7919 + 104729) & 0x7fffffff
 		var px := float(48 + (hash_value % (int(size.x) - 96)))
 		var py := float(36 + ((hash_value >> 11) % (int(size.y) - 72)))
-		var color := Color(0.18, 0.31, 0.38, 0.35) if index % 3 == 0 else Color(0.10, 0.19, 0.25, 0.45)
-		draw_rect(Rect2(roundf(px), roundf(py), 2.0, 2.0), color)
+		var is_ember := index % 4 == 0
+		var color := EMBER if is_ember else ASH
+		var side := 3.0 if is_ember and index % 8 == 0 else 2.0
+		draw_rect(Rect2(roundf(px), roundf(py), side, side), color)
+
+
+func _draw_gothic_windows() -> void:
+	# A great lancet rises from behind the board apex; stained-glass lancets flank it.
+	_draw_lancet(Rect2(566.0, 2.0, 148.0, 170.0), GLASS_CRIMSON)
+	_draw_lancet(Rect2(26.0, 214.0, 64.0, 176.0), GLASS_BLUE)
+	_draw_lancet(Rect2(26.0, 404.0, 64.0, 180.0), GLASS_CRIMSON)
+	_draw_lancet(Rect2(1190.0, 254.0, 64.0, 160.0), GLASS_AMBER)
+
+
+func _draw_lancet(rect: Rect2, glass: Color) -> void:
+	var x := rect.position.x
+	var y := rect.position.y
+	var w := rect.size.x
+	var h := rect.size.y
+	var outline := PackedVector2Array([
+		Vector2(x, y + h), Vector2(x, y + h * 0.40),
+		Vector2(x + w * 0.10, y + h * 0.24), Vector2(x + w * 0.30, y + h * 0.09),
+		Vector2(x + w * 0.50, y), Vector2(x + w * 0.70, y + h * 0.09),
+		Vector2(x + w * 0.90, y + h * 0.24), Vector2(x + w, y + h * 0.40),
+		Vector2(x + w, y + h),
+	])
+	draw_colored_polygon(outline, glass)
+	draw_polyline(_closed(outline), TRACERY, 2.0, false)
+	# Mullion, transoms and a small rose/trefoil ring.
+	draw_line(Vector2(x + w * 0.5, y + h * 0.1), Vector2(x + w * 0.5, y + h), TRACERY, 2.0, false)
+	draw_line(Vector2(x + 2.0, y + h * 0.58), Vector2(x + w - 2.0, y + h * 0.58), TRACERY, 1.0, false)
+	draw_line(Vector2(x + 2.0, y + h * 0.80), Vector2(x + w - 2.0, y + h * 0.80), TRACERY, 1.0, false)
+	draw_arc(Vector2(x + w * 0.5, y + h * 0.36), w * 0.2, 0.0, TAU, 14, TRACERY, 2.0, false)
+	# Stone sill.
+	draw_line(Vector2(x - 4.0, y + h + 2.0), Vector2(x + w + 4.0, y + h + 2.0), TRACERY, 3.0, false)
 
 
 func _draw_board_shadow() -> void:
@@ -320,26 +368,50 @@ func _draw_board_shadow() -> void:
 
 
 func _draw_slab_sides() -> void:
-	var thickness := Vector2(0.0, SLAB_THICKNESS)
 	for display_row in 8:
 		for display_col in 8:
 			var center := _tile_center(display_row, display_col)
 			if display_row == 7:
-				var left_corner := center + Vector2(-HALF_W, 0.0)
-				var bottom_corner := center + Vector2(0.0, HALF_H)
-				var face := PackedVector2Array([left_corner, bottom_corner, bottom_corner + thickness, left_corner + thickness])
-				draw_colored_polygon(face, SLAB_LEFT if ((display_row + display_col) & 1) == 0 else SLAB_LEFT_ALT)
-				draw_polyline(PackedVector2Array([left_corner + Vector2(0.0, 3.0), bottom_corner + Vector2(0.0, 3.0)]), SLAB_TRIM, 2.0, false)
-				draw_line(left_corner + thickness * 0.5, bottom_corner + thickness * 0.5, SLAB_SEAM, 1.0)
-				draw_polyline(_closed(face), SLAB_SEAM, 2.0, false)
+				var is_alt := ((display_row + display_col) & 1) != 0
+				_draw_slab_face(
+						center + Vector2(-HALF_W, 0.0), center + Vector2(0.0, HALF_H),
+						SLAB_LEFT_ALT if is_alt else SLAB_LEFT,
+						SLAB_NICHE_LEFT, SLAB_NICHE_EDGE_LEFT
+				)
 			if display_col == 7:
-				var right_corner := center + Vector2(HALF_W, 0.0)
-				var bottom_corner := center + Vector2(0.0, HALF_H)
-				var face := PackedVector2Array([right_corner, bottom_corner, bottom_corner + thickness, right_corner + thickness])
-				draw_colored_polygon(face, SLAB_RIGHT if ((display_row + display_col) & 1) == 1 else SLAB_RIGHT_ALT)
-				draw_polyline(PackedVector2Array([right_corner + Vector2(0.0, 3.0), bottom_corner + Vector2(0.0, 3.0)]), Color(0.29, 0.39, 0.47, 0.9), 2.0, false)
-				draw_line(right_corner + thickness * 0.5, bottom_corner + thickness * 0.5, SLAB_SEAM, 1.0)
-				draw_polyline(_closed(face), SLAB_SEAM, 2.0, false)
+				var is_alt := ((display_row + display_col) & 1) == 1
+				_draw_slab_face(
+						center + Vector2(HALF_W, 0.0), center + Vector2(0.0, HALF_H),
+						SLAB_RIGHT if is_alt else SLAB_RIGHT_ALT,
+						SLAB_NICHE_RIGHT, SLAB_NICHE_EDGE_RIGHT
+				)
+
+
+func _draw_slab_face(top_left: Vector2, top_right: Vector2, fill: Color, niche: Color, niche_edge: Color) -> void:
+	var thickness := Vector2(0.0, SLAB_THICKNESS)
+	var face := PackedVector2Array([top_left, top_right, top_right + thickness, top_left + thickness])
+	draw_colored_polygon(face, fill)
+
+	# Blind gothic arch: a pointed lancet carved into the ashlar face.
+	var direction := top_right - top_left
+	var drop := Vector2(0.0, SLAB_THICKNESS - 6.0)
+	var apex := top_left + direction * 0.5 + Vector2(0.0, 2.0)
+	var shoulder_left := top_left + direction * 0.24 + Vector2(0.0, 7.0)
+	var shoulder_right := top_left + direction * 0.76 + Vector2(0.0, 7.0)
+	var arch := PackedVector2Array([
+		apex, shoulder_right, shoulder_right + drop, shoulder_left + drop, shoulder_left,
+	])
+	draw_colored_polygon(arch, niche)
+	draw_polyline(
+			PackedVector2Array([shoulder_left + drop, shoulder_left, apex, shoulder_right, shoulder_right + drop]),
+			niche_edge, 1.0, false
+	)
+	draw_line(apex + Vector2(0.0, 5.0), apex + Vector2(0.0, 5.0) + drop, Color(niche_edge.r, niche_edge.g, niche_edge.b, 0.45), 1.0)
+
+	# Worn stone edge, mortar course and outer seam.
+	draw_polyline(PackedVector2Array([top_left + Vector2(0.0, 3.0), top_right + Vector2(0.0, 3.0)]), SLAB_TRIM, 2.0, false)
+	draw_line(top_left + thickness * 0.5, top_right + thickness * 0.5, Color(SLAB_SEAM.r, SLAB_SEAM.g, SLAB_SEAM.b, 0.7), 1.0)
+	draw_polyline(_closed(face), SLAB_SEAM, 2.0, false)
 
 
 func _terrain_at_display(display_row: int, display_col: int) -> int:
@@ -370,8 +442,8 @@ func _draw_tiles() -> void:
 			var points := _diamond(center)
 			draw_colored_polygon(points, tile_color)
 			_draw_tile_detail(center, square, terrain, tile_color, is_light)
-			var light_edge := TILE_LIGHT_EDGE if terrain != TacticsGame.Terrain.WATER else Color(0.72, 0.92, 0.96, 0.55)
-			var dark_edge := TILE_DARK_EDGE if terrain != TacticsGame.Terrain.WATER else Color(0.07, 0.18, 0.23, 0.55)
+			var light_edge := TILE_LIGHT_EDGE if terrain != TacticsGame.Terrain.WATER else Color(0.45, 0.62, 0.66, 0.42)
+			var dark_edge := TILE_DARK_EDGE if terrain != TacticsGame.Terrain.WATER else Color(0.03, 0.09, 0.12, 0.60)
 			draw_polyline(
 					PackedVector2Array([center + Vector2(1.0, -HALF_H + 2.0), center + Vector2(-HALF_W + 2.0, 0.0)]),
 					light_edge, 1.0, false
@@ -404,12 +476,26 @@ func _draw_tile_detail(center: Vector2, square: int, terrain: int, tile_color: C
 					draw_rect(Rect2(px - 2.0, py + 6.0, 6.0, 2.0), WATER_DEEP, true)
 			return
 		TacticsGame.Terrain.STONE:
-			for index in 2:
+			# Four slate cobbles: mortar seams run through the centre to the edge midpoints.
+			var seam_rise := Vector2(HALF_W * 0.5, -HALF_H * 0.5)
+			var seam_fall := Vector2(HALF_W * 0.5, HALF_H * 0.5)
+			draw_line(center - seam_rise, center + seam_rise, MORTAR, 2.0, false)
+			draw_line(center - seam_fall, center + seam_fall, MORTAR, 2.0, false)
+			draw_line(
+					center + Vector2(0.0, -1.0) - seam_rise, center + Vector2(0.0, -1.0) + seam_rise,
+					Color(0.80, 0.76, 0.84, 0.09), 1.0, false
+			)
+			for index in 3:
 				state = (state * 1103515245 + 12345) & 0x7fffffff
-				var px := roundf(center.x + (float((state >> 8) % 100) / 100.0 - 0.5) * HALF_W * 1.0)
-				var py := roundf(center.y + (float((state >> 16) % 100) / 100.0 - 0.5) * HALF_H * 0.9)
-				draw_rect(Rect2(px, py, 8.0, 2.0), tile_color.lightened(0.16), true)
-				draw_rect(Rect2(px + 8.0, py + 2.0, 2.0, 3.0), tile_color.darkened(0.22), true)
+				var px := roundf(center.x + (float((state >> 8) % 100) / 100.0 - 0.5) * HALF_W * 0.62)
+				var py := roundf(center.y + (float((state >> 16) % 100) / 100.0 - 0.5) * HALF_H * 0.58)
+				draw_rect(Rect2(px, py, 4.0, 2.0), tile_color.lightened(0.14), true)
+				draw_rect(Rect2(px + 4.0, py + 2.0, 2.0, 1.0), tile_color.darkened(0.28), true)
+			state = (state * 1103515245 + 12345) & 0x7fffffff
+			var crack_x := roundf(center.x + (float((state >> 8) % 100) / 100.0 - 0.5) * HALF_W * 0.4) - 3.0
+			var crack_y := roundf(center.y + (float((state >> 16) % 100) / 100.0 - 0.5) * HALF_H * 0.4)
+			draw_line(Vector2(crack_x, crack_y), Vector2(crack_x + 4.0, crack_y + 2.0), tile_color.darkened(0.34), 1.0, false)
+			draw_line(Vector2(crack_x + 4.0, crack_y + 2.0), Vector2(crack_x + 6.0, crack_y + 1.0), tile_color.darkened(0.28), 1.0, false)
 			return
 		TacticsGame.Terrain.ROCK:
 			for index in 2:
@@ -552,6 +638,12 @@ func _draw_rock(center: Vector2, square: int) -> void:
 	draw_colored_polygon(moss_cap, ROCK_MOSS)
 	draw_rect(Rect2(x - 6.0 * flip_x - 2.0, y - 28.0, 4.0, 3.0), ROCK_MOSS_LIGHT, true)
 	draw_rect(Rect2(x + 7.0 * flip_x - 1.0, y - 27.0, 3.0, 3.0), ROCK_MOSS, true)
+	# Weathered cross carved into the monolith.
+	var cross_x := x - 7.0 * flip_x
+	draw_rect(Rect2(cross_x - 1.0, y - 18.0, 2.0, 10.0), ROCK_SHADE, true)
+	draw_rect(Rect2(cross_x - 4.0, y - 15.0, 8.0, 2.0), ROCK_SHADE, true)
+	draw_rect(Rect2(cross_x - 2.0, y - 18.0, 1.0, 9.0), ROCK_CHISEL, true)
+	draw_rect(Rect2(cross_x - 5.0, y - 16.0, 8.0, 1.0), ROCK_CHISEL, true)
 
 
 func _draw_unit(unit: TacticsUnit, center: Vector2, hop: Vector2 = Vector2.ZERO) -> void:
@@ -560,7 +652,7 @@ func _draw_unit(unit: TacticsUnit, center: Vector2, hop: Vector2 = Vector2.ZERO)
 	var texture := UnitArt.get_texture(unit.team, unit.unit_class)
 	if texture != null:
 		var top_left := Vector2(roundf(visual_center.x - SPRITE_SIZE * 0.5), roundf(visual_center.y + 20.0 - SPRITE_SIZE))
-		var modulate := Color(1.0, 1.0, 1.0, 1.0) if not unit.done else Color(0.52, 0.58, 0.64, 0.92)
+		var modulate := Color(1.0, 1.0, 1.0, 1.0) if not unit.done else Color(0.55, 0.52, 0.58, 0.94)
 		if _hit_timer > 0.0 and _hit_square == unit.square_index():
 			var flash := clampf(_hit_timer / HIT_FLASH_DURATION, 0.0, 1.0)
 			flash *= 0.35 if reduce_flash else 1.0
@@ -577,20 +669,40 @@ func _draw_unit_shadow(center: Vector2) -> void:
 
 
 func _draw_health_bar(unit: TacticsUnit, center: Vector2) -> void:
-	var bx := roundf(center.x - 21.0)
-	var by := roundf(center.y - 66.0)
-	draw_rect(Rect2(bx, by, 42.0, 8.0), Color(0.03, 0.06, 0.09, 0.96), true)
-	draw_rect(Rect2(bx + 1.0, by + 1.0, 40.0, 6.0), Color(0.10, 0.16, 0.21, 1.0), true)
-	draw_rect(Rect2(bx + 2.0, by + 2.0, 5.0, 4.0), TEAM_COLORS[unit.team], true)
+	var bx := roundf(center.x - 22.0)
+	var by := roundf(center.y - 68.0)
+	# Forged iron frame with a top bevel.
+	draw_rect(Rect2(bx, by, 44.0, 10.0), Color("07050a"), true)
+	draw_rect(Rect2(bx + 1.0, by + 1.0, 42.0, 8.0), Color("2a232b"), true)
+	draw_rect(Rect2(bx + 1.0, by + 1.0, 42.0, 1.0), Color("5a4d44"), true)
+	draw_rect(Rect2(bx + 2.0, by + 2.0, 40.0, 6.0), Color("120f15"), true)
+	# Heraldic diamond in the team colour.
+	var shield_center := Vector2(bx + 7.0, by + 5.0)
+	draw_colored_polygon(
+			PackedVector2Array([
+				shield_center + Vector2(0.0, -5.0), shield_center + Vector2(3.5, 0.0),
+				shield_center + Vector2(0.0, 5.0), shield_center + Vector2(-3.5, 0.0),
+			]),
+			Color("0b0810")
+	)
+	draw_colored_polygon(
+			PackedVector2Array([
+				shield_center + Vector2(0.0, -3.5), shield_center + Vector2(2.5, 0.0),
+				shield_center + Vector2(0.0, 3.5), shield_center + Vector2(-2.5, 0.0),
+			]),
+			TEAM_COLORS[unit.team]
+	)
+	draw_rect(Rect2(shield_center.x - 1.0, shield_center.y - 2.0, 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.45), true)
 	var ratio := float(unit.hp) / float(unit.max_hp)
 	var fill_color := HEALTH_HIGH
 	if ratio <= 0.25:
 		fill_color = HEALTH_LOW
 	elif ratio <= 0.50:
 		fill_color = HEALTH_MID
-	var fill_width := maxi(1, int(roundf(29.0 * ratio)))
-	draw_rect(Rect2(bx + 9.0, by + 2.0, float(fill_width), 4.0), fill_color, true)
-	draw_rect(Rect2(bx + 9.0, by + 2.0, float(fill_width), 1.0), fill_color.lightened(0.28), true)
+	var fill_width := maxi(1, int(roundf(30.0 * ratio)))
+	draw_rect(Rect2(bx + 12.0, by + 3.0, float(fill_width), 4.0), fill_color, true)
+	draw_rect(Rect2(bx + 12.0, by + 3.0, float(fill_width), 1.0), fill_color.lightened(0.26), true)
+	draw_rect(Rect2(bx + 12.0 + float(fill_width), by + 3.0, maxf(0.0, 30.0 - float(fill_width)), 4.0), Color("120f15"), true)
 
 
 func _draw_feedback() -> void:
@@ -602,8 +714,8 @@ func _draw_feedback() -> void:
 		var text: String = popup["text"]
 		var color: Color = popup["color"]
 		var origin := Vector2(roundf(position.x - 60.0), roundf(position.y))
-		draw_string(_popup_font, origin + Vector2(2.0, 2.0), text, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 22, Color(0.03, 0.05, 0.08, alpha * 0.9))
-		draw_string(_popup_font, origin, text, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 22, Color(color.r, color.g, color.b, alpha))
+		draw_string(_popup_font, origin + Vector2(2.0, 2.0), text, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 24, Color(0.02, 0.015, 0.02, alpha * 0.95))
+		draw_string(_popup_font, origin, text, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 24, Color(color.r, color.g, color.b, alpha))
 	for particle in _particles:
 		var life := float(particle["life"])
 		var max_life := float(particle["max_life"])

@@ -311,7 +311,8 @@ func _make_hud_panel(panel_position: Vector2, panel_size: Vector2, margin_h: int
 	panel.position = panel_position
 	panel.size = panel_size
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", GameStyle.flat(GameStyle.PANEL, 3, GameStyle.BORDER, 2, 0))
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	panel.add_theme_stylebox_override("panel", GameStyle.panel_style())
 	add_child(panel)
 
 	var margin := MarginContainer.new()
@@ -332,23 +333,20 @@ func _build_hud() -> void:
 	var status_box := _make_hud_panel(Vector2(16, 16), Vector2(360, 116), 14, 10)
 	var header_row := HBoxContainer.new()
 	status_box.add_child(header_row)
-	var brand := GameStyle.make_label("LOS CUATRO REINOS", 18, GameStyle.ACCENT_CYAN)
-	brand.add_theme_font_override("font", GameStyle.bold_font(0.8))
+	var brand := GameStyle.make_label("LOS CUATRO REINOS", 22, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.title_font())
 	header_row.add_child(brand)
 	var brand_spacer := Control.new()
 	brand_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(brand_spacer)
-	var tag := GameStyle.make_label("PVP", 10, GameStyle.TEXT_MUTED)
-	tag.add_theme_font_override("font", GameStyle.bold_font(0.35))
+	var tag := GameStyle.make_label("PVP", 11, GameStyle.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
 	header_row.add_child(tag)
 
-	_status_label = GameStyle.make_label("Turno de Azul", 24, GameStyle.TEXT)
+	_status_label = GameStyle.make_label("Turno de Azul", 26, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.custom_minimum_size = Vector2(0, 30)
-	_status_label.add_theme_font_override("font", GameStyle.bold_font(0.55))
+	_status_label.custom_minimum_size = Vector2(0, 32)
 	status_box.add_child(_status_label)
 
-	_mode_label = GameStyle.make_label("PVP LOCAL · TURNO 1", 12, GameStyle.TEXT_MUTED)
+	_mode_label = GameStyle.make_label("PVP LOCAL · TURNO 1", 13, GameStyle.TEXT_MUTED)
 	_mode_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_box.add_child(_mode_label)
 
@@ -359,38 +357,37 @@ func _build_hud() -> void:
 	action_row.add_theme_constant_override("separation", 6)
 	action_box.add_child(action_row)
 
-	_end_turn_button = GameStyle.make_button("FIN TURNO", true, 0.0, 11, 36.0)
+	_end_turn_button = GameStyle.make_button("FIN TURNO", true, 0.0, 12, 36.0)
 	_end_turn_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_turn_button.size_flags_stretch_ratio = 1.5
 	_end_turn_button.tooltip_text = "Terminar el turno del equipo actual (E)"
 	_end_turn_button.pressed.connect(_on_end_turn_pressed)
 	action_row.add_child(_end_turn_button)
 
-	_flip_button = GameStyle.make_button("GIRAR", false, 0.0, 11, 36.0)
+	_flip_button = GameStyle.make_button("GIRAR", false, 0.0, 12, 36.0)
 	_flip_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_flip_button.tooltip_text = "Girar la vista del tablero (F)"
 	_flip_button.pressed.connect(_on_flip_pressed)
 	action_row.add_child(_flip_button)
 
-	_restart_button = GameStyle.make_button("REINICIAR", false, 0.0, 11, 36.0)
+	_restart_button = GameStyle.make_button("REINICIAR", false, 0.0, 12, 36.0)
 	_restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_restart_button.tooltip_text = "Reiniciar la partida (N)"
 	_restart_button.pressed.connect(_on_restart_pressed)
 	action_row.add_child(_restart_button)
 
-	_menu_button = GameStyle.make_button("MENÚ", false, 0.0, 11, 36.0)
+	_menu_button = GameStyle.make_button("MENÚ", false, 0.0, 12, 36.0)
 	_menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_menu_button.tooltip_text = "Pausa (Esc)"
 	_menu_button.pressed.connect(_open_pause)
 	action_row.add_child(_menu_button)
 
 	# Top-right info card (classes or selected unit).
-	var info_box := _make_hud_panel(Vector2(1004, 16), Vector2(260, 224), 14, 12)
+	var info_box := _make_hud_panel(Vector2(1004, 16), Vector2(260, 236), 14, 12)
 	info_box.add_theme_constant_override("separation", 6)
-	_info_title = GameStyle.make_label("CLASES", 12, GameStyle.ACCENT_CYAN)
-	_info_title.add_theme_font_override("font", GameStyle.bold_font(0.5))
+	_info_title = GameStyle.make_label("CLASES", 14, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
 	info_box.add_child(_info_title)
-	_info_body = GameStyle.make_label("", 12, GameStyle.TEXT)
+	_info_body = GameStyle.make_label("", 13, GameStyle.TEXT)
 	_info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	info_box.add_child(_info_body)
@@ -398,38 +395,47 @@ func _build_hud() -> void:
 	# Bottom-right battle log.
 	var log_box := _make_hud_panel(Vector2(1004, 426), Vector2(260, 268), 12, 10)
 	log_box.add_theme_constant_override("separation", 6)
-	var log_title := GameStyle.make_label("REGISTRO", 12, GameStyle.ACCENT_CYAN)
-	log_title.add_theme_font_override("font", GameStyle.bold_font(0.5))
+	var log_title := GameStyle.make_label("REGISTRO", 14, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
 	log_box.add_child(log_title)
 	var log_panel := PanelContainer.new()
 	log_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	log_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	log_panel.add_theme_stylebox_override("panel", GameStyle.flat(GameStyle.BG_SOFT, 2, GameStyle.BORDER, 1, 8))
+	log_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	log_panel.add_theme_stylebox_override("panel", GameStyle.inset_style(8, 8))
 	log_box.add_child(log_panel)
-	_log_label = GameStyle.make_label("", 12, GameStyle.TEXT_MUTED)
+	_log_label = GameStyle.make_label("", 13, GameStyle.TEXT_MUTED)
 	_log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_panel.add_child(_log_label)
 
 	# Bottom-left controls reminder.
-	var hint_box := _make_hud_panel(Vector2(16, 620), Vector2(360, 84), 12, 8)
-	hint_box.add_theme_constant_override("separation", 2)
-	var hint_primary := GameStyle.make_label("CLIC: elige unidad y casilla azul o enemigo rojo", 11, GameStyle.TEXT_MUTED)
+	var hint_box := _make_hud_panel(Vector2(16, 616), Vector2(360, 88), 12, 8)
+	hint_box.add_theme_constant_override("separation", 1)
+	var hint_primary := GameStyle.make_label("CLIC: elige unidad y casilla azul o enemigo rojo", 13, GameStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.body_font(false, true))
 	hint_box.add_child(hint_primary)
-	_hint_secondary = GameStyle.make_label("Esc: esperar / cancelar / pausa  ·  E: fin del turno", 11, GameStyle.TEXT_DIM)
+	_hint_secondary = GameStyle.make_label("Esc: esperar / cancelar / pausa  ·  E: fin del turno", 12, GameStyle.TEXT_DIM)
 	hint_box.add_child(_hint_secondary)
-	_hint_tertiary = GameStyle.make_label("N: reiniciar  ·  F: girar  ·  M: sonido  ·  F11: pantalla completa", 11, GameStyle.TEXT_DIM)
+	_hint_tertiary = GameStyle.make_label("N: reiniciar  ·  F: girar  ·  M: sonido  ·  F11: pantalla completa", 12, GameStyle.TEXT_DIM)
 	hint_box.add_child(_hint_tertiary)
 
 
 func _build_turn_banner() -> void:
-	_turn_banner = GameStyle.make_label("", 46, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	_turn_banner.position = Vector2(140, 270)
-	_turn_banner.size = Vector2(1000, 72)
+	_turn_banner = GameStyle.make_label("", 50, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
+	_turn_banner.position = Vector2(140, 262)
+	_turn_banner.size = Vector2(1000, 96)
+	_turn_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_turn_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_turn_banner.add_theme_font_override("font", GameStyle.bold_font(0.95))
 	_turn_banner.add_theme_constant_override("outline_size", 10)
-	_turn_banner.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.06, 0.95))
+	_turn_banner.add_theme_color_override("font_outline_color", Color(0.02, 0.012, 0.02, 0.95))
+	var ribbon := Panel.new()
+	ribbon.name = "Ribbon"
+	ribbon.show_behind_parent = true
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ribbon.add_theme_stylebox_override("panel", GameStyle.ribbon_style())
+	ribbon.position = Vector2(170.0, 0.0)
+	ribbon.size = Vector2(660.0, 96.0)
+	_turn_banner.add_child(ribbon)
 	_turn_banner.modulate.a = 0.0
 	add_child(_turn_banner)
 
@@ -438,7 +444,7 @@ func _show_turn_banner(team: int) -> void:
 	if _banner_tween != null and _banner_tween.is_valid():
 		_banner_tween.kill()
 	_turn_banner.text = "TURNO DEL ALBA" if team == TacticsGame.Team.BLUE else "TURNO DEL OCASO"
-	_turn_banner.add_theme_color_override("font_color", TEAM_COLORS[team])
+	_turn_banner.add_theme_color_override("font_color", TEAM_COLORS[team].lightened(0.18))
 	_turn_banner.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_banner_tween = create_tween()
 	_banner_tween.set_ignore_time_scale(true)
@@ -554,7 +560,7 @@ func _update_hint_labels() -> void:
 
 func _create_overlay(panel_width: float) -> Dictionary:
 	var layer := ColorRect.new()
-	layer.color = Color(0.012, 0.028, 0.042, 0.86)
+	layer.color = Color(0.02, 0.012, 0.018, 0.88)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.visible = false
 	add_child(layer)
@@ -566,7 +572,8 @@ func _create_overlay(panel_width: float) -> Dictionary:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(panel_width, 0)
-	panel.add_theme_stylebox_override("panel", GameStyle.flat(GameStyle.PANEL, 4, GameStyle.BORDER_STRONG, 2, 0))
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	panel.add_theme_stylebox_override("panel", GameStyle.panel_style())
 	center.add_child(panel)
 
 	var margin := MarginContainer.new()
@@ -587,33 +594,32 @@ func _build_menu_overlay() -> void:
 	_menu_layer = built["layer"] as ColorRect
 	var vbox := built["vbox"] as VBoxContainer
 
-	var title := GameStyle.make_label("LOS CUATRO REINOS", 44, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	title.add_theme_font_override("font", GameStyle.bold_font(0.95))
+	var title := GameStyle.make_label("LOS CUATRO REINOS", 60, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
 	vbox.add_child(title)
 
 	var subtitle := GameStyle.make_label(
 			"EL ALBA CONTRA EL OCASO  ·  TÁCTICO PVP  ·  2 JUGADORES",
-			13,
+			14,
 			GameStyle.ACCENT,
-			HORIZONTAL_ALIGNMENT_CENTER
+			HORIZONTAL_ALIGNMENT_CENTER,
+			GameStyle.heading_font()
 	)
-	subtitle.add_theme_font_override("font", GameStyle.bold_font(0.4))
 	vbox.add_child(subtitle)
+	vbox.add_child(GameStyle.make_divider(360.0))
 
 	var top_spacer := Control.new()
-	top_spacer.custom_minimum_size = Vector2(0, 4)
+	top_spacer.custom_minimum_size = Vector2(0, 2)
 	vbox.add_child(top_spacer)
 
-	_menu_play_button = GameStyle.make_button("2 JUGADORES  ·  PVP", true, 0.0, 19, 50.0)
+	_menu_play_button = GameStyle.make_button("2 JUGADORES  ·  PVP", true, 0.0, 20, 52.0)
 	_menu_play_button.pressed.connect(_on_menu_play_pressed)
 	vbox.add_child(_menu_play_button)
 
-	_menu_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 16, 42.0)
+	_menu_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 18, 44.0)
 	_menu_settings_button.pressed.connect(_on_menu_settings_pressed)
 	vbox.add_child(_menu_settings_button)
 
-	var rules_title := GameStyle.make_label("CÓMO SE JUEGA", 12, GameStyle.ACCENT_CYAN)
-	rules_title.add_theme_font_override("font", GameStyle.bold_font(0.45))
+	var rules_title := GameStyle.make_label("CÓMO SE JUEGA", 15, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
 	vbox.add_child(rules_title)
 
 	var rules := GameStyle.make_label(
@@ -622,19 +628,19 @@ func _build_menu_overlay() -> void:
 			"•  Guerrero: cuerpo a cuerpo (alcance 1). Arquero: a distancia (alcance 2).\n" +
 			"•  Solo ataque básico: sin armas, habilidades ni objetos. No hay IA.\n" +
 			"•  Gana el primer reino que derrote a todas las unidades enemigas.",
-			13,
+			15,
 			GameStyle.TEXT_MUTED
 	)
 	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(rules)
 
 	var bottom_spacer := Control.new()
-	bottom_spacer.custom_minimum_size = Vector2(0, 4)
+	bottom_spacer.custom_minimum_size = Vector2(0, 2)
 	vbox.add_child(bottom_spacer)
 
 	_menu_hint_label = GameStyle.make_label(
 			"Clic para mover y atacar  ·  Esc pausa/cancelar  ·  E fin del turno\nN reiniciar  ·  F girar  ·  M sonido  ·  F11 pantalla completa\nEsc en este menú cierra el juego",
-			12,
+			13,
 			GameStyle.TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_CENTER
 	)
@@ -647,26 +653,26 @@ func _build_pause_overlay() -> void:
 	_pause_layer = built["layer"] as ColorRect
 	var vbox := built["vbox"] as VBoxContainer
 
-	var title := GameStyle.make_label("PAUSA", 40, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	title.add_theme_font_override("font", GameStyle.bold_font(0.8))
+	var title := GameStyle.make_label("PAUSA", 48, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
 	vbox.add_child(title)
 
-	var subtitle := GameStyle.make_label("La batalla espera.", 14, GameStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	var subtitle := GameStyle.make_label("La batalla espera.", 17, GameStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.body_font(true))
 	vbox.add_child(subtitle)
+	vbox.add_child(GameStyle.make_divider(300.0))
 
-	_pause_resume_button = GameStyle.make_button("CONTINUAR", true, 0.0, 17, 46.0)
+	_pause_resume_button = GameStyle.make_button("CONTINUAR", true, 0.0, 18, 46.0)
 	_pause_resume_button.pressed.connect(_close_pause)
 	vbox.add_child(_pause_resume_button)
 
-	_pause_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 17, 46.0)
+	_pause_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 18, 46.0)
 	_pause_settings_button.pressed.connect(_on_pause_settings_pressed)
 	vbox.add_child(_pause_settings_button)
 
-	var restart_button := GameStyle.make_button("REINICIAR PARTIDA", false, 0.0, 17, 46.0)
+	var restart_button := GameStyle.make_button("REINICIAR PARTIDA", false, 0.0, 18, 46.0)
 	restart_button.pressed.connect(_on_restart_pressed)
 	vbox.add_child(restart_button)
 
-	var main_menu_button := GameStyle.make_button("MENÚ PRINCIPAL", false, 0.0, 17, 46.0)
+	var main_menu_button := GameStyle.make_button("MENÚ PRINCIPAL", false, 0.0, 18, 46.0)
 	main_menu_button.pressed.connect(_show_menu)
 	vbox.add_child(main_menu_button)
 
@@ -676,23 +682,23 @@ func _build_result_overlay() -> void:
 	_result_layer = built["layer"] as ColorRect
 	var vbox := built["vbox"] as VBoxContainer
 
-	_result_title = GameStyle.make_label("¡VICTORIA AZUL!", 40, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	_result_title.add_theme_font_override("font", GameStyle.bold_font(0.85))
+	_result_title = GameStyle.make_label("¡VICTORIA AZUL!", 50, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
 	vbox.add_child(_result_title)
 
-	_result_subtitle = GameStyle.make_label("", 16, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_result_subtitle = GameStyle.make_label("", 17, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_result_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_result_subtitle)
+	vbox.add_child(GameStyle.make_divider(300.0))
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 6)
+	spacer.custom_minimum_size = Vector2(0, 4)
 	vbox.add_child(spacer)
 
-	_result_new_button = GameStyle.make_button("NUEVA PARTIDA", true, 0.0, 17, 46.0)
+	_result_new_button = GameStyle.make_button("NUEVA PARTIDA", true, 0.0, 18, 46.0)
 	_result_new_button.pressed.connect(_on_restart_pressed)
 	vbox.add_child(_result_new_button)
 
-	var main_menu_button := GameStyle.make_button("MENÚ PRINCIPAL", false, 0.0, 17, 46.0)
+	var main_menu_button := GameStyle.make_button("MENÚ PRINCIPAL", false, 0.0, 18, 46.0)
 	main_menu_button.pressed.connect(_show_menu)
 	vbox.add_child(main_menu_button)
 
@@ -703,20 +709,21 @@ func _build_settings_overlay() -> void:
 	var vbox := built["vbox"] as VBoxContainer
 	vbox.add_theme_constant_override("separation", 10)
 
-	var title := GameStyle.make_label("AJUSTES", 38, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	title.add_theme_font_override("font", GameStyle.bold_font(0.85))
+	var title := GameStyle.make_label("AJUSTES", 46, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
 	vbox.add_child(title)
 
-	var subtitle := GameStyle.make_label("AUDIO  ·  VÍDEO  ·  JUEGO  ·  CONTROLES", 12, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	subtitle.add_theme_font_override("font", GameStyle.bold_font(0.4))
+	var subtitle := GameStyle.make_label(
+			"AUDIO  ·  VÍDEO  ·  JUEGO  ·  CONTROLES", 14, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.heading_font()
+	)
 	vbox.add_child(subtitle)
+	vbox.add_child(GameStyle.make_divider(320.0))
 
 	var tabs_row := HBoxContainer.new()
 	tabs_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(tabs_row)
 	var tab_names: Array[String] = ["AUDIO", "VÍDEO", "JUEGO", "CONTROLES"]
 	for index in 4:
-		var tab_button := GameStyle.make_toggle_button(tab_names[index], 13)
+		var tab_button := GameStyle.make_toggle_button(tab_names[index], 14)
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_on_settings_tab_pressed.bind(index))
 		tabs_row.add_child(tab_button)
@@ -726,7 +733,8 @@ func _build_settings_overlay() -> void:
 	content_panel.custom_minimum_size = Vector2(0, 326)
 	content_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content_panel.add_theme_stylebox_override("panel", GameStyle.flat(GameStyle.BG_SOFT, 2, GameStyle.BORDER, 1, 16))
+	content_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	content_panel.add_theme_stylebox_override("panel", GameStyle.inset_style(16, 16))
 	vbox.add_child(content_panel)
 
 	var holder := Control.new()
@@ -751,7 +759,7 @@ func _build_settings_overlay() -> void:
 	_add_settings_toggle(audio_tab, "muted", "Silenciar todo (M)")
 	var audio_note := GameStyle.make_label(
 			"El volumen se aplica al instante. La música baja durante la pausa.",
-			12,
+			13,
 			GameStyle.TEXT_MUTED
 	)
 	audio_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -763,7 +771,7 @@ func _build_settings_overlay() -> void:
 	_add_settings_toggle(video_tab, "vsync", "Sincronización vertical (V-Sync)")
 	var video_note := GameStyle.make_label(
 			"Ventana 1280 × 720 con escalado adaptable. F11 también alterna pantalla completa.",
-			12,
+			13,
 			GameStyle.TEXT_MUTED
 	)
 	video_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -775,7 +783,7 @@ func _build_settings_overlay() -> void:
 	_add_settings_toggle(game_tab, "reduce_flash", "Reducir destellos")
 	var game_note := GameStyle.make_label(
 			"Ajustes de accesibilidad para el feedback de combate. El daño y los avisos siguen siendo visibles.",
-			12,
+			13,
 			GameStyle.TEXT_MUTED
 	)
 	game_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -786,7 +794,7 @@ func _build_settings_overlay() -> void:
 	controls_tab.add_theme_constant_override("separation", 8)
 	var fixed_note := GameStyle.make_label(
 			"Fijos: Clic = mover/atacar · Esc = esperar/cancelar/pausa · Enter/Espacio = confirmar",
-			12,
+			13,
 			GameStyle.TEXT_MUTED
 	)
 	fixed_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -795,7 +803,7 @@ func _build_settings_overlay() -> void:
 		_add_settings_key_row(controls_tab, action)
 	_rebind_status_label = GameStyle.make_label(
 			"Pulsa un botón de tecla para reasignarla. Esc cancela.",
-			12,
+			13,
 			GameStyle.TEXT_MUTED
 	)
 	_rebind_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -810,7 +818,7 @@ func _build_settings_overlay() -> void:
 	var reset_button := GameStyle.make_button("RESTABLECER", false, 170.0, 15, 42.0)
 	reset_button.pressed.connect(_on_settings_reset_pressed)
 	footer.add_child(reset_button)
-	var close_button := GameStyle.make_button("CERRAR", true, 170.0, 15, 42.0)
+	var close_button := GameStyle.make_button("CERRAR", true, 170.0, 16, 42.0)
 	close_button.pressed.connect(_close_settings)
 	footer.add_child(close_button)
 	_refresh_settings_controls()
@@ -820,7 +828,7 @@ func _add_settings_slider(parent: VBoxContainer, key: String, label_text: String
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	parent.add_child(row)
-	var label := GameStyle.make_label(label_text, 14, GameStyle.TEXT)
+	var label := GameStyle.make_label(label_text, 16, GameStyle.TEXT)
 	label.custom_minimum_size.x = 190.0
 	row.add_child(label)
 	var slider := HSlider.new()
@@ -831,8 +839,9 @@ func _add_settings_slider(parent: VBoxContainer, key: String, label_text: String
 	slider.custom_minimum_size = Vector2(0.0, 28.0)
 	slider.value = _settings_slider_value(key)
 	slider.value_changed.connect(_on_settings_slider_changed.bind(key))
+	GameStyle.apply_slider_style(slider)
 	row.add_child(slider)
-	var value_label := GameStyle.make_label("%d%%" % int(round(slider.value)), 13, GameStyle.ACCENT)
+	var value_label := GameStyle.make_label("%d%%" % int(round(slider.value)), 15, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, GameStyle.heading_font())
 	value_label.custom_minimum_size.x = 56.0
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value_label)
@@ -844,10 +853,10 @@ func _add_settings_toggle(parent: VBoxContainer, key: String, label_text: String
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	parent.add_child(row)
-	var label := GameStyle.make_label(label_text, 14, GameStyle.TEXT)
+	var label := GameStyle.make_label(label_text, 16, GameStyle.TEXT)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
-	var button := GameStyle.make_toggle_button("NO", 13)
+	var button := GameStyle.make_toggle_button("NO", 14)
 	button.custom_minimum_size = Vector2(110.0, 36.0)
 	button.pressed.connect(_on_settings_toggle_pressed.bind(key))
 	row.add_child(button)
@@ -858,10 +867,10 @@ func _add_settings_key_row(parent: VBoxContainer, action: StringName) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	parent.add_child(row)
-	var label := GameStyle.make_label(String(REBIND_LABELS.get(action, String(action))), 13, GameStyle.TEXT)
+	var label := GameStyle.make_label(String(REBIND_LABELS.get(action, String(action))), 15, GameStyle.TEXT)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
-	var button := GameStyle.make_button(_key_label(_settings_key(action)), false, 190.0, 12, 32.0)
+	var button := GameStyle.make_button(_key_label(_settings_key(action)), false, 190.0, 13, 32.0)
 	button.pressed.connect(_on_rebind_button_pressed.bind(action))
 	row.add_child(button)
 	_settings_key_buttons[String(action)] = button
@@ -1151,7 +1160,7 @@ func _update_info_panel() -> void:
 		return
 
 	_info_title.text = "CLASES"
-	_info_title.add_theme_color_override("font_color", GameStyle.ACCENT_CYAN)
+	_info_title.add_theme_color_override("font_color", GameStyle.ACCENT_GOLD)
 	_info_body.text = (
 		"GUERRERO\nPV 24 · ATQ 9 · DEF 3\nMOV 4 · ALC 1 (cuerpo a cuerpo)\n\n"
 		+ "ARQUERO\nPV 18 · ATQ 8 · DEF 1\nMOV 4 · ALC 2 (a distancia)\n\n"

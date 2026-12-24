@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "docs/art-direction-brief.md",
+  "assets": [
+    {
+      "id": "ui-gothic-skin",
+      "role": "9-patch Dark Gothic UI skin (panels, buttons, ribbon, sliders, divider)",
+      "path": "assets/ui/",
+      "status": "in-engine-review-pending",
+      "technical": {
+        "dimensions": "panel 56x56; panel_inset 32x32; buttons 48x48; ribbon 160x56; sliders 24x12; grabbers 16x24; divider 320x9",
+        "alpha": true,
+        "anchor": "9-patch",
+        "frames": 17,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "chamfered-corners",
+        "gold-rims",
+        "crimson-primary",
+        "rivet-bosses"
+      ],
+      "source": {
+        "kind": "generated-or-authored",
+        "url_or_tool": "tools/generate_gothic_ui.py",
+        "creator": "project",
+        "created_at": "2026-12-23",
+        "license": "project-original",
+        "attribution": "Los Cuatro Reinos",
+        "prompt_or_source_record": "Deterministic Pillow generator with fixed seeds; no AI image generation."
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "visual review of menu, match, selection, attack, pause, settings, banner and result captures (2026-12-23)"
+      }
+    },
+    {
+      "id": "font-pirata-one",
+      "role": "display blackletter for titles and turn banner",
+      "path": "assets/fonts/PirataOne-Regular.ttf",
+      "status": "in-use",
+      "source": {
+        "kind": "third-party-open-font",
+        "url_or_tool": "https://github.com/google/fonts/tree/main/ofl/pirataone",
+        "creator": "Rodrigo Fuenzalida",
+        "created_at": "2026-12-23",
+        "license": "SIL Open Font License 1.1 (assets/fonts/OFL-PirataOne.txt)",
+        "attribution": "Pirata One, Rodrigo Fuenzalida"
+      }
+    },
+    {
+      "id": "font-grenze-gotisch",
+      "role": "gothic headings, buttons and labels",
+      "path": "assets/fonts/GrenzeGotisch.ttf",
+      "status": "in-use",
+      "source": {
+        "kind": "third-party-open-font",
+        "url_or_tool": "https://github.com/google/fonts/tree/main/ofl/grenzegotisch",
+        "creator": "Omnibus-Type",
+        "created_at": "2026-12-23",
+        "license": "SIL Open Font License 1.1 (assets/fonts/OFL-GrenzeGotisch.txt)",
+        "attribution": "Grenze Gotisch, Omnibus-Type"
+      }
+    },
+    {
+      "id": "font-crimson-text",
+      "role": "body serif for rules, hints, logs and settings",
+      "path": "assets/fonts/CrimsonText-Regular.ttf",
+      "status": "in-use",
+      "source": {
+        "kind": "third-party-open-font",
+        "url_or_tool": "https://github.com/google/fonts/tree/main/ofl/crimsontext",
+        "creator": "Sebastian Kosch",
+        "created_at": "2026-12-23",
+        "license": "SIL Open Font License 1.1 (assets/fonts/OFL-CrimsonText.txt)",
+        "attribution": "Crimson Text, Sebastian Kosch"
+      }
+    },
+    {
+      "id": "app-icon",
+      "role": "gothic stained-glass window icon",
+      "path": "icon.svg",
+      "status": "in-use",
+      "source": {
+        "kind": "generated-or-authored",
+        "url_or_tool": "hand-authored SVG",
+        "creator": "project",
+        "created_at": "2026-12-23",
+        "license": "project-original"
+      }
+    }
+  ]
+}
