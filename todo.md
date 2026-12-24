@@ -18,6 +18,9 @@ El jugador pidió dejar al GM para el final y pensarlo mejor. Pendiente de dise�
 
 - Guardado/persistencia de partidas en línea y reconexión tras reiniciar la app (la
   reconexión de la misma sesión cliente durante una pausa por desconexión ya funciona).
+- Firma de código del ejecutable de Windows (el actualizador no firma; Windows SmartScreen
+  puede avisar al abrir la primera descarga) y publicación en Play Store para actualizaciones
+  automáticas sin diálogo del instalador en Android.
 - Invitación sin abrir puertos: UPnP/relay/servidor dedicado headless o código de sala.
 - Nombres de jugador y personajes personalizados en el lobby.
 - **Reclutamiento fuera de batalla**: el jugador decidió que reclutar no ocurra en combate.

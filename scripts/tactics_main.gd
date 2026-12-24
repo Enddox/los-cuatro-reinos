@@ -114,7 +114,22 @@ var _menu_ip_edit: LineEdit
 var _menu_port_edit: LineEdit
 var _menu_status_label: Label
 var _menu_settings_button: Button
+var _menu_update_button: Button
 var _menu_hint_label: Label
+var _update_layer: ColorRect
+var _update_status_label: Label
+var _update_notes_label: Label
+var _update_progress_bar: ProgressBar
+var _update_close_button: Button
+var _update_service: UpdateService
+var _update_busy: bool = false
+var _update_progress: float = 0.0
+var _update_expected_size: int = 0
+var _update_api_url: String = ""
+var _update_platform_override: String = ""
+var _update_current_version_override: String = ""
+var _update_install_dir_override: String = ""
+var _update_apply_override: Callable = Callable()
 var _lobby_layer: ColorRect
 var _lobby_title: Label
 var _lobby_subtitle: Label
@@ -193,6 +208,9 @@ func _ready() -> void:
 	_online = OnlineSession.new()
 	_online.name = "OnlineSession"
 	add_child(_online)
+	_update_service = UpdateService.new()
+	_update_service.name = "UpdateService"
+	add_child(_update_service)
 	_connect_online_signals()
 	_build_hud()
 	_build_action_menu()
@@ -204,6 +222,7 @@ func _ready() -> void:
 	_build_result_overlay()
 	_build_settings_overlay()
 	_build_disconnect_overlay()
+	_build_update_overlay()
 	_setup_settings_save_timer()
 	_setup_auto_end_timer()
 	_setup_adventure_timer()
@@ -1039,9 +1058,18 @@ func _build_menu_overlay() -> void:
 	_menu_play_button.pressed.connect(_on_menu_play_pressed)
 	local_row.add_child(_menu_play_button)
 
+	var options_row := HBoxContainer.new()
+	options_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(options_row)
+	_menu_update_button = GameStyle.make_button("ACTUALIZAR", false, 0.0, 16, 40.0)
+	_menu_update_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_update_button.tooltip_text = "Buscar e instalar la última versión desde GitHub (versión actual v%s)" % UpdateService.current_version()
+	_menu_update_button.pressed.connect(_on_menu_update_pressed)
+	options_row.add_child(_menu_update_button)
 	_menu_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 16, 40.0)
+	_menu_settings_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_menu_settings_button.pressed.connect(_on_menu_settings_pressed)
-	vbox.add_child(_menu_settings_button)
+	options_row.add_child(_menu_settings_button)
 
 	var rules_title := GameStyle.make_label("CÓMO SE JUEGA", 15, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
 	vbox.add_child(rules_title)
@@ -1216,6 +1244,216 @@ func _build_disconnect_overlay() -> void:
 	_disconnect_continue_button = GameStyle.make_button("CONTINUAR SIN EL JUGADOR", true, 0.0, 17, 46.0)
 	_disconnect_continue_button.pressed.connect(_on_disconnect_continue_pressed)
 	vbox.add_child(_disconnect_continue_button)
+
+
+func _build_update_overlay() -> void:
+	var built := _create_overlay(620.0)
+	_update_layer = built["layer"] as ColorRect
+	_update_layer.visible = false
+	var vbox := built["vbox"] as VBoxContainer
+	vbox.add_theme_constant_override("separation", 10)
+
+	var title := GameStyle.make_label("ACTUALIZAR JUEGO", 46, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
+	vbox.add_child(title)
+
+	var version_label := GameStyle.make_label(
+			"VERSIÓN INSTALADA v%s  ·  RELEASES DE GITHUB" % UpdateService.current_version(),
+			13,
+			GameStyle.ACCENT,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			GameStyle.heading_font()
+	)
+	vbox.add_child(version_label)
+	vbox.add_child(GameStyle.make_divider(340.0))
+
+	_update_status_label = GameStyle.make_label("", 17, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_update_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_update_status_label.custom_minimum_size = Vector2(540.0, 48.0)
+	vbox.add_child(_update_status_label)
+
+	_update_notes_label = GameStyle.make_label("", 14, GameStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	_update_notes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_update_notes_label.custom_minimum_size = Vector2(540.0, 0.0)
+	vbox.add_child(_update_notes_label)
+
+	_update_progress_bar = ProgressBar.new()
+	_update_progress_bar.min_value = 0.0
+	_update_progress_bar.max_value = 100.0
+	_update_progress_bar.value = 0.0
+	_update_progress_bar.show_percentage = true
+	_update_progress_bar.custom_minimum_size = Vector2(0.0, 26.0)
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color(0.09, 0.075, 0.105)
+	background.border_color = Color(0.56, 0.42, 0.2)
+	background.border_width_left = 1
+	background.border_width_top = 1
+	background.border_width_right = 1
+	background.border_width_bottom = 1
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.56, 0.185, 0.15)
+	fill.border_color = Color(0.78, 0.63, 0.37)
+	fill.border_width_top = 1
+	_update_progress_bar.add_theme_stylebox_override("background", background)
+	_update_progress_bar.add_theme_stylebox_override("fill", fill)
+	_update_progress_bar.add_theme_font_size_override("font_size", 12)
+	vbox.add_child(_update_progress_bar)
+
+	_update_close_button = GameStyle.make_button("CERRAR", false, 0.0, 17, 46.0)
+	_update_close_button.pressed.connect(_on_update_close_pressed)
+	vbox.add_child(_update_close_button)
+
+
+func _reset_update_overlay() -> void:
+	_update_busy = false
+	_update_progress = 0.0
+	_update_expected_size = 0
+	if _update_layer != null:
+		_update_layer.visible = false
+	if _update_close_button != null:
+		_update_close_button.disabled = false
+		_update_close_button.text = "CERRAR"
+	if _menu_update_button != null:
+		_menu_update_button.disabled = false
+
+
+func _on_menu_update_pressed() -> void:
+	if _update_busy:
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_open_update_overlay()
+	_run_update_flow()
+
+
+func _open_update_overlay() -> void:
+	_update_busy = true
+	_update_progress = 0.0
+	_update_expected_size = 0
+	_update_progress_bar.value = 0.0
+	_update_progress_bar.visible = true
+	_update_notes_label.text = ""
+	_update_status_label.text = "Buscando actualizaciones en GitHub..."
+	_update_close_button.disabled = true
+	_update_close_button.text = "CERRAR"
+	_menu_update_button.disabled = true
+	_update_layer.visible = true
+	_update_layer.move_to_front()
+
+
+func _finish_update_flow(message: String) -> void:
+	_update_busy = false
+	_update_status_label.text = message
+	_update_close_button.disabled = false
+	_menu_update_button.disabled = false
+
+
+func _on_update_close_pressed() -> void:
+	if _update_busy:
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_update_layer.visible = false
+	_menu_update_button.grab_focus()
+
+
+func _on_update_download_progress(downloaded: int, total: int) -> void:
+	var expected := total if total > 0 else _update_expected_size
+	if expected <= 0:
+		return
+	var percent := clampf(float(downloaded) / float(expected) * 100.0, 0.0, 100.0)
+	if percent < _update_progress and downloaded < expected:
+		return
+	_update_progress = maxf(_update_progress, percent)
+	_update_progress_bar.value = _update_progress
+	_update_status_label.text = "Descargando actualización... %d%% (%.1f / %.1f MB)" % [
+		int(_update_progress), float(downloaded) / 1048576.0, float(expected) / 1048576.0
+	]
+
+
+func _run_update_flow() -> void:
+	var platform := _update_platform_override if _update_platform_override != "" else UpdateService.current_platform()
+	var api_url := _update_api_url if _update_api_url != "" else UpdateService.GITHUB_API_URL
+	var info: Dictionary = await _update_service.check_for_update(api_url, platform, _update_current_version_override)
+	if not bool(info.get("ok", false)):
+		_update_progress_bar.visible = false
+		_finish_update_flow("No se pudo comprobar la actualización.\n%s" % String(info.get("error", "Error desconocido.")))
+		return
+	if not bool(info.get("update_available", false)):
+		_update_progress_bar.visible = false
+		var current := String(info.get("current_version", UpdateService.current_version()))
+		_update_notes_label.text = "Versión instalada: v%s" % current
+		_finish_update_flow("Ya tienes la última versión (v%s)." % current)
+		return
+	var current_version := String(info.get("current_version", UpdateService.current_version()))
+	var latest_version := String(info.get("version", ""))
+	_update_expected_size = int(info.get("size", 0))
+	_update_notes_label.text = "v%s → v%s\n%s" % [
+		current_version, latest_version, UpdateService.summarize_notes(String(info.get("notes", "")))
+	]
+	_update_status_label.text = "Nueva versión v%s disponible. Iniciando descarga..." % latest_version
+	var download_path := ProjectSettings.globalize_path("user://updates/%s" % String(info.get("asset_name", "update.bin")))
+	var download: Dictionary = await _update_service.download_file(
+			String(info.get("download_url", "")), download_path, String(info.get("sha256", "")),
+			_update_expected_size, Callable(self, "_on_update_download_progress")
+	)
+	if not bool(download.get("ok", false)):
+		_update_progress_bar.visible = false
+		_finish_update_flow("No se pudo descargar la actualización.\n%s" % String(download.get("error", "Error desconocido.")))
+		return
+	_update_progress_bar.value = 100.0
+	_update_status_label.text = "Archivo verificado. Preparando la instalación..."
+	var payload: Dictionary = info.duplicate(true)
+	payload["download_path"] = download_path
+	payload["platform"] = platform
+	if platform == "windows":
+		var stage_dir := ProjectSettings.globalize_path("user://updates/staged")
+		var extracted: Dictionary = UpdateService.extract_windows_update_zip(download_path, stage_dir)
+		if not bool(extracted.get("ok", false)):
+			_update_progress_bar.visible = false
+			_finish_update_flow("No se pudo preparar la actualización.\n%s" % String(extracted.get("error", "Error desconocido.")))
+			return
+		payload["stage_dir"] = stage_dir
+	if _update_apply_override.is_valid():
+		var override_result: Dictionary = _update_apply_override.call(payload)
+		if bool(override_result.get("ok", false)):
+			_finish_update_flow(String(override_result.get("message", "Actualización preparada.")))
+		else:
+			_update_progress_bar.visible = false
+			_finish_update_flow("No se pudo aplicar la actualización.\n%s" % String(override_result.get("error", "Error desconocido.")))
+		return
+	if platform == "windows":
+		await _launch_windows_update(info, payload)
+	else:
+		_apply_android_downloaded_update(info, download_path)
+
+
+func _launch_windows_update(info: Dictionary, payload: Dictionary) -> void:
+	var stage_dir := String(payload.get("stage_dir", ""))
+	var script_path := ProjectSettings.globalize_path("user://updates/apply_update.ps1")
+	var written: Dictionary = UpdateService.write_windows_updater(script_path)
+	if not bool(written.get("ok", false)):
+		_update_progress_bar.visible = false
+		_finish_update_flow("No se pudo preparar el actualizador.\n%s" % String(written.get("error", "Error desconocido.")))
+		return
+	var install_dir := _update_install_dir_override if _update_install_dir_override != "" else OS.get_executable_path().get_base_dir()
+	var log_path := ProjectSettings.globalize_path("user://updates/update.log")
+	var launched: Dictionary = UpdateService.launch_windows_updater(script_path, stage_dir, install_dir, OS.get_process_id(), log_path)
+	if not bool(launched.get("ok", false)):
+		_update_progress_bar.visible = false
+		_finish_update_flow("No se pudo iniciar el actualizador.\n%s" % String(launched.get("error", "Error desconocido.")))
+		return
+	_update_status_label.text = "Actualización lista. El juego se cerrará y se abrirá la nueva versión..."
+	_update_close_button.disabled = true
+	await get_tree().create_timer(0.9).timeout
+	_quit_game()
+
+
+func _apply_android_downloaded_update(info: Dictionary, download_path: String) -> void:
+	var fallback_url := String(info.get("html_url", UpdateService.GITHUB_RELEASES_URL))
+	var opened: Dictionary = _update_service.open_android_installer(download_path, fallback_url)
+	if bool(opened.get("ok", false)):
+		_finish_update_flow(String(opened.get("message", "Instalador abierto. Confirma la instalación para actualizar.")))
+	else:
+		_update_progress_bar.visible = false
+		_finish_update_flow("No se pudo abrir el instalador de Android.\n%s" % String(opened.get("error", "Error desconocido.")))
 
 
 func _build_settings_overlay() -> void:
@@ -1603,6 +1841,7 @@ func _on_menu_adventure_pressed() -> void:
 
 func _open_lobby() -> void:
 	_cancel_auto_end()
+	_reset_update_overlay()
 	screen = Screen.LOBBY
 	_menu_layer.visible = false
 	_pause_layer.visible = false
@@ -2538,6 +2777,7 @@ func _show_menu(status_message: String = "") -> void:
 	_cancel_auto_end()
 	_cancel_adventure_flow()
 	_reset_disconnect_pause()
+	_reset_update_overlay()
 	screen = Screen.MENU
 	mode = GameMode.LOCAL_PVP
 	_my_player_id = 1
@@ -2571,6 +2811,7 @@ func _show_menu(status_message: String = "") -> void:
 func _start_game() -> void:
 	_cancel_auto_end()
 	_cancel_adventure_flow()
+	_reset_update_overlay()
 	mode = GameMode.LOCAL_PVP
 	_my_player_id = 1
 	_menu_layer.visible = false
@@ -3427,6 +3668,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("mute"):
 		_toggle_audio_muted()
+		return
+
+	if _update_layer != null and _update_layer.visible:
+		if event.is_action_pressed("back") and not _update_busy:
+			_on_update_close_pressed()
 		return
 
 	if _settings_layer.visible:
