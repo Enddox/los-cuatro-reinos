@@ -1,0 +1,269 @@
+class_name AdventureGame
+extends TacticsGame
+
+## Co-op adventure rules on top of the pure tactics core: heroes with race and class,
+## summons, recruitment, procedural setup and full-state snapshots for online play.
+
+var map_seed: int = 0
+
+
+func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
+	map_seed = p_seed
+	var data := BattlefieldGenerator.generate(map_seed, maxi(1, heroes_spec.size()))
+	terrain = data["terrain"]
+	units.clear()
+	var party_spawns: Array = data["party_spawns"]
+	for index in heroes_spec.size():
+		var spec: Dictionary = heroes_spec[index]
+		var cell: Vector2i = party_spawns[index]
+		var owner_id := int(spec.get("owner_id", 1))
+		var race := int(spec.get("race", 0))
+		var unit_class := int(spec.get("unit_class", 0))
+		var hero := add_unit(Team.BLUE, unit_class, cell.x, cell.y, owner_id)
+		AdventureData.apply_hero_stats(hero, race, unit_class)
+		hero.kind = TacticsUnit.Kind.HERO
+		hero.label = AdventureData.hero_label(race, unit_class)
+		hero.done = false
+	var enemy_spawns: Array = data["enemy_spawns"]
+	var enemy_specs: Array = data["enemy_specs"]
+	for index in enemy_specs.size():
+		var spec: Dictionary = enemy_specs[index]
+		var cell: Vector2i = enemy_spawns[index]
+		var enemy := add_unit(Team.RED, int(spec["unit_class"]), cell.x, cell.y, -1)
+		AdventureData.apply_hero_stats(enemy, int(spec["race"]), int(spec["unit_class"]))
+		enemy.kind = TacticsUnit.Kind.ENEMY
+		enemy.label = AdventureData.hero_label(int(spec["race"]), int(spec["unit_class"]))
+		enemy.done = false
+	var merc_cell: Vector2i = data["mercenary_cell"]
+	if merc_cell.x >= 0:
+		var mercenary := add_unit(Team.BLUE, UnitClass.WARRIOR, merc_cell.x, merc_cell.y, -1)
+		AdventureData.apply_stats(mercenary, AdventureData.MERCENARY_STATS)
+		mercenary.race = -1
+		mercenary.kind = TacticsUnit.Kind.RECRUIT
+		mercenary.label = AdventureData.MERCENARY_NAME
+		mercenary.done = true
+	active_team = Team.BLUE
+	turn_number = 1
+	winner = -1
+
+
+func heroes() -> Array[TacticsUnit]:
+	var result: Array[TacticsUnit] = []
+	for unit in units:
+		if unit.is_alive() and unit.team == Team.BLUE and unit.kind == TacticsUnit.Kind.HERO:
+			result.append(unit)
+	return result
+
+
+func owned_units(owner_id: int) -> Array[TacticsUnit]:
+	var result: Array[TacticsUnit] = []
+	for unit in units:
+		if unit.is_alive() and unit.owner_id == owner_id:
+			result.append(unit)
+	return result
+
+
+func round_number() -> int:
+	return (turn_number + 1) / 2
+
+
+func _summon_count(owner_id: int) -> int:
+	var total := 0
+	for unit in units:
+		if unit.is_alive() and unit.kind == TacticsUnit.Kind.SUMMON and unit.owner_id == owner_id:
+			total += 1
+	return total
+
+
+func summon_tiles(unit: TacticsUnit) -> Array[int]:
+	var result: Array[int] = []
+	if unit == null or not unit.is_alive() or unit.done:
+		return result
+	if unit.unit_class != UnitClass.MAGE or unit.owner_id < 0:
+		return result
+	if unit.kind == TacticsUnit.Kind.ENEMY:
+		return result
+	if _summon_count(unit.owner_id) >= AdventureData.MAX_SUMMONS_PER_OWNER:
+		return result
+	for direction in DIRECTIONS:
+		var nr := unit.row + direction.x
+		var nc := unit.col + direction.y
+		if in_bounds(nr, nc) and is_passable(nr, nc) and unit_at(nr, nc) == null:
+			result.append(nr * GRID_SIZE + nc)
+	return result
+
+
+func summon_spirit(caster: TacticsUnit, row: int, col: int) -> TacticsUnit:
+	if caster == null or not caster.is_alive() or caster.done:
+		return null
+	if caster.unit_class != UnitClass.MAGE or caster.owner_id < 0 or caster.kind == TacticsUnit.Kind.ENEMY:
+		return null
+	if not in_bounds(row, col):
+		return null
+	if not summon_tiles(caster).has(row * GRID_SIZE + col):
+		return null
+	var spirit := add_unit(caster.team, UnitClass.WARRIOR, row, col, caster.owner_id)
+	AdventureData.apply_stats(spirit, AdventureData.SUMMON_STATS)
+	spirit.race = -1
+	spirit.kind = TacticsUnit.Kind.SUMMON
+	spirit.label = AdventureData.SUMMON_NAME
+	spirit.done = false
+	caster.done = true
+	return spirit
+
+
+func can_recruit(unit: TacticsUnit, target: TacticsUnit) -> bool:
+	if unit == null or target == null or not unit.is_alive() or not target.is_alive():
+		return false
+	if unit.done or unit.owner_id < 0 or unit.kind == TacticsUnit.Kind.ENEMY or unit.kind == TacticsUnit.Kind.RECRUIT:
+		return false
+	if target.kind != TacticsUnit.Kind.RECRUIT or target.owner_id != -1 or target.team != unit.team:
+		return false
+	return absi(unit.row - target.row) + absi(unit.col - target.col) == 1
+
+
+func can_recruit_at(unit: TacticsUnit, row: int, col: int) -> bool:
+	if unit == null:
+		return false
+	for target in units:
+		if not target.is_alive() or target.kind != TacticsUnit.Kind.RECRUIT or target.owner_id != -1:
+			continue
+		if target.team != unit.team:
+			continue
+		if absi(row - target.row) + absi(col - target.col) == 1:
+			return true
+	return false
+
+
+func recruit_targets(unit: TacticsUnit) -> Array[TacticsUnit]:
+	var result: Array[TacticsUnit] = []
+	for target in units:
+		if can_recruit(unit, target):
+			result.append(target)
+	return result
+
+
+func recruit_unit(unit: TacticsUnit, target: TacticsUnit) -> bool:
+	if not can_recruit(unit, target):
+		return false
+	target.owner_id = unit.owner_id
+	target.done = false
+	unit.done = true
+	return true
+
+
+func unit_has_followup(unit: TacticsUnit) -> bool:
+	if unit == null or not unit.is_alive() or unit.done:
+		return false
+	return not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty() or not recruit_targets(unit).is_empty()
+
+
+func perform_attack(attacker: TacticsUnit, defender: TacticsUnit) -> Dictionary:
+	var result := super.perform_attack(attacker, defender)
+	if bool(result["ok"]):
+		if winner == -1 and _heroes_alive_count() == 0:
+			winner = Team.RED
+		result["winner"] = winner
+	return result
+
+
+func _heroes_alive_count() -> int:
+	var count := 0
+	for unit in units:
+		if unit.is_alive() and unit.team == Team.BLUE and unit.kind == TacticsUnit.Kind.HERO:
+			count += 1
+	return count
+
+
+func execute_enemy_plan(unit: TacticsUnit, plan: Dictionary) -> Dictionary:
+	if unit == null or not unit.is_alive() or unit.done:
+		return {}
+	var plan_type := str(plan.get("type", "wait"))
+	var idle := {"kind": "wait", "unit_id": unit.id, "from_row": unit.row, "from_col": unit.col}
+	match plan_type:
+		"attack":
+			var target := unit_by_id(int(plan.get("target_id", -1)))
+			var result := perform_attack(unit, target)
+			if not bool(result["ok"]):
+				finish_unit(unit)
+				return idle
+			return {
+				"kind": "attack", "unit_id": unit.id, "target_id": target.id,
+				"square": target.square_index(), "damage": int(result["damage"]),
+				"defeated": bool(result["defeated"]), "winner": winner,
+			}
+		"move_attack":
+			var target := unit_by_id(int(plan.get("target_id", -1)))
+			var from_row := unit.row
+			var from_col := unit.col
+			if not move_unit(unit, int(plan.get("row", -1)), int(plan.get("col", -1))):
+				finish_unit(unit)
+				return idle
+			var result := perform_attack(unit, target)
+			if not bool(result["ok"]):
+				finish_unit(unit)
+				return {"kind": "move", "unit_id": unit.id, "from_row": from_row, "from_col": from_col, "to_row": unit.row, "to_col": unit.col}
+			return {
+				"kind": "move_attack", "unit_id": unit.id, "from_row": from_row, "from_col": from_col,
+				"to_row": unit.row, "to_col": unit.col, "target_id": target.id,
+				"square": target.square_index(), "damage": int(result["damage"]),
+				"defeated": bool(result["defeated"]), "winner": winner,
+			}
+		"move":
+			var from_row := unit.row
+			var from_col := unit.col
+			if move_unit(unit, int(plan.get("row", -1)), int(plan.get("col", -1))):
+				finish_unit(unit)
+				return {"kind": "move", "unit_id": unit.id, "from_row": from_row, "from_col": from_col, "to_row": unit.row, "to_col": unit.col}
+			finish_unit(unit)
+			return idle
+		_:
+			finish_unit(unit)
+			return idle
+
+
+func to_snapshot() -> Dictionary:
+	var unit_list: Array = []
+	for unit in units:
+		unit_list.append({
+			"id": unit.id, "team": unit.team, "unit_class": unit.unit_class,
+			"row": unit.row, "col": unit.col, "hp": unit.hp, "max_hp": unit.max_hp,
+			"atk": unit.atk, "def": unit.def, "move_range": unit.move_range,
+			"min_range": unit.min_range, "max_range": unit.max_range, "done": unit.done,
+			"owner_id": unit.owner_id, "race": unit.race, "kind": unit.kind, "label": unit.label,
+		})
+	return {
+		"seed": map_seed,
+		"terrain": Array(terrain),
+		"units": unit_list,
+		"active_team": active_team,
+		"turn_number": turn_number,
+		"winner": winner,
+	}
+
+
+func apply_snapshot(snapshot: Dictionary) -> void:
+	map_seed = int(snapshot.get("seed", 0))
+	terrain = PackedInt32Array(snapshot.get("terrain", []))
+	units.clear()
+	for entry in snapshot.get("units", []):
+		var unit := TacticsUnit.new(
+				int(entry["id"]), int(entry["team"]), int(entry["unit_class"]),
+				int(entry["row"]), int(entry["col"])
+		)
+		unit.hp = int(entry["hp"])
+		unit.max_hp = int(entry["max_hp"])
+		unit.atk = int(entry["atk"])
+		unit.def = int(entry["def"])
+		unit.move_range = int(entry["move_range"])
+		unit.min_range = int(entry["min_range"])
+		unit.max_range = int(entry["max_range"])
+		unit.done = bool(entry["done"])
+		unit.owner_id = int(entry["owner_id"])
+		unit.race = int(entry["race"])
+		unit.kind = int(entry["kind"])
+		unit.label = String(entry["label"])
+		units.append(unit)
+	active_team = int(snapshot.get("active_team", 0))
+	turn_number = int(snapshot.get("turn_number", 1))
+	winner = int(snapshot.get("winner", -1))

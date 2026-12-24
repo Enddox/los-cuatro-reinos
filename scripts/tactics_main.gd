@@ -1,10 +1,11 @@
 class_name TacticsMain
 extends Control
 
-## PVP flow, clicks, HUD and overlays for Los Cuatro Reinos. No AI.
+## Menu, lobby, PVP flow, online co-op adventure flow, clicks, HUD and overlays.
 
-enum Screen { MENU, GAME }
+enum Screen { MENU, LOBBY, GAME }
 enum Phase { NONE, MOVING, TARGETING }
+enum GameMode { LOCAL_PVP, LOCAL_ADVENTURE, ONLINE_ADVENTURE }
 
 const TEAM_LABELS: Array[String] = ["Azul", "Rojo"]
 const REALM_NAMES: Array[String] = ["Reino del Alba", "Reino del Ocaso"]
@@ -30,6 +31,8 @@ const RESERVED_KEYS: Array[int] = [
 	KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB,
 ]
 const AUTO_END_DELAY := 0.45
+const ADVENTURE_TURN_DELAY := 0.55
+const ADVENTURE_AI_STEP_DELAY := 0.42
 const REBIND_LABELS := {
 	&"end_turn": "Fin del turno",
 	&"flip": "Girar tablero",
@@ -43,13 +46,30 @@ const REBIND_LABELS := {
 var settings_path: String = SettingsStore.DEFAULT_PATH
 var game := TacticsGame.new()
 var screen: Screen = Screen.MENU
+var mode: GameMode = GameMode.LOCAL_PVP
 var phase: Phase = Phase.NONE
 var selected_unit: TacticsUnit = null
 var reachable_tiles: Array[int] = []
 var attack_targets_by_square: Dictionary = {}
 var attack_targets: Array[TacticsUnit] = []
+var summon_tiles: Array[int] = []
+var recruit_targets_by_square: Dictionary = {}
+var recruit_targets: Array[TacticsUnit] = []
 var log_lines: Array[String] = []
 var _flipped: bool = false
+
+var _online: OnlineSession
+var _my_player_id: int = 1
+var _adventure_busy: bool = false
+var _adventure_enemy_running: bool = false
+var _adventure_generation: int = 0
+var _adventure_hero_specs: Array[Dictionary] = []
+var _adventure_turn_delay: float = ADVENTURE_TURN_DELAY
+var _adventure_step_delay: float = ADVENTURE_AI_STEP_DELAY
+var _adventure_seed_override: int = -1
+var _adventure_timer: Timer
+var _tag_label: Label
+var _hint_primary: Label
 
 var _status_label: Label
 var _mode_label: Label
@@ -64,15 +84,37 @@ var _menu_button: Button
 
 var _menu_layer: ColorRect
 var _menu_play_button: Button
+var _menu_host_button: Button
+var _menu_join_button: Button
+var _menu_adventure_button: Button
+var _menu_ip_edit: LineEdit
+var _menu_port_edit: LineEdit
+var _menu_status_label: Label
 var _menu_settings_button: Button
 var _menu_hint_label: Label
+var _lobby_layer: ColorRect
+var _lobby_title: Label
+var _lobby_subtitle: Label
+var _lobby_players_box: VBoxContainer
+var _lobby_self_race_button: Button
+var _lobby_self_class_button: Button
+var _lobby_desc_label: Label
+var _lobby_status_label: Label
+var _lobby_start_button: Button
+var _lobby_leave_button: Button
+var _lobby_local: bool = false
+var _lobby_self_race: int = 0
+var _lobby_self_class_index: int = 0
+var _last_port_text: String = "7777"
 var _pause_layer: ColorRect
 var _pause_resume_button: Button
 var _pause_settings_button: Button
+var _pause_restart_button: Button
 var _result_layer: ColorRect
 var _result_title: Label
 var _result_subtitle: Label
 var _result_new_button: Button
+var _result_menu_button: Button
 
 var _hint_secondary: Label
 var _hint_tertiary: Label
@@ -115,15 +157,21 @@ func _ready() -> void:
 	_sfx_rng.seed = 20261222
 	_load_settings()
 	_apply_keybindings()
+	_online = OnlineSession.new()
+	_online.name = "OnlineSession"
+	add_child(_online)
+	_connect_online_signals()
 	_build_hud()
 	_build_turn_banner()
 	_setup_audio()
 	_build_menu_overlay()
+	_build_lobby_overlay()
 	_build_pause_overlay()
 	_build_result_overlay()
 	_build_settings_overlay()
 	_setup_settings_save_timer()
 	_setup_auto_end_timer()
+	_setup_adventure_timer()
 	_apply_accessibility_settings()
 	_apply_video_settings()
 	board_view.square_clicked.connect(_on_board_square_clicked)
@@ -140,6 +188,9 @@ func _quit_game() -> void:
 		return
 	_quitting = true
 	_cancel_auto_end()
+	_cancel_adventure_flow()
+	if _online != null:
+		_online.leave()
 	_flush_settings_save()
 	_clear_turn_banner()
 	for player in _audio_players:
@@ -205,6 +256,14 @@ func _setup_auto_end_timer() -> void:
 	_auto_end_timer.wait_time = AUTO_END_DELAY
 	_auto_end_timer.timeout.connect(_complete_auto_end_turn)
 	add_child(_auto_end_timer)
+
+
+func _setup_adventure_timer() -> void:
+	_adventure_timer = Timer.new()
+	_adventure_timer.one_shot = true
+	_adventure_timer.wait_time = ADVENTURE_TURN_DELAY
+	_adventure_timer.timeout.connect(_start_adventure_enemy_turn)
+	add_child(_adventure_timer)
 
 
 func _apply_audio_settings() -> void:
@@ -351,8 +410,8 @@ func _build_hud() -> void:
 	var brand_spacer := Control.new()
 	brand_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(brand_spacer)
-	var tag := GameStyle.make_label("PVP", 11, GameStyle.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
-	header_row.add_child(tag)
+	_tag_label = GameStyle.make_label("PVP", 11, GameStyle.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
+	header_row.add_child(_tag_label)
 
 	_status_label = GameStyle.make_label("Turno de Azul", 26, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -424,8 +483,8 @@ func _build_hud() -> void:
 	# Bottom-left controls reminder.
 	var hint_box := _make_hud_panel(Vector2(16, 616), Vector2(360, 88), 12, 8)
 	hint_box.add_theme_constant_override("separation", 1)
-	var hint_primary := GameStyle.make_label("CLIC: elige unidad y casilla azul o enemigo rojo", 13, GameStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.body_font(false, true))
-	hint_box.add_child(hint_primary)
+	_hint_primary = GameStyle.make_label("CLIC: elige unidad y casilla azul o enemigo rojo", 13, GameStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.body_font(false, true))
+	hint_box.add_child(_hint_primary)
 	_hint_secondary = GameStyle.make_label("Esc: esperar / cancelar / pausa  ·  E: fin del turno", 12, GameStyle.TEXT_DIM)
 	hint_box.add_child(_hint_secondary)
 	_hint_tertiary = GameStyle.make_label("N: reiniciar  ·  F: girar  ·  M: sonido  ·  F11: pantalla completa", 12, GameStyle.TEXT_DIM)
@@ -456,7 +515,10 @@ func _build_turn_banner() -> void:
 func _show_turn_banner(team: int) -> void:
 	if _banner_tween != null and _banner_tween.is_valid():
 		_banner_tween.kill()
-	_turn_banner.text = "TURNO DEL ALBA" if team == TacticsGame.Team.BLUE else "TURNO DEL OCASO"
+	if mode == GameMode.LOCAL_PVP:
+		_turn_banner.text = "TURNO DEL ALBA" if team == TacticsGame.Team.BLUE else "TURNO DEL OCASO"
+	else:
+		_turn_banner.text = "TURNO DE LOS HÉROES" if team == TacticsGame.Team.BLUE else "TURNO ENEMIGO"
 	_turn_banner.add_theme_color_override("font_color", TEAM_COLORS[team].lightened(0.18))
 	_turn_banner.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_banner_tween = create_tween()
@@ -558,6 +620,11 @@ func _update_hint_labels() -> void:
 	var flip_key := _key_label(_settings_key(&"flip"))
 	var mute_key := _key_label(_settings_key(&"mute"))
 	var full_key := _key_label(_settings_key(&"toggle_fullscreen"))
+	if _hint_primary != null:
+		if mode == GameMode.LOCAL_PVP or screen != Screen.GAME:
+			_hint_primary.text = "CLIC: elige unidad y casilla azul o enemigo rojo"
+		else:
+			_hint_primary.text = "CLIC: tu unidad, casilla azul, enemigo rojo, violeta invocar o Mercenario"
 	if _hint_secondary != null:
 		_hint_secondary.text = "Esc: esperar / cancelar / pausa  ·  %s: fin del turno" % end_key
 	if _hint_tertiary != null:
@@ -566,8 +633,7 @@ func _update_hint_labels() -> void:
 	if _menu_hint_label != null:
 		_menu_hint_label.text = (
 			"Clic para mover y atacar  ·  Esc pausa/cancelar  ·  %s fin del turno\n" % end_key
-			+ "%s reiniciar  ·  %s girar  ·  %s sonido  ·  F11 pantalla completa\n" % [new_key, flip_key, mute_key]
-			+ "Esc en este menú cierra el juego"
+			+ "%s reiniciar  ·  %s girar  ·  %s sonido  ·  F11 pantalla completa  ·  Esc en el menú cierra el juego" % [new_key, flip_key, mute_key]
 		)
 
 
@@ -603,15 +669,16 @@ func _create_overlay(panel_width: float) -> Dictionary:
 
 
 func _build_menu_overlay() -> void:
-	var built := _create_overlay(660.0)
+	var built := _create_overlay(700.0)
 	_menu_layer = built["layer"] as ColorRect
 	var vbox := built["vbox"] as VBoxContainer
+	vbox.add_theme_constant_override("separation", 8)
 
-	var title := GameStyle.make_label("LOS CUATRO REINOS", 60, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
+	var title := GameStyle.make_label("LOS CUATRO REINOS", 56, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
 	vbox.add_child(title)
 
 	var subtitle := GameStyle.make_label(
-			"EL ALBA CONTRA EL OCASO  ·  TÁCTICO PVP  ·  2 JUGADORES",
+			"AVENTURA COOPERATIVA EN LÍNEA  ·  TÁCTICO MEDIEVAL",
 			14,
 			GameStyle.ACCENT,
 			HORIZONTAL_ALIGNMENT_CENTER,
@@ -620,15 +687,41 @@ func _build_menu_overlay() -> void:
 	vbox.add_child(subtitle)
 	vbox.add_child(GameStyle.make_divider(360.0))
 
-	var top_spacer := Control.new()
-	top_spacer.custom_minimum_size = Vector2(0, 2)
-	vbox.add_child(top_spacer)
+	_menu_host_button = GameStyle.make_button("CREAR PARTIDA (ANFITRIÓN)", true, 0.0, 19, 48.0)
+	_menu_host_button.pressed.connect(_on_menu_host_pressed)
+	vbox.add_child(_menu_host_button)
 
-	_menu_play_button = GameStyle.make_button("2 JUGADORES  ·  PVP", true, 0.0, 20, 52.0)
+	var join_row := HBoxContainer.new()
+	join_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(join_row)
+	_menu_ip_edit = GameStyle.make_line_edit("127.0.0.1", 220.0, 15)
+	_menu_ip_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_ip_edit.placeholder_text = "IP del anfitrión"
+	join_row.add_child(_menu_ip_edit)
+	_menu_port_edit = GameStyle.make_line_edit("7777", 92.0, 15)
+	_menu_port_edit.placeholder_text = "Puerto"
+	join_row.add_child(_menu_port_edit)
+	_menu_join_button = GameStyle.make_button("UNIRSE", false, 150.0, 16, 48.0)
+	_menu_join_button.pressed.connect(_on_menu_join_pressed)
+	join_row.add_child(_menu_join_button)
+
+	_menu_status_label = GameStyle.make_label("", 13, GameStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	_menu_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_menu_status_label)
+
+	var local_row := HBoxContainer.new()
+	local_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(local_row)
+	_menu_adventure_button = GameStyle.make_button("AVENTURA LOCAL · 1 JUGADOR", false, 0.0, 15, 44.0)
+	_menu_adventure_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_adventure_button.pressed.connect(_on_menu_adventure_pressed)
+	local_row.add_child(_menu_adventure_button)
+	_menu_play_button = GameStyle.make_button("PRUEBA LOCAL · PVP 2 JUGADORES", false, 0.0, 15, 44.0)
+	_menu_play_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_menu_play_button.pressed.connect(_on_menu_play_pressed)
-	vbox.add_child(_menu_play_button)
+	local_row.add_child(_menu_play_button)
 
-	_menu_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 18, 44.0)
+	_menu_settings_button = GameStyle.make_button("AJUSTES", false, 0.0, 16, 40.0)
 	_menu_settings_button.pressed.connect(_on_menu_settings_pressed)
 	vbox.add_child(_menu_settings_button)
 
@@ -636,29 +729,73 @@ func _build_menu_overlay() -> void:
 	vbox.add_child(rules_title)
 
 	var rules := GameStyle.make_label(
-			"•  Dos equipos: Azul y Rojo. Los turnos se alternan en el mismo equipo.\n" +
-			"•  Cada unidad puede moverse y luego atacar, o atacar sin moverse, una vez por turno.\n" +
-			"•  Guerrero: cuerpo a cuerpo (alcance 1). Arquero: a distancia (alcance 2).\n" +
-			"•  Solo ataque básico: sin armas, habilidades ni objetos. No hay IA.\n" +
-			"•  Gana el primer reino que derrote a todas las unidades enemigas.",
-			15,
+			"•  En línea: uno crea la partida y los demás se unen con su IP y puerto (hasta 4 héroes).\n" +
+			"•  Cada jugador elige raza y clase para su héroe. El campo y los enemigos son procedurales.\n" +
+			"•  El Mago puede invocar Espíritus; un héroe junto a un Mercenario puede reclutarlo.\n" +
+			"•  Los enemigos usan IA simple. Gana el equipo que derrote a todos los enemigos.\n" +
+			"•  Prueba local PVP: Azul y Rojo se alternan en el mismo equipo con 3 unidades cada uno.",
+			14,
 			GameStyle.TEXT_MUTED
 	)
 	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(rules)
 
-	var bottom_spacer := Control.new()
-	bottom_spacer.custom_minimum_size = Vector2(0, 2)
-	vbox.add_child(bottom_spacer)
-
-	_menu_hint_label = GameStyle.make_label(
-			"Clic para mover y atacar  ·  Esc pausa/cancelar  ·  E fin del turno\nN reiniciar  ·  F girar  ·  M sonido  ·  F11 pantalla completa\nEsc en este menú cierra el juego",
-			13,
-			GameStyle.TEXT_DIM,
-			HORIZONTAL_ALIGNMENT_CENTER
-	)
+	_menu_hint_label = GameStyle.make_label("", 12, GameStyle.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	_menu_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_menu_hint_label)
+
+
+func _build_lobby_overlay() -> void:
+	var built := _create_overlay(600.0)
+	_lobby_layer = built["layer"] as ColorRect
+	var vbox := built["vbox"] as VBoxContainer
+	vbox.add_theme_constant_override("separation", 10)
+
+	_lobby_title = GameStyle.make_label("SALA DE HÉROES", 46, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
+	vbox.add_child(_lobby_title)
+	_lobby_subtitle = GameStyle.make_label("AVENTURA LOCAL", 14, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.heading_font())
+	vbox.add_child(_lobby_subtitle)
+	vbox.add_child(GameStyle.make_divider(320.0))
+
+	_lobby_players_box = VBoxContainer.new()
+	_lobby_players_box.add_theme_constant_override("separation", 6)
+	vbox.add_child(_lobby_players_box)
+
+	var self_row := HBoxContainer.new()
+	self_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(self_row)
+	_lobby_self_race_button = GameStyle.make_button("RAZA: Humano", false, 0.0, 15, 42.0)
+	_lobby_self_race_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_self_race_button.tooltip_text = "Cambiar la raza del héroe"
+	_lobby_self_race_button.pressed.connect(_on_lobby_cycle_race)
+	self_row.add_child(_lobby_self_race_button)
+	_lobby_self_class_button = GameStyle.make_button("CLASE: Guerrero", false, 0.0, 15, 42.0)
+	_lobby_self_class_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_self_class_button.tooltip_text = "Cambiar la clase del héroe"
+	_lobby_self_class_button.pressed.connect(_on_lobby_cycle_class)
+	self_row.add_child(_lobby_self_class_button)
+
+	_lobby_desc_label = GameStyle.make_label("", 14, GameStyle.TEXT_MUTED)
+	_lobby_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lobby_desc_label.custom_minimum_size = Vector2(0, 44)
+	vbox.add_child(_lobby_desc_label)
+
+	_lobby_status_label = GameStyle.make_label("", 14, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_lobby_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_lobby_status_label)
+
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 10)
+	vbox.add_child(footer)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(spacer)
+	_lobby_leave_button = GameStyle.make_button("SALIR", false, 170.0, 16, 44.0)
+	_lobby_leave_button.pressed.connect(_on_lobby_leave_pressed)
+	footer.add_child(_lobby_leave_button)
+	_lobby_start_button = GameStyle.make_button("INICIAR AVENTURA", true, 210.0, 16, 44.0)
+	_lobby_start_button.pressed.connect(_on_lobby_start_pressed)
+	footer.add_child(_lobby_start_button)
 
 
 func _build_pause_overlay() -> void:
@@ -681,12 +818,12 @@ func _build_pause_overlay() -> void:
 	_pause_settings_button.pressed.connect(_on_pause_settings_pressed)
 	vbox.add_child(_pause_settings_button)
 
-	var restart_button := GameStyle.make_button("REINICIAR PARTIDA", false, 0.0, 18, 46.0)
-	restart_button.pressed.connect(_on_restart_pressed)
-	vbox.add_child(restart_button)
+	_pause_restart_button = GameStyle.make_button("REINICIAR PARTIDA", false, 0.0, 18, 46.0)
+	_pause_restart_button.pressed.connect(_on_restart_pressed)
+	vbox.add_child(_pause_restart_button)
 
 	var main_menu_button := GameStyle.make_button("MENÚ PRINCIPAL", false, 0.0, 18, 46.0)
-	main_menu_button.pressed.connect(_show_menu)
+	main_menu_button.pressed.connect(_on_main_menu_pressed)
 	vbox.add_child(main_menu_button)
 
 
@@ -711,9 +848,9 @@ func _build_result_overlay() -> void:
 	_result_new_button.pressed.connect(_on_restart_pressed)
 	vbox.add_child(_result_new_button)
 
-	var main_menu_button := GameStyle.make_button("MENÚ PRINCIPAL", false, 0.0, 18, 46.0)
-	main_menu_button.pressed.connect(_show_menu)
-	vbox.add_child(main_menu_button)
+	_result_menu_button = GameStyle.make_button("MENÚ PRINCIPAL", false, 0.0, 18, 46.0)
+	_result_menu_button.pressed.connect(_on_main_menu_pressed)
+	vbox.add_child(_result_menu_button)
 
 
 func _build_settings_overlay() -> void:
@@ -1031,6 +1168,708 @@ func _on_pause_settings_pressed() -> void:
 	_open_settings(_pause_settings_button)
 
 
+# --- Online session, lobby and co-op adventure flow ---
+
+func _connect_online_signals() -> void:
+	_online.lobby_updated.connect(_on_online_lobby_updated)
+	_online.match_started.connect(_on_online_match_started)
+	_online.snapshot_received.connect(_on_online_snapshot)
+	_online.intent_received.connect(_on_online_intent)
+	_online.peer_left.connect(_on_online_peer_left)
+	_online.connection_failed.connect(_on_online_connection_failed)
+	_online.disconnected_from_server.connect(_on_online_disconnected)
+	_online.error_message.connect(_on_online_message)
+
+
+func _parse_port() -> int:
+	var port := int(_menu_port_edit.text.strip_edges()) if _menu_port_edit != null else 0
+	if port <= 0 or port > 65535:
+		port = OnlineSession.DEFAULT_PORT
+	return port
+
+
+func _local_ip_hint() -> String:
+	for ip in IP.get_local_addresses():
+		if ip.find(":") == -1 and not ip.begins_with("127.") and not ip.begins_with("169.254."):
+			return ip
+	return "tu IP local"
+
+
+func _on_menu_host_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	var port := _parse_port()
+	_last_port_text = str(port)
+	var err := _online.host_game(port)
+	if err != OK:
+		_menu_status_label.text = "No se pudo abrir el puerto %d (%s)." % [port, error_string(err)]
+		return
+	_menu_status_label.text = ""
+	_lobby_local = false
+	_open_lobby()
+
+
+func _on_menu_join_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	var ip := _menu_ip_edit.text.strip_edges()
+	if ip == "":
+		ip = "127.0.0.1"
+		_menu_ip_edit.text = ip
+	var port := _parse_port()
+	_last_port_text = str(port)
+	var err := _online.join_game(ip, port)
+	if err != OK:
+		_menu_status_label.text = "No se pudo iniciar la conexión (%s)." % error_string(err)
+		return
+	_menu_status_label.text = "Conectando a %s:%d..." % [ip, port]
+
+
+func _on_menu_adventure_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	_lobby_local = true
+	_lobby_self_race = 0
+	_lobby_self_class_index = 0
+	_open_lobby()
+
+
+func _open_lobby() -> void:
+	_cancel_auto_end()
+	screen = Screen.LOBBY
+	_menu_layer.visible = false
+	_pause_layer.visible = false
+	_result_layer.visible = false
+	if _settings_layer != null:
+		_settings_layer.visible = false
+	_lobby_layer.visible = true
+	_refresh_lobby()
+	_update_ui()
+	if _lobby_local or _online.is_host:
+		_lobby_start_button.call_deferred("grab_focus")
+	else:
+		_lobby_self_race_button.call_deferred("grab_focus")
+
+
+func _refresh_lobby() -> void:
+	if _lobby_players_box == null:
+		return
+	for child in _lobby_players_box.get_children():
+		_lobby_players_box.remove_child(child)
+		child.free()
+	if _lobby_local:
+		_lobby_title.text = "SALA DE HÉROES"
+		_lobby_subtitle.text = "AVENTURA LOCAL · 1 JUGADOR"
+		_lobby_players_box.add_child(_make_lobby_row(
+				{"name": "Tú", "race": _lobby_self_race, "unit_class": int(AdventureData.CLASS_ORDER[_lobby_self_class_index]), "host": true},
+				false
+		))
+		_lobby_self_race_button.text = "RAZA: %s" % AdventureData.race_name(_lobby_self_race)
+		_lobby_self_class_button.text = "CLASE: %s" % TacticsGame.class_name_for(int(AdventureData.CLASS_ORDER[_lobby_self_class_index]))
+		var local_class: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
+		_lobby_desc_label.text = "%s  ·  %s: %s\n%s" % [
+			AdventureData.race_desc(_lobby_self_race),
+			TacticsGame.class_name_for(local_class),
+			AdventureData.class_desc(local_class),
+			"Mago: casillas violetas para invocar Espíritus (máx. 2). Un héroe junto a un Mercenario puede reclutarlo.",
+		]
+		_lobby_status_label.text = "Elige raza y clase para tu héroe y pulsa INICIAR AVENTURA."
+		_lobby_start_button.visible = true
+		_lobby_start_button.disabled = false
+		_lobby_start_button.text = "INICIAR AVENTURA"
+		return
+	var players: Array = _online.lobby_payload()["players"]
+	var my_entry: Dictionary = {}
+	for entry_variant in players:
+		var entry: Dictionary = (entry_variant as Dictionary).duplicate()
+		var is_self := int(entry["id"]) == _online.local_id
+		if is_self:
+			my_entry = entry
+		_lobby_players_box.add_child(_make_lobby_row(entry, is_self))
+	if not my_entry.is_empty():
+		_lobby_self_race = clampi(int(my_entry["race"]), 0, AdventureData.RACES.size() - 1)
+		var found := AdventureData.CLASS_ORDER.find(int(my_entry["unit_class"]))
+		_lobby_self_class_index = found if found >= 0 else 0
+	else:
+		_lobby_self_race = clampi(_lobby_self_race, 0, AdventureData.RACES.size() - 1)
+		_lobby_self_class_index = clampi(_lobby_self_class_index, 0, AdventureData.CLASS_ORDER.size() - 1)
+	_lobby_title.text = "SALA DE HÉROES"
+	_lobby_subtitle.text = "AVENTURA EN LÍNEA · %s" % ("ANFITRIÓN" if _online.is_host else "INVITADO")
+	_lobby_self_race_button.text = "RAZA: %s" % AdventureData.race_name(_lobby_self_race)
+	_lobby_self_class_button.text = "CLASE: %s" % TacticsGame.class_name_for(int(AdventureData.CLASS_ORDER[_lobby_self_class_index]))
+	var lobby_class: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
+	_lobby_desc_label.text = "%s  ·  %s: %s\n%s" % [
+		AdventureData.race_desc(_lobby_self_race),
+		TacticsGame.class_name_for(lobby_class),
+		AdventureData.class_desc(lobby_class),
+		"Mago: casillas violetas para invocar Espíritus (máx. 2). Un héroe junto a un Mercenario puede reclutarlo.",
+	]
+	var host := _online.is_host
+	_lobby_start_button.visible = host
+	_lobby_start_button.disabled = not host
+	_lobby_start_button.text = "INICIAR AVENTURA"
+	if host:
+		_lobby_status_label.text = "Puerto %s · los demás se unen a %s:%s · %d/%d héroes" % [
+			_last_port_text, _local_ip_hint(), _last_port_text, players.size(), AdventureData.MAX_PLAYERS
+		]
+	else:
+		_lobby_status_label.text = "Conectado como %s · esperando a que el anfitrión inicie la aventura..." % String(my_entry.get("name", "Jugador"))
+
+
+func _make_lobby_row(entry: Dictionary, is_self: bool) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var name_text := String(entry.get("name", "Jugador")) + (" · TÚ" if is_self else "")
+	var name_label := GameStyle.make_label(
+			name_text, 16, GameStyle.ACCENT if is_self else GameStyle.TEXT, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font()
+	)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	var info := "%s · %s" % [
+		AdventureData.race_name(int(entry.get("race", 0))),
+		TacticsGame.class_name_for(int(entry.get("unit_class", 0))),
+	]
+	row.add_child(GameStyle.make_label(info, 15, GameStyle.TEXT_MUTED))
+	if bool(entry.get("host", false)):
+		row.add_child(GameStyle.make_label("ANFITRIÓN", 12, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font()))
+	return row
+
+
+func _on_lobby_cycle_race() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	var next_race := (_lobby_self_race + 1) % AdventureData.RACES.size()
+	_apply_self_pick(next_race, int(AdventureData.CLASS_ORDER[_lobby_self_class_index]))
+
+
+func _on_lobby_cycle_class() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	var next_index := (_lobby_self_class_index + 1) % AdventureData.CLASS_ORDER.size()
+	_apply_self_pick(_lobby_self_race, int(AdventureData.CLASS_ORDER[next_index]))
+
+
+func _apply_self_pick(race: int, class_id: int) -> void:
+	_lobby_self_race = clampi(race, 0, AdventureData.RACES.size() - 1)
+	var found := AdventureData.CLASS_ORDER.find(class_id)
+	_lobby_self_class_index = found if found >= 0 else 0
+	if _lobby_local:
+		_refresh_lobby()
+	else:
+		_online.pick_local(_lobby_self_race, int(AdventureData.CLASS_ORDER[_lobby_self_class_index]))
+
+
+func _on_lobby_leave_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	if _lobby_local:
+		_show_menu()
+	else:
+		_show_menu("Has salido de la sala.")
+
+
+func _on_lobby_start_pressed() -> void:
+	if _lobby_local:
+		_play_sfx(_ui_click_player, 0.02)
+		var class_id: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
+		var heroes: Array[Dictionary] = [{"owner_id": 1, "race": _lobby_self_race, "unit_class": class_id}]
+		_start_local_adventure(heroes, _pick_adventure_seed())
+		return
+	if _online.is_host:
+		_play_sfx(_ui_click_player, 0.02)
+		var heroes: Array[Dictionary] = []
+		for entry_variant in _online.lobby_payload()["players"]:
+			var entry: Dictionary = entry_variant
+			heroes.append({"owner_id": int(entry["id"]), "race": int(entry["race"]), "unit_class": int(entry["unit_class"])})
+		_adventure_hero_specs = heroes.duplicate(true)
+		var adv := AdventureGame.new()
+		adv.reset_adventure(_pick_adventure_seed(), heroes)
+		log_lines = _initial_adventure_log(adv)
+		var snapshot := _make_adventure_snapshot(adv, false, {})
+		_online.start_match(snapshot)
+
+
+func _initial_adventure_log(adv: AdventureGame) -> Array[String]:
+	var lines: Array[String] = ["Ronda %d · Héroes" % adv.round_number(), "Campo procedural · semilla %d" % adv.map_seed]
+	return lines
+
+
+func _pick_adventure_seed() -> int:
+	if _adventure_seed_override >= 0:
+		return _adventure_seed_override
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return rng.randi_range(1, 2147483646)
+
+
+func _make_adventure_snapshot(adv: AdventureGame, busy: bool, event: Dictionary) -> Dictionary:
+	var snapshot := adv.to_snapshot()
+	snapshot["log"] = log_lines.duplicate()
+	snapshot["busy"] = busy
+	snapshot["event"] = event
+	return snapshot
+
+
+func _broadcast_adventure_snapshot(event: Dictionary) -> void:
+	if mode != GameMode.ONLINE_ADVENTURE or _online == null or not _online.is_host:
+		return
+	var adv := game as AdventureGame
+	if adv == null:
+		return
+	_online.broadcast_snapshot(_make_adventure_snapshot(adv, _adventure_busy, event))
+
+
+func _prepare_adventure_screen() -> void:
+	_cancel_auto_end()
+	_clear_turn_banner()
+	board_view.clear_effects()
+	_flipped = false
+	_menu_layer.visible = false
+	_lobby_layer.visible = false
+	_pause_layer.visible = false
+	_result_layer.visible = false
+	if _settings_layer != null:
+		_settings_layer.visible = false
+	_rebind_action = &""
+	screen = Screen.GAME
+	phase = Phase.NONE
+	_clear_selection()
+	_update_hint_labels()
+	_duck_music(false)
+	_play_music()
+
+
+func _start_local_adventure(heroes: Array[Dictionary], adv_seed: int) -> void:
+	_cancel_adventure_flow()
+	_adventure_hero_specs = heroes.duplicate(true)
+	var adv := AdventureGame.new()
+	adv.reset_adventure(adv_seed, heroes)
+	game = adv
+	mode = GameMode.LOCAL_ADVENTURE
+	_my_player_id = 1
+	_adventure_busy = false
+	_adventure_enemy_running = false
+	log_lines.clear()
+	for line in _initial_adventure_log(adv):
+		log_lines.append(line)
+	_prepare_adventure_screen()
+	_play_sfx(_turn_player, 0.0)
+	_sync_board()
+	_update_ui()
+	_show_turn_banner(TacticsGame.Team.BLUE)
+	_check_adventure_auto_end()
+
+
+func _on_online_match_started(snapshot: Dictionary) -> void:
+	_cancel_adventure_flow()
+	var adv := AdventureGame.new()
+	adv.apply_snapshot(snapshot)
+	game = adv
+	mode = GameMode.ONLINE_ADVENTURE
+	_my_player_id = _online.local_id if _online.local_id > 0 else 1
+	log_lines.clear()
+	for line in snapshot.get("log", []):
+		log_lines.append(String(line))
+	_adventure_busy = bool(snapshot.get("busy", false)) and not _online.is_host
+	_adventure_enemy_running = false
+	_prepare_adventure_screen()
+	_play_sfx(_turn_player, 0.0)
+	_sync_board()
+	_update_ui()
+	_show_turn_banner(TacticsGame.Team.BLUE)
+	if _online.is_host:
+		_check_adventure_auto_end()
+
+
+func _on_online_lobby_updated(_payload: Dictionary) -> void:
+	if screen == Screen.MENU and _online.in_lobby:
+		_lobby_local = false
+		_open_lobby()
+	elif screen == Screen.LOBBY and not _lobby_local:
+		_refresh_lobby()
+
+
+func _on_online_connection_failed(reason: String) -> void:
+	if screen == Screen.LOBBY and not _lobby_local:
+		_show_menu(reason)
+	elif _menu_status_label != null:
+		_menu_status_label.text = reason
+
+
+func _on_online_disconnected(reason: String) -> void:
+	_cancel_adventure_flow()
+	_show_menu(reason)
+
+
+func _on_online_message(text: String) -> void:
+	if _menu_status_label != null and screen == Screen.MENU:
+		_menu_status_label.text = text
+
+
+func _on_online_intent(peer_id: int, intent: Dictionary) -> void:
+	if mode == GameMode.ONLINE_ADVENTURE and _online.is_host:
+		_server_apply_adventure_action(peer_id, intent)
+
+
+func _on_online_peer_left(peer_id: int) -> void:
+	if screen != Screen.GAME or mode != GameMode.ONLINE_ADVENTURE or not _online.is_host:
+		return
+	var adv := game as AdventureGame
+	if adv == null:
+		return
+	var affected := false
+	for unit in adv.units:
+		if unit.is_alive() and unit.owner_id == peer_id:
+			unit.done = true
+			affected = true
+	if not affected:
+		return
+	_append_log("Un jugador se desconectó; sus unidades quedan inactivas.")
+	_clear_selection()
+	if adv.winner == -1 and not _adventure_busy and adv.active_team == TacticsGame.Team.BLUE:
+		if not adv.team_has_actions(TacticsGame.Team.BLUE) and adv.team_has_actions(TacticsGame.Team.RED, true):
+			_adventure_busy = true
+			_begin_adventure_turn_countdown()
+	_sync_board()
+	_update_ui()
+	_broadcast_adventure_snapshot({"kind": "resync"})
+
+
+func _on_online_snapshot(snapshot: Dictionary) -> void:
+	if screen != Screen.GAME or mode != GameMode.ONLINE_ADVENTURE or not _online.is_client():
+		return
+	var adv := game as AdventureGame
+	if adv == null:
+		return
+	var previous_team := adv.active_team
+	adv.apply_snapshot(snapshot)
+	log_lines.clear()
+	for line in snapshot.get("log", []):
+		log_lines.append(String(line))
+	_adventure_busy = bool(snapshot.get("busy", false))
+	var event: Dictionary = (snapshot.get("event", {}) as Dictionary).duplicate()
+	_clear_selection()
+	_play_adventure_event(event)
+	if adv.active_team != previous_team:
+		_show_turn_banner(adv.active_team)
+	if str(event.get("kind", "")) == "move" and not _adventure_busy:
+		var moved := adv.unit_by_id(int(event.get("unit_id", -1)))
+		if moved != null and moved.is_alive() and not moved.done and moved.owner_id == _my_player_id:
+			_compute_attack_targets(moved)
+			_compute_adventure_targets(moved)
+			if not attack_targets_by_square.is_empty() or not summon_tiles.is_empty() or not recruit_targets.is_empty():
+				selected_unit = moved
+				reachable_tiles.clear()
+				phase = Phase.TARGETING
+	_sync_board()
+	_update_ui()
+	if adv.winner != -1 and not _result_layer.visible:
+		_show_result_overlay()
+
+
+func _submit_adventure_action(action: Dictionary) -> void:
+	if mode == GameMode.LOCAL_PVP:
+		return
+	if _online.is_client():
+		_online.send_intent(action)
+		_clear_selection()
+		_sync_board()
+		_update_ui()
+	else:
+		_server_apply_adventure_action(_my_player_id, action)
+
+
+func _on_adventure_square_clicked(square: int) -> void:
+	if _adventure_busy or _adventure_enemy_running or game.winner != -1:
+		return
+	if game.active_team != TacticsGame.Team.BLUE:
+		return
+	var clicked := game.unit_at_square(square)
+	if phase == Phase.NONE:
+		if clicked != null and _can_command(clicked):
+			_select_unit(clicked)
+		return
+	if selected_unit == null:
+		_clear_selection()
+		_sync_board()
+		_update_ui()
+		return
+	if clicked != null and recruit_targets_by_square.get(square, null) == clicked:
+		_submit_adventure_action({"type": "recruit", "unit_id": selected_unit.id, "target_id": clicked.id})
+		return
+	if clicked == null and summon_tiles.has(square):
+		_submit_adventure_action({"type": "summon", "unit_id": selected_unit.id, "row": square >> 3, "col": square & 7})
+		return
+	if clicked != null and clicked != selected_unit and _can_command(clicked):
+		_select_unit(clicked)
+		return
+	if phase == Phase.MOVING:
+		if clicked != null and clicked.team != game.active_team and _is_attack_target(clicked):
+			_submit_adventure_action({"type": "attack", "unit_id": selected_unit.id, "target_id": clicked.id})
+			return
+		if reachable_tiles.has(square):
+			_submit_adventure_action({"type": "move", "unit_id": selected_unit.id, "row": square >> 3, "col": square & 7})
+			return
+		if clicked == selected_unit:
+			return
+		_clear_selection()
+		_sync_board()
+		_update_ui()
+		return
+	if clicked != null and _is_attack_target(clicked):
+		_submit_adventure_action({"type": "attack", "unit_id": selected_unit.id, "target_id": clicked.id})
+	else:
+		_submit_adventure_action({"type": "wait", "unit_id": selected_unit.id})
+
+
+func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
+	if mode != GameMode.LOCAL_ADVENTURE and mode != GameMode.ONLINE_ADVENTURE:
+		return false
+	if _online.is_client():
+		return false
+	var adv := game as AdventureGame
+	if adv == null or _adventure_busy or _adventure_enemy_running or screen != Screen.GAME or _result_layer.visible:
+		return false
+	if adv.winner != -1 or adv.active_team != TacticsGame.Team.BLUE:
+		return false
+	var kind := str(action.get("type", ""))
+	var event: Dictionary = {}
+	var ok := false
+	match kind:
+		"move":
+			var unit := adv.unit_by_id(int(action.get("unit_id", -1)))
+			var target_row := int(action.get("row", -1))
+			var target_col := int(action.get("col", -1))
+			if _adventure_unit_owned_by(unit, peer_id) and not unit.done and adv.is_reachable(unit, target_row, target_col):
+				var from_row := unit.row
+				var from_col := unit.col
+				if adv.move_unit(unit, target_row, target_col):
+					ok = true
+					event = {"kind": "move", "unit_id": unit.id, "from_row": from_row, "from_col": from_col, "to_row": unit.row, "to_col": unit.col}
+					_append_log("%s se mueve" % _adventure_unit_title(unit))
+					if not adv.unit_has_followup(unit):
+						adv.finish_unit(unit)
+		"attack":
+			var attacker := adv.unit_by_id(int(action.get("unit_id", -1)))
+			var defender := adv.unit_by_id(int(action.get("target_id", -1)))
+			if _adventure_unit_owned_by(attacker, peer_id) and not attacker.done and adv.can_attack(attacker, defender):
+				var result := adv.perform_attack(attacker, defender)
+				if bool(result["ok"]):
+					ok = true
+					event = {
+						"kind": "attack", "unit_id": attacker.id, "target_id": defender.id,
+						"square": defender.square_index(), "damage": int(result["damage"]),
+						"defeated": bool(result["defeated"]),
+					}
+					_log_attack_adventure(attacker, defender, int(result["damage"]), bool(result["defeated"]))
+		"summon":
+			var caster := adv.unit_by_id(int(action.get("unit_id", -1)))
+			if _adventure_unit_owned_by(caster, peer_id) and not caster.done:
+				var spirit := adv.summon_spirit(caster, int(action.get("row", -1)), int(action.get("col", -1)))
+				if spirit != null:
+					ok = true
+					event = {"kind": "summon", "unit_id": spirit.id, "caster_id": caster.id, "square": spirit.square_index()}
+					_append_log("%s invoca a %s" % [_adventure_unit_title(caster), spirit.label])
+		"recruit":
+			var recruiter := adv.unit_by_id(int(action.get("unit_id", -1)))
+			var recruit := adv.unit_by_id(int(action.get("target_id", -1)))
+			if _adventure_unit_owned_by(recruiter, peer_id) and adv.recruit_unit(recruiter, recruit):
+				ok = true
+				event = {"kind": "recruit", "unit_id": recruit.id, "by_id": recruiter.id, "square": recruit.square_index()}
+				_append_log("%s recluta a %s" % [_adventure_unit_title(recruiter), recruit.label])
+		"wait":
+			var waiter := adv.unit_by_id(int(action.get("unit_id", -1)))
+			if _adventure_unit_owned_by(waiter, peer_id) and not waiter.done:
+				adv.finish_unit(waiter)
+				ok = true
+				event = {"kind": "wait", "unit_id": waiter.id}
+				_append_log("%s espera" % _adventure_unit_title(waiter))
+		"end_turn":
+			ok = true
+			event = {"kind": "end_turn"}
+	if not ok:
+		if _online != null and _online.is_host and _online.in_match and peer_id != _my_player_id:
+			_broadcast_adventure_snapshot({"kind": "resync"})
+		return false
+
+	_clear_selection()
+	_play_adventure_event(event)
+	if adv.winner != -1:
+		_adventure_busy = false
+		_sync_board()
+		_update_ui()
+		_show_result_overlay()
+		_broadcast_adventure_snapshot({"kind": "end"})
+		return true
+
+	var party_done := not adv.team_has_actions(TacticsGame.Team.BLUE)
+	var enemies_can_act := adv.team_has_actions(TacticsGame.Team.RED, true)
+	var manual_end := kind == "end_turn"
+	if (party_done and enemies_can_act) or (manual_end and not enemies_can_act):
+		_adventure_busy = true
+		_begin_adventure_turn_countdown()
+	if kind == "move":
+		var moved := adv.unit_by_id(int(event.get("unit_id", -1)))
+		if moved != null and moved.is_alive() and not moved.done and moved.owner_id == _my_player_id and not _adventure_busy:
+			_compute_attack_targets(moved)
+			_compute_adventure_targets(moved)
+			if not attack_targets_by_square.is_empty() or not summon_tiles.is_empty() or not recruit_targets.is_empty():
+				selected_unit = moved
+				reachable_tiles.clear()
+				phase = Phase.TARGETING
+	_sync_board()
+	_update_ui()
+	_broadcast_adventure_snapshot(event)
+	return true
+
+
+func _log_attack_adventure(attacker: TacticsUnit, defender: TacticsUnit, damage: int, defeated: bool) -> void:
+	var text := "%s ataca a %s (-%d PV)" % [_adventure_unit_title(attacker), _adventure_unit_title(defender), damage]
+	if defeated:
+		text = "%s derrota a %s (-%d PV)" % [_adventure_unit_title(attacker), _adventure_unit_title(defender), damage]
+	_append_log(text)
+
+
+func _log_enemy_event(event: Dictionary) -> void:
+	var kind := str(event.get("kind", ""))
+	var unit := game.unit_by_id(int(event.get("unit_id", -1)))
+	if kind == "attack" or kind == "move_attack":
+		var target := game.unit_by_id(int(event.get("target_id", -1)))
+		_log_attack_adventure(unit, target, int(event.get("damage", 0)), bool(event.get("defeated", false)))
+	elif kind == "move":
+		_append_log("%s se mueve" % _adventure_unit_title(unit))
+	elif kind == "wait":
+		_append_log("%s espera" % _adventure_unit_title(unit))
+
+
+func _play_adventure_event(event: Dictionary) -> void:
+	var kind := str(event.get("kind", ""))
+	match kind:
+		"move":
+			var unit := game.unit_by_id(int(event.get("unit_id", -1)))
+			if unit != null:
+				board_view.play_move_animation(
+						unit, int(event.get("from_row", 0)), int(event.get("from_col", 0)),
+						int(event.get("to_row", 0)), int(event.get("to_col", 0))
+				)
+			_play_sfx(_move_player, 0.05)
+		"attack", "move_attack":
+			if kind == "move_attack":
+				var mover := game.unit_by_id(int(event.get("unit_id", -1)))
+				if mover != null:
+					board_view.play_move_animation(
+							mover, int(event.get("from_row", 0)), int(event.get("from_col", 0)),
+							int(event.get("to_row", 0)), int(event.get("to_col", 0))
+					)
+			var attacker := game.unit_by_id(int(event.get("unit_id", -1)))
+			if attacker != null and attacker.unit_class == TacticsGame.UnitClass.ARCHER:
+				_play_sfx(_arrow_player, 0.05)
+			_play_sfx(_hit_player, 0.04)
+			if bool(event.get("defeated", false)):
+				_play_sfx(_defeat_player, 0.02)
+			board_view.play_attack_feedback(int(event.get("square", -1)), int(event.get("damage", 0)), bool(event.get("defeated", false)))
+		"summon", "recruit":
+			_play_sfx(_select_player, 0.03)
+		"end":
+			_play_sfx(_victory_player, 0.0)
+
+
+func _cancel_adventure_flow() -> void:
+	_adventure_generation += 1
+	_adventure_busy = false
+	_adventure_enemy_running = false
+	if _adventure_timer != null:
+		_adventure_timer.stop()
+
+
+func _begin_adventure_turn_countdown() -> void:
+	if _adventure_timer == null:
+		return
+	_adventure_timer.start(maxf(0.01, _adventure_turn_delay))
+
+
+func _check_adventure_auto_end() -> void:
+	if _online.is_client():
+		return
+	if screen != Screen.GAME or (mode != GameMode.LOCAL_ADVENTURE and mode != GameMode.ONLINE_ADVENTURE):
+		return
+	var adv := game as AdventureGame
+	if adv == null or adv.winner != -1 or _adventure_busy or adv.active_team != TacticsGame.Team.BLUE:
+		return
+	if adv.team_has_actions(TacticsGame.Team.BLUE):
+		return
+	if not adv.team_has_actions(TacticsGame.Team.RED, true):
+		return
+	_adventure_busy = true
+	_clear_selection()
+	_sync_board()
+	_update_ui()
+	_broadcast_adventure_snapshot({"kind": "busy"})
+	_begin_adventure_turn_countdown()
+
+
+func _start_adventure_enemy_turn() -> void:
+	if screen != Screen.GAME or (mode != GameMode.LOCAL_ADVENTURE and mode != GameMode.ONLINE_ADVENTURE):
+		_adventure_busy = false
+		return
+	if _online.is_client():
+		return
+	var adv := game as AdventureGame
+	if adv == null or adv.winner != -1 or _adventure_enemy_running:
+		_adventure_busy = false
+		return
+	_adventure_enemy_running = true
+	_adventure_busy = true
+	var generation := _adventure_generation
+	var step_delay := maxf(0.01, _adventure_step_delay)
+	if adv.active_team == TacticsGame.Team.BLUE:
+		adv.end_turn()
+		_append_log("Ronda %d · Enemigos" % adv.round_number())
+		_play_sfx(_turn_player)
+		_clear_selection()
+		_sync_board()
+		_update_ui()
+		_show_turn_banner(TacticsGame.Team.RED)
+		_broadcast_adventure_snapshot({"kind": "turn"})
+		await get_tree().create_timer(step_delay).timeout
+		if generation != _adventure_generation or screen != Screen.GAME:
+			return
+	for enemy in adv.living_units(TacticsGame.Team.RED):
+		if enemy == null or not enemy.is_alive() or enemy.done:
+			continue
+		if adv.winner != -1 or generation != _adventure_generation or screen != Screen.GAME:
+			break
+		var plan := EnemyAI.plan_action(adv, enemy)
+		var event := adv.execute_enemy_plan(enemy, plan)
+		if not event.is_empty():
+			_log_enemy_event(event)
+			_clear_selection()
+			_play_adventure_event(event)
+			_sync_board()
+			_update_ui()
+			_broadcast_adventure_snapshot(event)
+			if adv.winner == -1:
+				await get_tree().create_timer(step_delay).timeout
+				if generation != _adventure_generation or screen != Screen.GAME:
+					return
+	_adventure_enemy_running = false
+	if generation != _adventure_generation or screen != Screen.GAME:
+		return
+	if adv.winner != -1:
+		_adventure_busy = false
+		_sync_board()
+		_update_ui()
+		_show_result_overlay()
+		_broadcast_adventure_snapshot({"kind": "end"})
+		return
+	adv.end_turn()
+	_append_log("Ronda %d · Héroes" % adv.round_number())
+	_play_sfx(_turn_player)
+	_clear_selection()
+	var chain = not adv.team_has_actions(TacticsGame.Team.BLUE) and adv.team_has_actions(TacticsGame.Team.RED, true)
+	_adventure_busy = chain
+	_sync_board()
+	_update_ui()
+	_show_turn_banner(TacticsGame.Team.BLUE)
+	_broadcast_adventure_snapshot({"kind": "turn"})
+	if chain:
+		_begin_adventure_turn_countdown()
+
+
 func _input(event: InputEvent) -> void:
 	if _rebind_action == &"":
 		return
@@ -1049,10 +1888,18 @@ func _input(event: InputEvent) -> void:
 		_refresh_settings_controls()
 
 
-func _show_menu() -> void:
-	screen = Screen.MENU
+func _show_menu(status_message: String = "") -> void:
+	if _online != null and _online.is_active():
+		_online.leave()
 	_cancel_auto_end()
-	game.reset()
+	_cancel_adventure_flow()
+	screen = Screen.MENU
+	mode = GameMode.LOCAL_PVP
+	_my_player_id = 1
+	if game is AdventureGame:
+		game = TacticsGame.new()
+	else:
+		game.reset()
 	_flipped = false
 	_clear_selection()
 	board_view.clear_effects()
@@ -1062,10 +1909,15 @@ func _show_menu() -> void:
 	_rebind_action = &""
 	_pause_layer.visible = false
 	_result_layer.visible = false
+	if _lobby_layer != null:
+		_lobby_layer.visible = false
 	_menu_layer.visible = true
+	if _menu_status_label != null:
+		_menu_status_label.text = status_message
 	log_lines.clear()
 	_duck_music(false)
 	_play_music()
+	_update_hint_labels()
 	_sync_board()
 	_update_ui()
 	_menu_play_button.call_deferred("grab_focus")
@@ -1073,14 +1925,22 @@ func _show_menu() -> void:
 
 func _start_game() -> void:
 	_cancel_auto_end()
+	_cancel_adventure_flow()
+	mode = GameMode.LOCAL_PVP
+	_my_player_id = 1
 	_menu_layer.visible = false
+	if _lobby_layer != null:
+		_lobby_layer.visible = false
 	_pause_layer.visible = false
 	_result_layer.visible = false
 	if _settings_layer != null:
 		_settings_layer.visible = false
 	_rebind_action = &""
 	screen = Screen.GAME
-	game.reset()
+	if game is AdventureGame:
+		game = TacticsGame.new()
+	else:
+		game.reset()
 	_flipped = false
 	_clear_selection()
 	board_view.clear_effects()
@@ -1090,6 +1950,7 @@ func _start_game() -> void:
 	_duck_music(false)
 	_play_music()
 	_play_sfx(_turn_player, 0.0)
+	_update_hint_labels()
 	_sync_board()
 	_update_ui()
 	_show_turn_banner(game.active_team)
@@ -1102,6 +1963,9 @@ func _clear_selection() -> void:
 	reachable_tiles.clear()
 	attack_targets_by_square.clear()
 	attack_targets.clear()
+	summon_tiles.clear()
+	recruit_targets_by_square.clear()
+	recruit_targets.clear()
 
 
 func _sync_board() -> void:
@@ -1110,7 +1974,16 @@ func _sync_board() -> void:
 	board_view.selected_square = selected_unit.square_index() if selected_unit != null and selected_unit.is_alive() else -1
 	board_view.reachable_tiles = reachable_tiles
 	board_view.attack_targets = attack_targets_by_square
+	board_view.summon_tiles = summon_tiles
+	board_view.recruit_tiles = _recruit_tiles_array()
 	board_view.queue_redraw()
+
+
+func _recruit_tiles_array() -> Array[int]:
+	var result: Array[int] = []
+	for square_variant in recruit_targets_by_square.keys():
+		result.append(int(square_variant))
+	return result
 
 
 func _update_ui() -> void:
@@ -1119,9 +1992,36 @@ func _update_ui() -> void:
 	if screen == Screen.MENU:
 		status = "Turno de Azul"
 		status_color = GameStyle.TEAM_BLUE
+	elif screen == Screen.LOBBY:
+		status = "Sala de héroes"
+		status_color = GameStyle.ACCENT
 	elif game.winner != -1:
-		status = "¡Victoria de %s!" % TEAM_LABELS[game.winner]
+		if mode == GameMode.LOCAL_PVP:
+			status = "¡Victoria de %s!" % TEAM_LABELS[game.winner]
+		elif game.winner == TacticsGame.Team.BLUE:
+			status = "¡Victoria de los héroes!"
+		else:
+			status = "Los héroes han caído"
 		status_color = TEAM_COLORS[game.winner]
+	elif mode != GameMode.LOCAL_PVP:
+		if _adventure_busy or game.active_team == TacticsGame.Team.RED:
+			if game.active_team == TacticsGame.Team.RED:
+				status = "Turno enemigo..."
+			else:
+				status = "Cambiando de turno..."
+			status_color = GameStyle.ACCENT
+		elif not game.team_has_actions(TacticsGame.Team.BLUE):
+			status = "Pulsa Fin del turno"
+			status_color = GameStyle.ACCENT
+		elif phase == Phase.MOVING:
+			status = "Mueve o ataca"
+			status_color = GameStyle.ACCENT
+		elif phase == Phase.TARGETING:
+			status = "Ataca o espera"
+			status_color = GameStyle.ACCENT
+		else:
+			status = "Tu turno"
+			status_color = GameStyle.TEAM_BLUE
 	elif _auto_end_pending:
 		status = "Cambiando de turno..."
 		status_color = GameStyle.ACCENT
@@ -1142,13 +2042,33 @@ func _update_ui() -> void:
 
 	if screen == Screen.MENU:
 		_mode_label.text = "PVP LOCAL · 2 JUGADORES"
-	else:
+	elif screen == Screen.LOBBY:
+		_mode_label.text = "SALA DE HÉROES"
+	elif mode == GameMode.LOCAL_PVP:
 		_mode_label.text = "PVP LOCAL · TURNO %d · %s" % [game.turn_number, REALM_NAMES[game.active_team].to_upper()]
+	else:
+		var adv := game as AdventureGame
+		var round_no := adv.round_number() if adv != null else 1
+		var scope := "EN LÍNEA" if mode == GameMode.ONLINE_ADVENTURE else "AVENTURA LOCAL"
+		var phase_word := "HÉROES" if game.active_team == TacticsGame.Team.BLUE else "ENEMIGOS"
+		_mode_label.text = "%s · RONDA %d · %s" % [scope, round_no, phase_word]
+
+	if _tag_label != null:
+		if screen == Screen.LOBBY:
+			_tag_label.text = "SALA"
+		elif mode == GameMode.LOCAL_PVP:
+			_tag_label.text = "PVP"
+		elif mode == GameMode.ONLINE_ADVENTURE:
+			_tag_label.text = "EN LÍNEA"
+		else:
+			_tag_label.text = "AVENTURA"
 
 	var active := screen == Screen.GAME and not _auto_end_pending
+	if mode != GameMode.LOCAL_PVP and _adventure_busy:
+		active = false
 	_end_turn_button.disabled = not active or game.winner != -1
 	_flip_button.disabled = not active
-	_restart_button.disabled = not active
+	_restart_button.disabled = not active or (mode == GameMode.ONLINE_ADVENTURE and not _online.is_host)
 	_menu_button.disabled = not active
 
 	_update_info_panel()
@@ -1156,6 +2076,9 @@ func _update_ui() -> void:
 
 
 func _update_info_panel() -> void:
+	if mode != GameMode.LOCAL_PVP:
+		_update_adventure_info_panel()
+		return
 	if selected_unit != null and selected_unit.is_alive():
 		_info_title.text = "SELECCIÓN"
 		_info_title.add_theme_color_override("font_color", TEAM_COLORS[selected_unit.team])
@@ -1186,6 +2109,87 @@ func _update_info_panel() -> void:
 		+ "Objetivo: derrotar a todas las unidades del reino enemigo."
 	)
 	_info_body.add_theme_color_override("font_color", GameStyle.TEXT_MUTED)
+
+
+func _update_adventure_info_panel() -> void:
+	if selected_unit != null and selected_unit.is_alive():
+		var role_text := "TÚ" if selected_unit.owner_id == _my_player_id else "EQUIPO"
+		_info_title.text = "%s · %s" % [_adventure_unit_title(selected_unit), role_text]
+		_info_title.add_theme_color_override("font_color", TEAM_COLORS[selected_unit.team])
+		var lines: Array[String] = [
+			"PV %d/%d · ATQ %d · DEF %d" % [selected_unit.hp, selected_unit.max_hp, selected_unit.atk, selected_unit.def],
+			"MOV %d · ALC %d" % [selected_unit.move_range, selected_unit.max_range],
+			"",
+		]
+		if selected_unit.unit_class == TacticsGame.UnitClass.MAGE and not selected_unit.done:
+			lines.append("Invocar: casillas violetas (%d/%d Espíritus)." % [
+				_adventure_spirit_count(selected_unit.owner_id), AdventureData.MAX_SUMMONS_PER_OWNER
+			])
+		if not recruit_targets.is_empty():
+			lines.append("Mercenario adyacente: haz clic en él para reclutarlo.")
+		if phase == Phase.TARGETING:
+			lines.append("Ataca, invoca, recluta o clic fuera/Esc para esperar.")
+		else:
+			lines.append("Azules: mover. Rojas: atacar. Violeta: invocar.")
+			lines.append("Verde: reclutar. Esc: cancelar selección.")
+		_info_body.text = "\n".join(lines)
+		_info_body.add_theme_color_override("font_color", GameStyle.TEXT)
+		return
+	_info_title.text = "TU HÉROE"
+	_info_title.add_theme_color_override("font_color", GameStyle.ACCENT_GOLD)
+	var adv := game as AdventureGame
+	var own_hero: TacticsUnit = null
+	if adv != null:
+		for unit in adv.heroes():
+			if unit.owner_id == _my_player_id:
+				own_hero = unit
+				break
+	if own_hero != null:
+		var body_lines: Array[String] = [
+			_adventure_unit_title(own_hero),
+			"PV %d/%d · ATQ %d · DEF %d · MOV %d" % [
+				own_hero.hp, own_hero.max_hp, own_hero.atk, own_hero.def, own_hero.move_range
+			],
+			"",
+			"Tus unidades: %s" % _adventure_owned_summary(adv),
+			"",
+		]
+		if game.active_team == TacticsGame.Team.RED:
+			body_lines.append("Los enemigos están actuando...")
+		elif _adventure_busy:
+			body_lines.append("Cambiando de turno...")
+		else:
+			body_lines.append("Selecciona a tu héroe o a una de tus unidades.")
+			body_lines.append("Objetivo: derrotar a todos los enemigos.")
+		_info_body.text = "\n".join(body_lines)
+	else:
+		_info_body.text = "Sin héroe bajo tu control.\n\nSelecciona una unidad propia para actuar."
+	_info_body.add_theme_color_override("font_color", GameStyle.TEXT_MUTED)
+
+
+func _adventure_unit_title(unit: TacticsUnit) -> String:
+	if unit == null:
+		return "Unidad"
+	if unit.label != "":
+		return unit.label
+	return "%s %s" % [TacticsGame.class_name_for(unit.unit_class), TEAM_LABELS[unit.team]]
+
+
+func _adventure_spirit_count(owner_id: int) -> int:
+	var total := 0
+	for unit in game.units:
+		if unit.is_alive() and unit.kind == TacticsUnit.Kind.SUMMON and unit.owner_id == owner_id:
+			total += 1
+	return total
+
+
+func _adventure_owned_summary(adv: AdventureGame) -> String:
+	if adv == null:
+		return "-"
+	var names: Array[String] = []
+	for unit in adv.owned_units(_my_player_id):
+		names.append(_adventure_unit_title(unit))
+	return ", ".join(names) if not names.is_empty() else "ninguna"
 
 
 func _append_log(text: String) -> void:
@@ -1221,9 +2225,43 @@ func _select_unit(unit: TacticsUnit) -> void:
 	phase = Phase.MOVING
 	reachable_tiles = game.reachable_tiles(unit)
 	_compute_attack_targets(unit)
+	_compute_adventure_targets(unit)
 	_play_sfx(_select_player, 0.025)
 	_sync_board()
 	_update_ui()
+
+
+func _compute_adventure_targets(unit: TacticsUnit) -> void:
+	summon_tiles.clear()
+	recruit_targets.clear()
+	recruit_targets_by_square.clear()
+	if mode == GameMode.LOCAL_PVP or unit == null or not unit.is_alive() or unit.done:
+		return
+	var adv := game as AdventureGame
+	if adv == null or unit.owner_id != _my_player_id:
+		return
+	summon_tiles = adv.summon_tiles(unit)
+	for target in adv.recruit_targets(unit):
+		recruit_targets.append(target)
+		recruit_targets_by_square[target.square_index()] = target
+
+
+func _can_command(unit: TacticsUnit) -> bool:
+	if unit == null or not unit.is_alive() or unit.done:
+		return false
+	if mode == GameMode.LOCAL_PVP:
+		return unit.team == game.active_team
+	if _adventure_busy or _adventure_enemy_running or game.active_team != TacticsGame.Team.BLUE:
+		return false
+	return unit.team == TacticsGame.Team.BLUE and unit.owner_id == _my_player_id
+
+
+func _adventure_unit_owned_by(unit: TacticsUnit, peer_id: int) -> bool:
+	if unit == null or not unit.is_alive() or unit.done or peer_id <= 0:
+		return false
+	if unit.team != TacticsGame.Team.BLUE or unit.kind == TacticsUnit.Kind.ENEMY:
+		return false
+	return unit.owner_id == peer_id
 
 
 func _is_attack_target(unit: TacticsUnit) -> bool:
@@ -1234,6 +2272,10 @@ func _on_board_square_clicked(square: int) -> void:
 	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or _auto_end_pending:
 		return
 	if game.winner != -1:
+		return
+	if mode != GameMode.LOCAL_PVP:
+		if screen == Screen.GAME and not _pause_layer.visible and not _result_layer.visible:
+			_on_adventure_square_clicked(square)
 		return
 
 	var clicked := game.unit_at_square(square)
@@ -1371,6 +2413,11 @@ func _complete_auto_end_turn() -> void:
 func _on_end_turn_pressed() -> void:
 	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or game.winner != -1 or _auto_end_pending:
 		return
+	if mode != GameMode.LOCAL_PVP:
+		if _adventure_busy or _adventure_enemy_running or game.active_team != TacticsGame.Team.BLUE:
+			return
+		_submit_adventure_action({"type": "end_turn"})
+		return
 	_clear_selection()
 	_perform_end_turn()
 
@@ -1391,8 +2438,30 @@ func _perform_end_turn() -> void:
 func _on_restart_pressed() -> void:
 	if screen != Screen.GAME or _auto_end_pending:
 		return
+	if mode == GameMode.LOCAL_ADVENTURE:
+		if _adventure_busy or _adventure_enemy_running:
+			return
+		_play_sfx(_ui_click_player, 0.02)
+		_start_local_adventure(_adventure_hero_specs.duplicate(true), _pick_adventure_seed())
+		return
+	if mode == GameMode.ONLINE_ADVENTURE:
+		if not _online.is_host or _adventure_busy or _adventure_enemy_running:
+			return
+		_play_sfx(_ui_click_player, 0.02)
+		_start_online_adventure_restart()
+		return
 	_play_sfx(_ui_click_player, 0.02)
 	_start_game()
+
+
+func _start_online_adventure_restart() -> void:
+	if _adventure_hero_specs.is_empty():
+		return
+	var adv := AdventureGame.new()
+	adv.reset_adventure(_pick_adventure_seed(), _adventure_hero_specs)
+	log_lines = _initial_adventure_log(adv)
+	var snapshot := _make_adventure_snapshot(adv, false, {})
+	_online.start_match(snapshot)
 
 
 func _on_flip_pressed() -> void:
@@ -1407,22 +2476,52 @@ func _on_flip_pressed() -> void:
 func _show_result_overlay() -> void:
 	if game.winner == -1:
 		return
-	_result_title.text = "¡VICTORIA DE %s!" % TEAM_LABELS[game.winner].to_upper()
-	_result_title.add_theme_color_override("font_color", TEAM_COLORS[game.winner])
-	_result_subtitle.text = "El %s conquista el campo de batalla en %d turnos." % [REALM_NAMES[game.winner], game.turn_number]
+	var focus_target: Button = _result_new_button
+	if mode == GameMode.LOCAL_PVP:
+		_result_title.text = "¡VICTORIA DE %s!" % TEAM_LABELS[game.winner].to_upper()
+		_result_title.add_theme_color_override("font_color", TEAM_COLORS[game.winner])
+		_result_subtitle.text = "El %s conquista el campo de batalla en %d turnos." % [REALM_NAMES[game.winner], game.turn_number]
+		_result_new_button.text = "NUEVA PARTIDA"
+		_result_new_button.disabled = false
+	else:
+		var adv := game as AdventureGame
+		var round_no := adv.round_number() if adv != null else 1
+		if game.winner == TacticsGame.Team.BLUE:
+			_result_title.text = "¡VICTORIA!"
+			_result_title.add_theme_color_override("font_color", TEAM_COLORS[TacticsGame.Team.BLUE])
+			_result_subtitle.text = "Los héroes limpian el campo en la ronda %d." % round_no
+		else:
+			_result_title.text = "DERROTA"
+			_result_title.add_theme_color_override("font_color", TEAM_COLORS[TacticsGame.Team.RED])
+			_result_subtitle.text = "Los héroes han caído en la ronda %d." % round_no
+		if mode == GameMode.ONLINE_ADVENTURE:
+			_result_new_button.text = "NUEVA PARTIDA" if _online.is_host else "ESPERANDO AL ANFITRIÓN"
+			_result_new_button.disabled = not _online.is_host
+			if not _online.is_host:
+				focus_target = _result_menu_button
+		else:
+			_result_new_button.text = "NUEVA AVENTURA"
+			_result_new_button.disabled = false
 	_result_layer.visible = true
-	_result_new_button.call_deferred("grab_focus")
+	focus_target.call_deferred("grab_focus")
 
 
 func _open_pause() -> void:
 	if screen != Screen.GAME or _result_layer.visible or _auto_end_pending:
 		return
-	if phase == Phase.TARGETING:
-		_finish_wait()
-		if _auto_end_pending:
+	if mode != GameMode.LOCAL_PVP:
+		if _adventure_busy or _adventure_enemy_running:
 			return
-	else:
 		_clear_selection()
+		_pause_restart_button.disabled = mode == GameMode.ONLINE_ADVENTURE and not _online.is_host
+	else:
+		if phase == Phase.TARGETING:
+			_finish_wait()
+			if _auto_end_pending:
+				return
+		else:
+			_clear_selection()
+		_pause_restart_button.disabled = false
 	_sync_board()
 	_update_ui()
 	_play_sfx(_ui_click_player, 0.02)
@@ -1430,6 +2529,10 @@ func _open_pause() -> void:
 	_clear_turn_banner()
 	_pause_layer.visible = true
 	_pause_resume_button.call_deferred("grab_focus")
+
+
+func _on_main_menu_pressed() -> void:
+	_show_menu()
 
 
 func _on_menu_play_pressed() -> void:
@@ -1474,6 +2577,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_quit_game()
 		return
 
+	if screen == Screen.LOBBY:
+		if event.is_action_pressed("back"):
+			_on_lobby_leave_pressed()
+		return
+
 	if _pause_layer.visible:
 		if event.is_action_pressed("back"):
 			_close_pause()
@@ -1486,6 +2594,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_restart_pressed()
 		elif event.is_action_pressed("back"):
 			_show_menu()
+		return
+
+	if mode != GameMode.LOCAL_PVP:
+		if _adventure_busy:
+			return
+		if event.is_action_pressed("back"):
+			if phase == Phase.TARGETING and selected_unit != null:
+				_submit_adventure_action({"type": "wait", "unit_id": selected_unit.id})
+			elif phase == Phase.MOVING or selected_unit != null:
+				_clear_selection()
+				_sync_board()
+				_update_ui()
+			else:
+				_open_pause()
+		elif event.is_action_pressed("end_turn"):
+			_on_end_turn_pressed()
+		elif event.is_action_pressed("new_game"):
+			_on_restart_pressed()
+		elif event.is_action_pressed("flip"):
+			_on_flip_pressed()
 		return
 
 	if _auto_end_pending:

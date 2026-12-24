@@ -1,7 +1,9 @@
 class_name TacticsUnit
 extends RefCounted
 
-## One PVP unit. Only two classes exist: Warrior (melee, range 1) and Archer (range 2).
+## One unit on the battlefield: PVP troop, adventure hero, summon, recruit or AI enemy.
+
+enum Kind { TROOP, HERO, SUMMON, RECRUIT, ENEMY }
 
 var id: int = -1
 var team: int = 0
@@ -16,6 +18,10 @@ var max_range: int = 1
 var row: int = 0
 var col: int = 0
 var done: bool = false
+var owner_id: int = 0
+var race: int = -1
+var kind: int = Kind.TROOP
+var label: String = ""
 
 
 func _init(

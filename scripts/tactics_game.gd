@@ -4,7 +4,7 @@ extends RefCounted
 ## Pure turn-based PVP rules for Los Cuatro Reinos. No AI and no scene-tree dependencies.
 
 enum Team { BLUE = 0, RED = 1 }
-enum UnitClass { WARRIOR = 0, ARCHER = 1 }
+enum UnitClass { WARRIOR = 0, ARCHER = 1, MAGE = 2 }
 enum Terrain { GRASS = 0, STONE = 1, WATER = 2, ROCK = 3 }
 
 const GRID_SIZE := 8
@@ -34,7 +34,7 @@ const WARRIOR_STATS := {"hp": 24, "atk": 9, "defense": 3, "move": 4, "min_range"
 const ARCHER_STATS := {"hp": 18, "atk": 8, "defense": 1, "move": 4, "min_range": 2, "max_range": 2}
 
 const TEAM_NAMES: Array[String] = ["Azul", "Rojo"]
-const CLASS_NAMES: Array[String] = ["Guerrero", "Arquero"]
+const CLASS_NAMES: Array[String] = ["Guerrero", "Arquero", "Mago"]
 const DIRECTIONS: Array[Vector2i] = [
 	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)
 ]
@@ -79,12 +79,35 @@ func reset() -> void:
 		unit.min_range = int(stats["min_range"])
 		unit.max_range = int(stats["max_range"])
 		unit.done = false
+		unit.owner_id = team
+		unit.kind = TacticsUnit.Kind.TROOP
 		units.append(unit)
 		next_id += 1
 
 	active_team = Team.BLUE
 	turn_number = 1
 	winner = -1
+
+
+func next_unit_id() -> int:
+	var highest := 0
+	for unit in units:
+		highest = maxi(highest, unit.id)
+	return highest + 1
+
+
+func add_unit(p_team: int, p_unit_class: int, p_row: int, p_col: int, p_owner_id: int = 0) -> TacticsUnit:
+	var unit := TacticsUnit.new(next_unit_id(), p_team, p_unit_class, p_row, p_col)
+	unit.owner_id = p_owner_id
+	units.append(unit)
+	return unit
+
+
+func unit_by_id(unit_id: int) -> TacticsUnit:
+	for unit in units:
+		if unit.id == unit_id:
+			return unit
+	return null
 
 
 static func other_team(team: int) -> int:

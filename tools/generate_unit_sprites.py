@@ -190,6 +190,69 @@ def build_archer(team: dict) -> Image.Image:
     return image
 
 
+def build_mage(team: dict) -> Image.Image:
+    image = Image.new("RGBA", (ART, ART), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+
+    # Boots.
+    rect(d, 8, 21, 11, 22, LEATHER_DARK)
+    rect(d, 13, 21, 16, 22, LEATHER_DARK)
+
+    # Robe skirt with front trim.
+    poly(d, [(7, 13), (15, 13), (18, 21), (12, 21), (11, 21), (5, 21)], team["dark"])
+    rect(d, 8, 13, 15, 20, team["main"])
+    rect(d, 8, 14, 9, 20, team["light"])
+    rect(d, 14, 14, 15, 20, team["dark"])
+    rect(d, 11, 12, 13, 20, team["trim"])
+    rect(d, 11, 18, 13, 20, GOLD)
+    rect(d, 11, 19, 12, 20, GOLD_DARK)
+
+    # Belt.
+    rect(d, 8, 14, 15, 15, LEATHER_DARK)
+    rect(d, 11, 14, 12, 15, GOLD)
+
+    # Left arm and hand.
+    rect(d, 6, 11, 8, 14, team["main"])
+    rect(d, 6, 11, 7, 12, team["light"])
+    rect(d, 6, 15, 7, 15, SKIN)
+
+    # Right arm holding the staff.
+    rect(d, 14, 11, 18, 13, team["main"])
+    rect(d, 14, 11, 16, 11, team["light"])
+    rect(d, 18, 11, 19, 13, SKIN)
+
+    # Face and long white beard.
+    rect(d, 10, 5, 14, 9, SKIN)
+    rect(d, 10, 8, 12, 9, SKIN_SHADE)
+    rect(d, 13, 6, 14, 7, OUTLINE)
+    rect(d, 11, 8, 12, 8, SKIN_SHADE)
+    poly(d, [(9, 9), (15, 9), (15, 12), (13, 14), (11, 14), (9, 12)], WHITE)
+    rect(d, 10, 11, 13, 13, BONE)
+    rect(d, 9, 9, 15, 10, WHITE)
+    rect(d, 11, 12, 12, 13, WHITE)
+
+    # Pointed hood with rune and brim.
+    poly(d, [(8, 8), (9, 4), (13, 1), (16, 4), (16, 8), (14, 8), (12, 5), (10, 8)], team["dark"])
+    poly(d, [(9, 5), (13, 2), (14, 5), (11, 7)], team["main"])
+    rect(d, 9, 4, 10, 5, team["light"])
+    rect(d, 7, 7, 17, 8, team["main"])
+    rect(d, 8, 7, 11, 7, team["light"])
+    rect(d, 14, 7, 17, 8, team["dark"])
+    rect(d, 12, 1, 13, 2, team["trim"])
+    rect(d, 10, 5, 11, 6, GOLD)
+
+    # Staff with glowing orb.
+    rect(d, 20, 4, 21, 20, WOOD)
+    rect(d, 20, 4, 20, 19, (198, 150, 94, 255))
+    rect(d, 20, 21, 21, 22, WOOD)
+    d.ellipse((18, 1, 23, 5), fill=team["dark"])
+    d.ellipse((19, 1, 22, 4), fill=team["light"])
+    rect(d, 20, 2, 20, 2, WHITE)
+    rect(d, 21, 3, 21, 3, team["trim"])
+
+    return image
+
+
 def add_outline(image: Image.Image) -> Image.Image:
     pixels = image.load()
     result = image.copy()
@@ -208,12 +271,13 @@ def add_outline(image: Image.Image) -> Image.Image:
 
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    sheet = Image.new("RGBA", (ART * 4, ART * 2), (48, 78, 69, 255))
-    names = ["warrior", "archer"]
+    sheet = Image.new("RGBA", (ART * 6, ART * 2), (48, 78, 69, 255))
+    names = ["warrior", "archer", "mage"]
+    builders = {"warrior": build_warrior, "archer": build_archer, "mage": build_mage}
     x_pos = 0
     for team_name, team in TEAMS.items():
         for cls_name in names:
-            image = build_warrior(team) if cls_name == "warrior" else build_archer(team)
+            image = builders[cls_name](team)
             image = add_outline(image)
             if team_name == "red":
                 image = image.transpose(Image.FLIP_LEFT_RIGHT)

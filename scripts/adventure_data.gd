@@ -1,0 +1,91 @@
+class_name AdventureData
+extends RefCounted
+
+## Races, classes and fixed stat blocks for the co-op adventure mode.
+
+enum Race { HUMANO, ELFO, ENANO, ORCO }
+
+const MAX_PLAYERS := 4
+
+const RACES: Array[Dictionary] = [
+	{"name": "Humano", "desc": "Equilibrado: +2 PV, +1 ATQ.", "hp": 2, "atk": 1, "def": 0, "move": 0},
+	{"name": "Elfo", "desc": "Certero y frágil: +2 ATQ, -2 PV.", "hp": -2, "atk": 2, "def": 0, "move": 0},
+	{"name": "Enano", "desc": "Robusto y lento: +4 PV, +1 DEF, -1 MOV.", "hp": 4, "atk": 0, "def": 1, "move": -1},
+	{"name": "Orco", "desc": "Feroz: +2 PV, +2 ATQ, -1 DEF.", "hp": 2, "atk": 2, "def": -1, "move": 0},
+]
+
+const CLASS_ORDER: Array[int] = [
+	TacticsGame.UnitClass.WARRIOR,
+	TacticsGame.UnitClass.ARCHER,
+	TacticsGame.UnitClass.MAGE,
+]
+
+const CLASS_STATS: Dictionary = {
+	TacticsGame.UnitClass.WARRIOR: {
+		"hp": 24, "atk": 9, "def": 3, "move": 4, "min": 1, "max": 1,
+		"desc": "Cuerpo a cuerpo (alcance 1).",
+	},
+	TacticsGame.UnitClass.ARCHER: {
+		"hp": 18, "atk": 8, "def": 1, "move": 4, "min": 2, "max": 2,
+		"desc": "A distancia (alcance 2, no adyacente).",
+	},
+	TacticsGame.UnitClass.MAGE: {
+		"hp": 14, "atk": 7, "def": 0, "move": 4, "min": 1, "max": 2,
+		"desc": "Magia (alcance 1-2). Puede invocar Espíritus.",
+	},
+}
+
+const SUMMON_STATS := {"hp": 10, "atk": 5, "def": 1, "move_range": 4, "min_range": 1, "max_range": 1}
+const SUMMON_NAME := "Espíritu"
+const MAX_SUMMONS_PER_OWNER := 2
+const MERCENARY_STATS := {"hp": 16, "atk": 7, "def": 2, "move_range": 4, "min_range": 1, "max_range": 1}
+const MERCENARY_NAME := "Mercenario"
+
+
+static func race_name(race: int) -> String:
+	if race < 0 or race >= RACES.size():
+		return "?"
+	return String(RACES[race]["name"])
+
+
+static func race_desc(race: int) -> String:
+	if race < 0 or race >= RACES.size():
+		return ""
+	return String(RACES[race]["desc"])
+
+
+static func class_desc(unit_class: int) -> String:
+	var stats: Dictionary = CLASS_STATS.get(unit_class, CLASS_STATS[TacticsGame.UnitClass.WARRIOR])
+	return String(stats["desc"])
+
+
+static func hero_stats(race: int, unit_class: int) -> Dictionary:
+	var base: Dictionary = CLASS_STATS.get(unit_class, CLASS_STATS[TacticsGame.UnitClass.WARRIOR])
+	var bonus: Dictionary = RACES[clampi(race, 0, RACES.size() - 1)]
+	return {
+		"hp": maxi(1, int(base["hp"]) + int(bonus["hp"])),
+		"atk": maxi(1, int(base["atk"]) + int(bonus["atk"])),
+		"def": maxi(0, int(base["def"]) + int(bonus["def"])),
+		"move_range": maxi(2, int(base["move"]) + int(bonus["move"])),
+		"min_range": int(base["min"]),
+		"max_range": int(base["max"]),
+	}
+
+
+static func hero_label(race: int, unit_class: int) -> String:
+	return "%s %s" % [race_name(race), TacticsGame.class_name_for(unit_class)]
+
+
+static func apply_hero_stats(unit: TacticsUnit, race: int, unit_class: int) -> void:
+	unit.race = race
+	apply_stats(unit, hero_stats(race, unit_class))
+
+
+static func apply_stats(unit: TacticsUnit, stats: Dictionary) -> void:
+	unit.max_hp = int(stats["hp"])
+	unit.hp = unit.max_hp
+	unit.atk = int(stats["atk"])
+	unit.def = int(stats["def"])
+	unit.move_range = int(stats["move_range"])
+	unit.min_range = int(stats["min_range"])
+	unit.max_range = int(stats["max_range"])

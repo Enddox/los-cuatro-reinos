@@ -175,6 +175,36 @@ static func _apply_button_styles(button: Button, primary: bool) -> void:
 	button.add_theme_color_override("font_disabled_color", TEXT_DIM)
 
 
+static func _line_edit_style(border: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.035, 0.027, 0.043, 0.96)
+	box.border_color = border
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(2)
+	box.content_margin_left = 10
+	box.content_margin_right = 10
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
+
+
+static func make_line_edit(text: String, min_width: float = 150.0, font_size: int = 15) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.text = text
+	edit.custom_minimum_size = Vector2(min_width, 38.0)
+	edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	edit.add_theme_font_override("font", body_font(false, true))
+	edit.add_theme_font_size_override("font_size", font_size)
+	edit.add_theme_color_override("font_color", TEXT)
+	edit.add_theme_color_override("font_focus_color", TEXT)
+	edit.add_theme_color_override("font_placeholder_color", TEXT_DIM)
+	edit.add_theme_color_override("caret_color", ACCENT)
+	edit.add_theme_color_override("selection_color", Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.35))
+	edit.add_theme_stylebox_override("normal", _line_edit_style(BORDER))
+	edit.add_theme_stylebox_override("focus", _line_edit_style(ACCENT))
+	return edit
+
+
 static func make_divider(width: float = 320.0) -> TextureRect:
 	var divider := TextureRect.new()
 	divider.texture = DIVIDER_TEXTURE
