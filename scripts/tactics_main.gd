@@ -67,6 +67,7 @@ var _adventure_hero_specs: Array[Dictionary] = []
 var _adventure_turn_delay: float = ADVENTURE_TURN_DELAY
 var _adventure_step_delay: float = ADVENTURE_AI_STEP_DELAY
 var _adventure_seed_override: int = -1
+var _adventure_notice: String = ""
 var _adventure_timer: Timer
 var _tag_label: Label
 var _hint_primary: Label
@@ -1385,6 +1386,10 @@ func _on_lobby_start_pressed() -> void:
 
 func _initial_adventure_log(adv: AdventureGame) -> Array[String]:
 	var lines: Array[String] = ["Ronda %d · Héroes" % adv.round_number(), "Campo procedural · semilla %d" % adv.map_seed]
+	for unit in adv.units:
+		if TacticsGame.is_unowned_recruit(unit):
+			lines.append("Un Mercenario espera sin dueño: acerca tu héroe y haz clic en él para reclutarlo.")
+			break
 	return lines
 
 
@@ -1582,6 +1587,12 @@ func _on_adventure_square_clicked(square: int) -> void:
 	if phase == Phase.NONE:
 		if clicked != null and _can_command(clicked):
 			_select_unit(clicked)
+		elif clicked != null:
+			var denied := _command_denied_notice(clicked)
+			_clear_selection()
+			_adventure_notice = denied
+			_sync_board()
+			_update_ui()
 		return
 	if selected_unit == null:
 		_clear_selection()
@@ -1606,7 +1617,9 @@ func _on_adventure_square_clicked(square: int) -> void:
 			return
 		if clicked == selected_unit:
 			return
+		var denied_cancel := _command_denied_notice(clicked) if clicked != null else ""
 		_clear_selection()
+		_adventure_notice = denied_cancel
 		_sync_board()
 		_update_ui()
 		return
@@ -1614,6 +1627,20 @@ func _on_adventure_square_clicked(square: int) -> void:
 		_submit_adventure_action({"type": "attack", "unit_id": selected_unit.id, "target_id": clicked.id})
 	else:
 		_submit_adventure_action({"type": "wait", "unit_id": selected_unit.id})
+
+
+func _command_denied_notice(unit: TacticsUnit) -> String:
+	if unit == null:
+		return ""
+	if TacticsGame.is_unowned_recruit(unit):
+		return "Mercenario sin reclutar: acerca tu héroe adyacente y haz clic en él para reclutarlo."
+	if unit.team != game.active_team:
+		return "Ese enemigo está fuera de alcance."
+	if unit.owner_id != _my_player_id:
+		return "Esa unidad pertenece a otro jugador."
+	if unit.done:
+		return "Esa unidad ya actuó este turno."
+	return ""
 
 
 func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
@@ -1699,7 +1726,7 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 	var party_done := not adv.team_has_actions(TacticsGame.Team.BLUE)
 	var enemies_can_act := adv.team_has_actions(TacticsGame.Team.RED, true)
 	var manual_end := kind == "end_turn"
-	if (party_done and enemies_can_act) or (manual_end and not enemies_can_act):
+	if manual_end or (party_done and enemies_can_act):
 		_adventure_busy = true
 		_begin_adventure_turn_countdown()
 	if kind == "move":
@@ -1966,6 +1993,7 @@ func _clear_selection() -> void:
 	summon_tiles.clear()
 	recruit_targets_by_square.clear()
 	recruit_targets.clear()
+	_adventure_notice = ""
 
 
 func _sync_board() -> void:
@@ -2135,8 +2163,9 @@ func _update_adventure_info_panel() -> void:
 		_info_body.text = "\n".join(lines)
 		_info_body.add_theme_color_override("font_color", GameStyle.TEXT)
 		return
-	_info_title.text = "TU HÉROE"
-	_info_title.add_theme_color_override("font_color", GameStyle.ACCENT_GOLD)
+	var notice := _adventure_notice
+	_info_title.text = "AVISO" if notice != "" else "TU HÉROE"
+	_info_title.add_theme_color_override("font_color", GameStyle.ACCENT if notice != "" else GameStyle.ACCENT_GOLD)
 	var adv := game as AdventureGame
 	var own_hero: TacticsUnit = null
 	if adv != null:
@@ -2144,27 +2173,43 @@ func _update_adventure_info_panel() -> void:
 			if unit.owner_id == _my_player_id:
 				own_hero = unit
 				break
+	var body_lines: Array[String] = []
+	if notice != "":
+		body_lines.append(notice)
+		body_lines.append("")
 	if own_hero != null:
-		var body_lines: Array[String] = [
-			_adventure_unit_title(own_hero),
-			"PV %d/%d · ATQ %d · DEF %d · MOV %d" % [
-				own_hero.hp, own_hero.max_hp, own_hero.atk, own_hero.def, own_hero.move_range
-			],
-			"",
-			"Tus unidades: %s" % _adventure_owned_summary(adv),
-			"",
-		]
-		if game.active_team == TacticsGame.Team.RED:
+		body_lines.append(_adventure_unit_title(own_hero))
+		body_lines.append("PV %d/%d · ATQ %d · DEF %d · MOV %d" % [
+			own_hero.hp, own_hero.max_hp, own_hero.atk, own_hero.def, own_hero.move_range
+		])
+		body_lines.append("Tus unidades: %s" % _adventure_owned_summary(adv))
+		body_lines.append("")
+		if notice != "":
+			body_lines.append("Selecciona a tu héroe o a una de tus unidades.")
+		elif game.active_team == TacticsGame.Team.RED:
 			body_lines.append("Los enemigos están actuando...")
 		elif _adventure_busy:
 			body_lines.append("Cambiando de turno...")
 		else:
+			if _has_unowned_recruit(adv):
+				body_lines.append("Mercenario sin reclutar: acércate y haz clic en él.")
 			body_lines.append("Selecciona a tu héroe o a una de tus unidades.")
 			body_lines.append("Objetivo: derrotar a todos los enemigos.")
-		_info_body.text = "\n".join(body_lines)
 	else:
-		_info_body.text = "Sin héroe bajo tu control.\n\nSelecciona una unidad propia para actuar."
+		body_lines.append("Sin héroe bajo tu control.")
+		body_lines.append("")
+		body_lines.append("Selecciona una unidad propia para actuar.")
+	_info_body.text = "\n".join(body_lines)
 	_info_body.add_theme_color_override("font_color", GameStyle.TEXT_MUTED)
+
+
+func _has_unowned_recruit(adv: AdventureGame) -> bool:
+	if adv == null:
+		return false
+	for unit in adv.units:
+		if TacticsGame.is_unowned_recruit(unit) and unit.is_alive():
+			return true
+	return false
 
 
 func _adventure_unit_title(unit: TacticsUnit) -> String:
@@ -2221,6 +2266,7 @@ func _compute_attack_targets(unit: TacticsUnit) -> void:
 
 
 func _select_unit(unit: TacticsUnit) -> void:
+	_adventure_notice = ""
 	selected_unit = unit
 	phase = Phase.MOVING
 	reachable_tiles = game.reachable_tiles(unit)

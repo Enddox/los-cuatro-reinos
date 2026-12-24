@@ -20,7 +20,9 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
 - **Unidades extra**: solo por **invocación** (el Mago invoca Espíritus en casillas violetas
   adyacentes; máximo 2 por dueño) o por **reclutamiento** (un héroe adyacente a un Mercenario
   sin dueño hace clic en él para reclutarlo). Invocar o reclutar gasta la acción del héroe.
-  Si el jugador no quiere, no invoca ni recluta a nadie.
+  Si el jugador no quiere, no invoca ni recluta a nadie. El Mercenario sin dueño se ve atenuado,
+  con marcador gris, no cuenta para las acciones del equipo y no pertenece a nadie hasta que
+  se recluta; al hacer clic en él se explica cómo reclutarlo.
 - **Turnos por ronda**: en la ronda de héroes cada jugador actúa con su héroe y sus unidades
   (en cualquier orden). Cuando el equipo no tiene ninguna acción posible, el turno pasa solo
   tras una breve pausa (con bloqueo de entrada y banner). Después actúa la IA enemiga y
@@ -177,7 +179,7 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 591 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases, generador procedural con conectividad, invocación y reclutamiento, IA simple, snapshot, PVP local, aventura local con Mago y ronda enemiga, lobby local y hosting, ajustes, audio, picking, identidad gótica).
+- `test_tactics.gd`: 618 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases, generador procedural con conectividad, invocación y reclutamiento, IA simple, snapshot, PVP local, aventura local con Mago y ronda enemiga, economía de acciones con Mercenario sin dueño, fin de turno automático y manual en rondas avanzadas, lobby local y hosting, ajustes, audio, picking, identidad gótica).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (25 + 28 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio, propiedad de unidades, intentos de invocar/mover, IA enemiga y ronda 2 sincronizada, cierre del anfitrión y vuelta al menú.
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.

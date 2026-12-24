@@ -676,7 +676,8 @@ func _draw_unit(unit: TacticsUnit, center: Vector2, hop: Vector2 = Vector2.ZERO)
 	var texture := UnitArt.get_texture(unit.team, unit.unit_class)
 	if texture != null:
 		var top_left := Vector2(roundf(visual_center.x - SPRITE_SIZE * 0.5), roundf(visual_center.y + 20.0 - SPRITE_SIZE))
-		var modulate := Color(1.0, 1.0, 1.0, 1.0) if not unit.done else Color(0.55, 0.52, 0.58, 0.94)
+		var inactive := unit.done or TacticsGame.is_unowned_recruit(unit)
+		var modulate := Color(1.0, 1.0, 1.0, 1.0) if not inactive else Color(0.55, 0.52, 0.58, 0.94)
 		if _hit_timer > 0.0 and _hit_square == unit.square_index():
 			var flash := clampf(_hit_timer / HIT_FLASH_DURATION, 0.0, 1.0)
 			flash *= 0.35 if reduce_flash else 1.0
@@ -709,12 +710,15 @@ func _draw_health_bar(unit: TacticsUnit, center: Vector2) -> void:
 			]),
 			Color("0b0810")
 	)
+	var marker_color: Color = TEAM_COLORS[unit.team]
+	if TacticsGame.is_unowned_recruit(unit):
+		marker_color = Color("b3a596")
 	draw_colored_polygon(
 			PackedVector2Array([
 				shield_center + Vector2(0.0, -3.5), shield_center + Vector2(2.5, 0.0),
 				shield_center + Vector2(0.0, 3.5), shield_center + Vector2(-2.5, 0.0),
 			]),
-			TEAM_COLORS[unit.team]
+			marker_color
 	)
 	draw_rect(Rect2(shield_center.x - 1.0, shield_center.y - 2.0, 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.45), true)
 	var ratio := float(unit.hp) / float(unit.max_hp)

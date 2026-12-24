@@ -270,13 +270,17 @@ func finish_unit(unit: TacticsUnit) -> void:
 		unit.done = true
 
 
+static func is_unowned_recruit(unit: TacticsUnit) -> bool:
+	return unit != null and unit.kind == TacticsUnit.Kind.RECRUIT and unit.owner_id < 0
+
+
 func end_turn() -> bool:
 	if winner != -1:
 		return false
 	active_team = other_team(active_team)
 	turn_number += 1
 	for unit in units:
-		if unit.is_alive() and unit.team == active_team:
+		if unit.is_alive() and unit.team == active_team and not is_unowned_recruit(unit):
 			unit.done = false
 	return true
 
@@ -293,6 +297,8 @@ func all_team_done(team: int) -> bool:
 
 func unit_has_action(unit: TacticsUnit, ignore_done: bool = false) -> bool:
 	if unit == null or not unit.is_alive():
+		return false
+	if is_unowned_recruit(unit):
 		return false
 	if unit.done and not ignore_done:
 		return false

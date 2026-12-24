@@ -41,6 +41,7 @@ func _run_tests() -> void:
 	await _test_scene_flow()
 	await _test_auto_end_flow()
 	await _test_adventure_local_flow()
+	await _test_adventure_mercenary_turn_flow()
 	print("TESTS: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -569,6 +570,42 @@ func _test_adventure_rules() -> void:
 	var lose_result := lose.perform_attack(killer, lose_hero)
 	_check(bool(lose_result["ok"]) and lose.winner == TM.RED, "losing every hero loses the adventure even if an unowned mercenary lives")
 
+	# The unowned mercenary is not part of the party's action economy.
+	var eco := AdventureGame.new()
+	eco.reset_adventure(4321, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}])
+	var eco_hero: TacticsUnit = eco.heroes()[0]
+	var eco_merc: TacticsUnit = null
+	for unit in eco.units:
+		if unit.kind == TacticsUnit.Kind.RECRUIT:
+			eco_merc = unit
+	_check(eco_merc != null and eco_merc.done, "unowned mercenary starts inactive")
+	eco.end_turn()
+	eco.end_turn()
+	_check(not eco_hero.done and eco_merc.done, "new hero round resets heroes but not the unowned mercenary")
+	eco.finish_unit(eco_hero)
+	_check(not eco.unit_has_action(eco_merc), "unowned mercenary has no action of its own")
+	_check(not eco.team_has_actions(TM.BLUE), "unowned mercenary does not keep the party action economy alive")
+	eco_merc.done = false
+	_check(not eco.team_has_actions(TM.BLUE), "unowned mercenary never counts for party actions even with done cleared")
+	eco_merc.done = true
+	eco_hero.done = false
+	var eco_neighbor := Vector2i(-1, -1)
+	for direction in TacticsGame.DIRECTIONS:
+		var nr := eco_merc.row + direction.x
+		var nc := eco_merc.col + direction.y
+		if TacticsGame.in_bounds(nr, nc) and eco.is_passable(nr, nc) and eco.unit_at(nr, nc) == null:
+			eco_neighbor = Vector2i(nr, nc)
+			break
+	eco_hero.row = eco_neighbor.x
+	eco_hero.col = eco_neighbor.y
+	_check(eco_neighbor.x >= 0 and eco.recruit_unit(eco_hero, eco_merc), "mercenary can be recruited for the action economy test")
+	eco_merc.done = true
+	eco.finish_unit(eco_hero)
+	eco.end_turn()
+	eco.end_turn()
+	_check(not eco_merc.done, "recruited mercenary resets at the start of its owner's team round")
+	_check(eco.team_has_actions(TM.BLUE), "recruited mercenary does count for party actions")
+
 
 func _test_enemy_ai() -> void:
 	var game := AdventureGame.new()
@@ -856,6 +893,106 @@ func _test_adventure_local_flow() -> void:
 	_cleanup_settings_files(test_settings_path)
 
 
+func _test_adventure_mercenary_turn_flow() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main: TacticsMain = scene.instantiate()
+	var test_settings_path := "user://test_settings_reinos_mercenary.json"
+	_cleanup_settings_files(test_settings_path)
+	main.settings_path = test_settings_path
+	main._adventure_seed_override = 31337
+	main._adventure_turn_delay = 0.15
+	main._adventure_step_delay = 0.02
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+	main._menu_adventure_button.pressed.emit()
+	await process_frame
+	main._lobby_start_button.pressed.emit()
+	await process_frame
+	await process_frame
+	_check(main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE and main.game is AdventureGame, "mercenary regression starts a local adventure")
+	var adv := main.game as AdventureGame
+	var mercenary: TacticsUnit = null
+	for unit in adv.units:
+		if unit.kind == TacticsUnit.Kind.RECRUIT:
+			mercenary = unit
+	_check(mercenary != null and mercenary.owner_id == -1 and mercenary.done, "adventure places an unowned inactive mercenary")
+	_check(main.log_lines.has("Ronda 1 · Héroes"), "adventure round 1 log is present with the mercenary hint")
+	main._on_board_square_clicked(mercenary.square_index())
+	await process_frame
+	_check(main.selected_unit == null, "clicking the unowned mercenary does not select it for the player")
+	_check(main._info_title.text == "AVISO" and main._info_body.text.contains("Mercenario"), "clicking the unowned mercenary explains how to recruit it")
+
+	# Manual end turn must always schedule the enemy phase, even while enemies can act.
+	_check(not main._adventure_busy, "round 1 starts ready for the player")
+	main._end_turn_button.pressed.emit()
+	_check(main._adventure_busy and main.game.active_team == TM.BLUE, "manual end turn schedules the enemy phase even when enemies can act")
+	_check(main._status_label.text == "Cambiando de turno...", "manual end turn shows the switching status")
+	var reached_round2 := await _wait_until_main(
+			main,
+			func() -> bool:
+				var current := main.game as AdventureGame
+				return current != null and current.active_team == TM.BLUE and current.turn_number >= 3 \
+					and not main._adventure_busy and current.winner == -1,
+			8.0
+	)
+	_check(reached_round2, "enemy phase resolves into round 2 after manual end turn")
+	adv = main.game as AdventureGame
+	var hero: TacticsUnit = adv.heroes()[0]
+	mercenary = null
+	for unit in adv.units:
+		if unit.kind == TacticsUnit.Kind.RECRUIT:
+			mercenary = unit
+	_check(mercenary != null and mercenary.done, "unowned mercenary stays inactive on round 2")
+	_check(not hero.done, "hero is ready again on round 2")
+
+	# Round 2: after the hero acts, the party must auto-end even with the mercenary alive.
+	main._on_board_square_clicked(hero.square_index())
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id, "hero is selectable on round 2")
+	_check(main.reachable_tiles.size() >= 1, "hero has moves on round 2")
+	var hero_id := hero.id
+	if main.reachable_tiles.size() >= 1:
+		var destination: int = main.reachable_tiles[0]
+		main._on_board_square_clicked(destination)
+		var acted := (main.game as AdventureGame).unit_by_id(hero_id)
+		if acted != null and not acted.done:
+			main._submit_adventure_action({"type": "wait", "unit_id": hero_id})
+		_check(main._adventure_busy, "party auto-ends the turn after the hero acts on round 2 with the mercenary alive")
+		_check(main._status_label.text == "Cambiando de turno...", "HUD announces the round 2 automatic switch")
+		var reached_round3 := await _wait_until_main(
+				main,
+				func() -> bool:
+					var current := main.game as AdventureGame
+					return current != null and current.active_team == TM.BLUE and current.turn_number >= 5 \
+						and not main._adventure_busy and current.winner == -1,
+				10.0
+		)
+		_check(reached_round3, "round 2 enemy phase resolves into round 3 automatically")
+		_check(main.log_lines.has("Ronda 3 · Héroes"), "round 3 is logged after the automatic switch")
+
+	# Manual end turn on round 3 also works while the mercenary is alive.
+	adv = main.game as AdventureGame
+	var turn_before := adv.turn_number
+	main._end_turn_button.pressed.emit()
+	_check(main._adventure_busy, "manual end turn on round 3 starts the enemy phase")
+	var back_again := await _wait_until_main(
+			main,
+			func() -> bool:
+				var current := main.game as AdventureGame
+				return current != null and current.active_team == TM.BLUE and current.turn_number >= turn_before + 2 \
+					and not main._adventure_busy,
+			10.0
+	)
+	_check(back_again, "manual end turn on round 3 resolves into the next hero round")
+
+	main.queue_free()
+	await create_timer(0.25).timeout
+	await process_frame
+	await process_frame
+	_cleanup_settings_files(test_settings_path)
+
+
 func _send_action(action_name: String) -> void:
 	var event := InputEventAction.new()
 	event.action = action_name
@@ -876,6 +1013,16 @@ func _click_board_view(main: TacticsMain, row: int, col: int) -> void:
 	event.position = main.board_view.square_center(row * 8 + col)
 	main.board_view._gui_input(event)
 	await process_frame
+
+
+func _wait_until_main(main: TacticsMain, condition: Callable, timeout: float) -> bool:
+	var waited := 0.0
+	while waited < timeout:
+		if condition.call():
+			return true
+		await create_timer(0.05).timeout
+		waited += 0.05
+	return condition.call()
 
 
 func _cleanup_settings_files(path: String) -> void:
