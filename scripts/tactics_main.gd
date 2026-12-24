@@ -115,7 +115,15 @@ var _menu_port_edit: LineEdit
 var _menu_status_label: Label
 var _menu_settings_button: Button
 var _menu_update_button: Button
+var _menu_version_label: Label
+var _menu_update_notice_label: Label
 var _menu_hint_label: Label
+var _menu_update_available: bool = false
+var _menu_update_latest_version: String = ""
+var _menu_update_checking: bool = false
+var _menu_update_check_generation: int = 0
+var _menu_update_auto_check: bool = true
+var _menu_update_pulse_tween: Tween = null
 var _update_layer: ColorRect
 var _update_status_label: Label
 var _update_notes_label: Label
@@ -228,6 +236,7 @@ func _ready() -> void:
 	_setup_adventure_timer()
 	_apply_accessibility_settings()
 	_apply_video_settings()
+	_menu_update_auto_check = DisplayServer.get_name() != "headless"
 	board_view.square_clicked.connect(_on_board_square_clicked)
 	_show_menu()
 
@@ -243,6 +252,7 @@ func _quit_game() -> void:
 	_quitting = true
 	_cancel_auto_end()
 	_cancel_adventure_flow()
+	_invalidate_menu_update_check()
 	if _online != null:
 		_online.leave()
 	_flush_settings_save()
@@ -1022,6 +1032,14 @@ func _build_menu_overlay() -> void:
 			GameStyle.heading_font()
 	)
 	vbox.add_child(subtitle)
+	_menu_version_label = GameStyle.make_label(
+			"VERSIÓN ACTUAL · v%s" % UpdateService.current_version(),
+			13,
+			GameStyle.TEXT_MUTED,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			GameStyle.heading_font()
+	)
+	vbox.add_child(_menu_version_label)
 	vbox.add_child(GameStyle.make_divider(360.0))
 
 	_menu_host_button = GameStyle.make_button("CREAR PARTIDA (ANFITRIÓN)", true, 0.0, 19, 48.0)
@@ -1070,6 +1088,12 @@ func _build_menu_overlay() -> void:
 	_menu_settings_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_menu_settings_button.pressed.connect(_on_menu_settings_pressed)
 	options_row.add_child(_menu_settings_button)
+
+	_menu_update_notice_label = GameStyle.make_label(
+			"", 13, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.heading_font()
+	)
+	_menu_update_notice_label.visible = false
+	vbox.add_child(_menu_update_notice_label)
 
 	var rules_title := GameStyle.make_label("CÓMO SE JUEGA", 15, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
 	vbox.add_child(rules_title)
@@ -1316,9 +1340,88 @@ func _reset_update_overlay() -> void:
 		_menu_update_button.disabled = false
 
 
+func _stop_menu_update_pulse() -> void:
+	if _menu_update_pulse_tween != null and _menu_update_pulse_tween.is_valid():
+		_menu_update_pulse_tween.kill()
+	_menu_update_pulse_tween = null
+	if _menu_update_button != null:
+		_menu_update_button.modulate = Color.WHITE
+
+
+func _cancel_menu_update_highlight() -> void:
+	_stop_menu_update_pulse()
+	_menu_update_available = false
+	_menu_update_latest_version = ""
+	_menu_update_checking = false
+	if _menu_update_button != null:
+		_menu_update_button.text = "ACTUALIZAR"
+		_menu_update_button.tooltip_text = "Buscar e instalar la última versión desde GitHub (versión actual v%s)" % UpdateService.current_version()
+		GameStyle.set_button_primary(_menu_update_button, false)
+		_menu_update_button.modulate = Color.WHITE
+	if _menu_update_notice_label != null:
+		_menu_update_notice_label.text = ""
+		_menu_update_notice_label.visible = false
+
+
+func _invalidate_menu_update_check() -> void:
+	_menu_update_check_generation += 1
+	_cancel_menu_update_highlight()
+
+
+func _start_menu_update_pulse() -> void:
+	_stop_menu_update_pulse()
+	if _menu_update_button == null:
+		return
+	_menu_update_button.modulate = Color.WHITE
+	_menu_update_pulse_tween = create_tween().set_loops()
+	_menu_update_pulse_tween.tween_property(_menu_update_button, "modulate", Color(1.0, 0.82, 0.45, 1.0), 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_menu_update_pulse_tween.tween_property(_menu_update_button, "modulate", Color.WHITE, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _apply_menu_update_available(info: Dictionary) -> void:
+	_menu_update_available = true
+	_menu_update_latest_version = String(info.get("version", ""))
+	var current := String(info.get("current_version", UpdateService.current_version()))
+	if _menu_update_button != null:
+		_menu_update_button.text = "ACTUALIZAR · v%s" % _menu_update_latest_version
+		_menu_update_button.tooltip_text = "Actualización disponible: v%s (instalada v%s). Pulsa para descargar e instalar." % [
+			_menu_update_latest_version, current
+		]
+		GameStyle.set_button_primary(_menu_update_button, true)
+	if _menu_update_notice_label != null:
+		_menu_update_notice_label.text = "ACTUALIZACIÓN DISPONIBLE · v%s" % _menu_update_latest_version
+		_menu_update_notice_label.visible = true
+	_start_menu_update_pulse()
+
+
+func _refresh_menu_update_status() -> void:
+	if _menu_update_button == null or _update_service == null:
+		return
+	_menu_update_check_generation += 1
+	var generation := _menu_update_check_generation
+	_cancel_menu_update_highlight()
+	if screen != Screen.MENU or _update_layer.visible:
+		return
+	_menu_update_checking = true
+	_menu_update_button.tooltip_text = "Buscando actualizaciones..."
+	var platform := _update_platform_override if _update_platform_override != "" else UpdateService.current_platform()
+	var api_url := _update_api_url if _update_api_url != "" else UpdateService.GITHUB_API_URL
+	var info: Dictionary = await _update_service.check_for_update(api_url, platform, _update_current_version_override)
+	if generation != _menu_update_check_generation or screen != Screen.MENU or _update_layer.visible:
+		return
+	_menu_update_checking = false
+	if bool(info.get("ok", false)) and bool(info.get("update_available", false)):
+		_apply_menu_update_available(info)
+	else:
+		_cancel_menu_update_highlight()
+
+
 func _on_menu_update_pressed() -> void:
 	if _update_busy:
 		return
+	_menu_update_check_generation += 1
+	_menu_update_checking = false
+	_stop_menu_update_pulse()
 	_play_sfx(_ui_click_player, 0.02)
 	_open_update_overlay()
 	_run_update_flow()
@@ -1351,6 +1454,11 @@ func _on_update_close_pressed() -> void:
 		return
 	_play_sfx(_ui_click_player, 0.02)
 	_update_layer.visible = false
+	if screen == Screen.MENU:
+		if _menu_update_auto_check:
+			_refresh_menu_update_status()
+		elif _menu_update_available:
+			_start_menu_update_pulse()
 	_menu_update_button.grab_focus()
 
 
@@ -1842,6 +1950,7 @@ func _on_menu_adventure_pressed() -> void:
 func _open_lobby() -> void:
 	_cancel_auto_end()
 	_reset_update_overlay()
+	_invalidate_menu_update_check()
 	screen = Screen.LOBBY
 	_menu_layer.visible = false
 	_pause_layer.visible = false
@@ -2805,6 +2914,9 @@ func _show_menu(status_message: String = "") -> void:
 	_update_hint_labels()
 	_sync_board()
 	_update_ui()
+	_invalidate_menu_update_check()
+	if _menu_update_auto_check:
+		_refresh_menu_update_status()
 	_menu_play_button.call_deferred("grab_focus")
 
 
@@ -2812,6 +2924,7 @@ func _start_game() -> void:
 	_cancel_auto_end()
 	_cancel_adventure_flow()
 	_reset_update_overlay()
+	_invalidate_menu_update_check()
 	mode = GameMode.LOCAL_PVP
 	_my_player_id = 1
 	_menu_layer.visible = false

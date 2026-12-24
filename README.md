@@ -134,10 +134,15 @@ iniciativa de su héroe (también con 3 o 4 jugadores) y las invocaciones tienen
 
 ## Actualización automática
 
-El menú principal incluye el botón `ACTUALIZAR`. Al pulsarlo, el juego consulta la última
-release de GitHub, compara la versión instalada con la publicada y:
+El menú principal muestra la versión instalada (`VERSIÓN ACTUAL · vX.Y.Z`) e incluye el botón
+`ACTUALIZAR`. Al entrar al menú (al abrir el juego o volver desde una partida) se consulta la
+última release de GitHub en segundo plano, sin esperar a que el jugador pulse el botón:
 
-- Si ya está al día, muestra `Ya tienes la última versión (vX.Y.Z)`.
+- Si hay una versión nueva, `ACTUALIZAR` pasa a estilo primario, brilla con un pulso dorado,
+  muestra `ACTUALIZAR · vX.Y.Z` y aparece el aviso `ACTUALIZACIÓN DISPONIBLE · vX.Y.Z`. Al
+  pulsarlo se abre el panel y comienza la actualización.
+- Si ya está al día, o si la comprobación silenciosa falla por red, el botón queda en su
+  estado normal `ACTUALIZAR` y no muestra errores molestos.
 - Si hay una versión nueva, descarga el asset de la plataforma con barra de progreso y
   verifica su SHA-256 antes de instalar. La fuente del hash es el `digest` del asset en la
   API de GitHub o, como respaldo, las líneas `SHA-256  archivo` de las notas de la release.
@@ -282,10 +287,10 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 808 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, metadatos de actualización y botón ACTUALIZAR en el menú).
+- `test_tactics.gd`: 810 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (36 + 52 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
-- `test_update.gd` + `update_fixture_server.py`: 62 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales y flujo del botón `ACTUALIZAR` (actualización, al día y error) con servidor local simulado.
+- `test_update.gd` + `update_fixture_server.py`: 73 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual del botón `ACTUALIZAR` con servidor local simulado.
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
 - Revisión visual en ventana real del menú con `ACTUALIZAR`, panel de actualización, sala de espera, aventura local, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
