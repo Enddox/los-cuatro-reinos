@@ -70,7 +70,7 @@ func _make_fixture_zip(zip_path: String, include_pck: bool = true) -> void:
 
 func _run() -> void:
 	# --- Pure version and release parsing logic ---
-	_check(UpdateService.current_version() == "0.3.0", "current game version is 0.3.0")
+	_check(UpdateService.current_version() == "0.3.1", "current game version is 0.3.1")
 	_check(UpdateService.parse_version("v9.9.9") == [9, 9, 9], "parse_version reads v-prefixed semantic versions")
 	_check(UpdateService.parse_version("1.2") == [1, 2, 0], "parse_version pads missing minor/patch parts")
 	_check(UpdateService.is_newer("0.3.0", "0.2.9"), "newer patch version is detected")

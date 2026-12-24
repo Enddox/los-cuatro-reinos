@@ -229,7 +229,7 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 - `scripts/board_view.gd`: diorama isométrico 2:1 Dark Gothic (ventanas lancetadas de fondo,
   sillería con arcos ciegos, cementerio, adoquines, foso, monolitos), resaltados de movimiento,
   ataque, selección, invocación (violeta) y reclutamiento (verde), barras de vida y feedback.
-- `scripts/game_style.gd`: paleta Dark Gothic, fuentes OFL, skin 9-patch y estilos del HUD,
+- `scripts/game_style.gd`: paleta Dark Gothic, fuente del sistema por defecto, skin 9-patch y estilos del HUD,
   menús y campos de texto.
 - `scripts/settings_store.gd`: carga/guardado JSON versionado y seguro de los ajustes.
 - `scripts/update_service.gd`: actualizador contra GitHub Releases: comparación de versiones,
@@ -244,7 +244,7 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 - `scenes/main.tscn`: escena raíz de 1280×720.
 - `assets/units/*.png`: sprites pixel-art originales de Guerrero, Arquero y Mago para Azul y Rojo (24×24, escalados ×3).
 - `assets/ui/*.png`: skin 9-patch original (paneles, botones, ribbon, sliders, divisor) generada por `tools/generate_gothic_ui.py`.
-- `assets/fonts/*`: Pirata One, Grenze Gotisch y Crimson Text bajo SIL Open Font License 1.1 (licencias `OFL-*.txt` incluidas).
+- `assets/fonts/*`: Pirata One, Grenze Gotisch y Crimson Text bajo SIL Open Font License 1.1 (licencias `OFL-*.txt` incluidas); se conservan como referencia histórica y la interfaz ya no las carga.
 - `assets/audio/*.wav`: tema original en bucle y efectos de sonido generados localmente.
 - `tools/generate_unit_sprites.py`: generador local de sprites con Pillow.
 - `tools/generate_gothic_ui.py`: generador determinista de la skin de UI gótica con Pillow.
@@ -260,7 +260,7 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 
 - **Estilo**: medieval Dark Gothic. Fondo negro violáceo con ventanas góticas tenues, ascuas y suelo vino; tablero de sillería con arcos ciegos, hierba de cementerio, adoquines, foso oscuro y monolitos con cruz tallada. Sin rejilla, cian ni halo tecnológico.
 - **Paleta**: piedra `#17131b`–`#57505c`, hierro `#584c46`, oro viejo `#8f6b34`–`#e7c268`, carmesí `#2c0b0f`–`#963c2e`, hueso `#e8d9be`. Alba en azul heráldico `#7fa9de`; Ocaso en carmesí `#d85a48`; invocación en violeta arcano y reclutamiento en verde.
-- **Tipografía**: *Pirata One* (blackletter) para títulos y banner de turno; *Grenze Gotisch* para encabezados y botones; *Crimson Text* para reglas, pistas, registro y ajustes. Las tres son OFL 1.1 y viven en `assets/fonts/` con sus licencias.
+- **Tipografía**: toda la interfaz (títulos, banner de turno, botones, HUD, registro, pausa, actualización y ajustes) usa la fuente del sistema por defecto mediante `SystemFont` (Segoe UI en Windows, Roboto/sans-serif en Android) en lugar de las antiguas fuentes góticas. Los archivos OFL de `assets/fonts/` se conservan sin uso activo por si se recuperan más adelante.
 - **UI**: paneles y botones con skin 9-patch de piedra, oro y remaches; botón primario carmesí; resaltados de movimiento azul estandarte, ataque carmesí y selección dorada; banner de turno sobre ribbon oscuro con puntas de golondrina.
 - **Reinos**: Azul es el Reino del Alba y Rojo el Reino del Ocaso en la Prueba local PVP; en aventura los bandos son Héroes (azul) y Enemigos (rojo).
 - **Audio**: tema de 16 compases a 100 BPM con flauta, laúd, bajo y percusión; efectos para seleccionar, mover, disparar, golpear, derrota, cambio de turno y victoria. La música se reproduce en bucle, baja al pausar y se puede silenciar con `M`.
@@ -282,7 +282,7 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 807 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica, metadatos de actualización y botón ACTUALIZAR en el menú).
+- `test_tactics.gd`: 808 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, metadatos de actualización y botón ACTUALIZAR en el menú).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (36 + 52 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `test_update.gd` + `update_fixture_server.py`: 62 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales y flujo del botón `ACTUALIZAR` (actualización, al día y error) con servidor local simulado.
