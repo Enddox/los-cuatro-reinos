@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0012: Resaltado de la unidad activa en el tablero · Los Cuatro Reinos</title>
+<meta name="description" content="En la aventura cada unidad actúa en su propio turno según su iniciativa. El banner y el panel lateral decían qué unidad tenía el turno, pero en el tablero no había ninguna marca si la…">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0012-resaltado-de-unidad-activa-en-tablero.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.5.2</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.5.2</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.5.2</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0012 · Decisión de diseño</p>
+    <h1>ADR-0012: Resaltado de la unidad activa en el tablero</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0012-resaltado-de-unidad-activa-en-tablero.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-25</li><li>Estado: Aceptada</li><li>Versión: 0.5.2 (issue #33)</li><li>Relacionado: <a href="../gdd.html#experiencia-interfaz-y-arte">GDD</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>En la aventura cada unidad actúa en su propio turno según su iniciativa. El banner y el panel lateral decían qué unidad tenía el turno, pero en el tablero no había ninguna marca si la unidad no estaba seleccionada. En turnos de bots aliados o enemigos, o al empezar el turno de un héroe, costaba encontrar la pieza activa entre varias unidades parecidas.</p>
+<h2 id="decisión">Decisión</h2>
+<ul><li><code>TacticsBoardView</code> tiene una casilla activa (<code>active_square</code>) independiente de la selección.</li><li><code>TacticsMain._sync_board</code> la actualiza con <code>AdventureGame.active_unit()</code> mientras la partida sigue en curso, para cualquier bando: héroe humano, bot aliado o enemigo.</li><li>En el tablero, la casilla activa se dibuja con relleno dorado suave, contorno dorado y un segundo contorno que pulsa; sobre la unidad activa aparece un marcador dorado con forma de rombo y puntero, por encima de su barra de vida.</li><li>El resaltado no depende de tener la unidad seleccionada ni de abrir el menú de acciones; si se selecciona, el resaltado de selección se suma al activo.</li><li>Con la opción de accesibilidad «reducir destellos», el pulso y el balanceo del marcador quedan fijos.</li><li>Al terminar la partida (victoria o derrota) o fuera de la pantalla de juego, <code>active_square</code> vuelve a <code>-1</code> y se detiene el proceso de pulso del tablero.</li><li>La Prueba local PVP clásica mantiene su turno por equipo sin unidad activa individual.</li></ul>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Seleccionar automáticamente la unidad activa:</strong> abría el menú de acciones antes de que el jugador mirara el tablero y cambiaba el flujo actual.</li><li><strong>Solo cambiar el color de la barra de vida:</strong> poco visible entre varias unidades y sin señalar la casilla.</li><li><strong>Resaltar la casilla con el mismo estilo que la selección:</strong> se confundía con la unidad ya seleccionada; se usó un contorno pulsante y un marcador sobre la pieza.</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li>En cualquier turno de aventura se ve de un vistazo qué casilla y qué unidad actúan.</li><li>El tablero mantiene el pulso solo mientras hay una unidad activa; el consumo es un redibujado por fotograma durante el combate.</li><li><code>tests/test_tactics.gd</code> cubre el resaltado en turno de héroe humano (sin seleccionar y seleccionado), bot aliado, enemigo, victoria y apagado del pulso.</li><li>La revisión visual en ventana real confirma el resaltado en turno de jugador y de enemigo.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0012-resaltado-de-unidad-activa-en-tablero.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0012-resaltado-de-unidad-activa-en-tablero.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.5.2. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>
