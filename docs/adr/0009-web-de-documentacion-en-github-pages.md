@@ -16,7 +16,7 @@ El equipo consultaba el diseño en `README.md`, `todo.md`, changelogs y notas de
 - El HTML generado se versiona en `main` y GitHub Pages publica la carpeta `docs/` como sitio estático con `.nojekyll`.
 - Un workflow de GitHub Actions (`.github/workflows/docs-pages.yml`) ejecuta `python tools/build_docs.py --check` en PRs y pushes para verificar que las fuentes, el HTML generado y los enlaces internos estén sincronizados.
 - La página de versiones y releases combina un listado estático generado desde los changelogs con un listado en vivo desde la API pública de GitHub Releases; si la API falla, queda el listado estático.
-- El buscador es del lado del cliente sobre un índice JSON generado; no se usan CDN, fuentes externas ni dependencias de terceros.
+- El buscador funciona en el navegador sobre un índice JSON generado. La web no carga CDN, fuentes externas ni dependencias de terceros.
 
 ## Alternativas consideradas
 
@@ -26,6 +26,6 @@ El equipo consultaba el diseño en `README.md`, `todo.md`, changelogs y notas de
 
 ## Consecuencias
 
-- Toda edición de documentación pasa por PR; el CI avisa si falta regenerar el HTML o hay un enlace roto.
+- Toda edición de documentación pasa por PR; el CI ejecuta `python tools/build_docs.py --check` y bloquea el PR si falta regenerar el HTML o hay un enlace roto.
 - La URL pública es `https://enddox.github.io/los-cuatro-reinos/` y se actualiza al fusionar en `main`.
 - `README.md` y `AGENTS.md` documentan la URL y los comandos de edición y compilación.

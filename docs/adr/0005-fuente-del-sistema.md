@@ -25,4 +25,4 @@ La interfaz usaba fuentes góticas (Pirata One, Grenze Gotisch y Crimson Text) q
 
 - La interfaz es legible en Windows y Android sin cargar fuentes externas.
 - La estética Dark Gothic se sostiene con paleta, texturas 9-patch, marcos, ribbon y motivos góticos.
-- El tamaño del paquete no aumenta por fuentes.
+- Las fuentes no aumentan el tamaño del paquete.

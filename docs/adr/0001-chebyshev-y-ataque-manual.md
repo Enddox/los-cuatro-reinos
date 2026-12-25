@@ -18,8 +18,8 @@ En las pruebas de la demo aparecieron tres problemas de reglas y de IA:
 
 1. **Chebyshev en todo:** todas las distancias de movimiento, ataque e IA usan `max(|Δfila|, |Δcol|)`. El movimiento BFS y las invocaciones usan ocho direcciones (`MOVE_DIRECTIONS`); cada paso, también en diagonal, cuesta 1 punto. El generador procedural conserva cuatro direcciones (`DIRECTIONS`) para no alterar los mapas.
 2. **Arquero:** `min_range = 1` (sin punto ciego) y `max_range = 3`, en aventura y PVP. `Disparo certero` también usa alcance 3.
-3. **Ataque manual en aventura:** `ATACAR` resalta todas las casillas dentro del alcance, ocupadas o vacías. Permite atacar a un enemigo (daño normal), a un aliado (fuego amistoso con daño normal y registro explícito) o a una casilla vacía (gasta la acción, muestra «FALLO» y no daña). Las habilidades siguen apuntando solo a enemigos. El PvP clásico conserva objetivos solo enemigos.
-4. **Settle de unidad:** una unidad no se termina sola por no tener enemigos al alcance; sigue teniendo la acción manual disponible mientras no la haya gastado y exista alguna casilla en su rango.
+3. **Ataque manual en aventura:** `ATACAR` resalta todas las casillas dentro del alcance, ocupadas o vacías. Se puede atacar a un enemigo (daño normal), a un aliado (fuego amistoso con daño normal y registro explícito) o a una casilla vacía (gasta la acción, muestra «FALLO» y no daña). Las habilidades siguen apuntando solo a enemigos. En el PvP clásico los objetivos siguen siendo solo enemigos.
+4. **Cierre de turno de la unidad:** una unidad no se termina sola por no tener enemigos al alcance; conserva la acción manual mientras no la haya gastado y exista alguna casilla en su rango.
 5. **IA:** `EnemyAI` usa Chebyshev, elige la casilla de ataque por coste real de movimiento y, si no puede atacar, usa un mapa de distancia BFS de múltiples orígenes sobre terreno transitable para rodear obstáculos.
 
 ## Alternativas consideradas
@@ -34,6 +34,6 @@ En las pruebas de la demo aparecieron tres problemas de reglas y de IA:
 - Todas las distancias y rangos se vuelven consistentes en movimiento, ataque, habilidades e IA.
 - El ataque manual gasta la acción igual que el ataque normal; atacar al vacío o a un aliado tiene consecuencias reales en el turno.
 - Las invocaciones pueden colocarse en las 8 casillas adyacentes libres (`summon_tiles` usa `MOVE_DIRECTIONS`).
-- La IA deja de quedarse atascada detrás de muros o agua en los casos cubiertos por las pruebas (`tests/test_tactics.gd`, 870 comprobaciones).
+- La IA deja de quedarse atascada detrás de muros o agua en los casos cubiertos por `tests/test_tactics.gd`.
 - Queda pendiente confirmar con la semilla o partida concreta de Danilo si aparece algún otro caso de bloqueo.
 - El paso diagonal solo exige que la casilla de destino sea transitable; no se aplica recorte de esquinas.

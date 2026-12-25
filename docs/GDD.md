@@ -2,13 +2,13 @@
 
 **Estado:** demo jugable v0.5.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
 
-Este documento describe el diseño vigente de la demo. Las decisiones cerradas están registradas en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/game/v0.4.0.md). La guía práctica de ejecución y la estructura del código están en el [README](../README.md).
+Este documento describe el diseño vigente de la demo. Las decisiones de diseño están en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/README.md). La guía para ejecutar, exportar y probar el proyecto está en el [README](../README.md).
 
 ## Resumen
 
-Los Cuatro Reinos es un juego táctico medieval por turnos para jugar en cooperativo. Dos reinos, el Alba y el Ocaso, se disputan campos de batalla de piedra al anochecer. En la aventura, un grupo de héroes con raza y clase propias se enfrenta a enemigos generados por el juego en un tablero procedural; en la Prueba local PVP, dos jugadores en la misma PC se reparten los bandos para un duelo clásico.
+Los Cuatro Reinos es un juego táctico medieval por turnos pensado para jugar en cooperativo. Dos reinos, el Alba y el Ocaso, se disputan campos de batalla de piedra al anochecer. En la aventura, un grupo de héroes con raza y clase propias se enfrenta a enemigos generados por el juego en un tablero procedural; en la Prueba local PVP, dos jugadores en la misma PC se reparten los bandos para un duelo clásico.
 
-La partida se juega con turnos individuales ordenados por iniciativa. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Ganar significa derrotar a todos los enemigos; perder, que caigan todos los héroes.
+La partida se juega con turnos individuales ordenados por iniciativa. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
 
 Sigue siendo una **demo** (v0.5.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
@@ -27,17 +27,17 @@ Sigue siendo una **demo** (v0.5.0). No hay versión 1.0 hasta que el responsable
 
 ## Pilares de diseño
 
-1. **Táctica legible en una pantalla.** Las reglas se entienden mirando el tablero: alcance de Chebyshev en ocho direcciones, casillas de colores para mover, atacar e invocar, una acción por turno y sin tiradas ocultas.
-2. **Cooperación con autoridad clara.** Cada jugador controla solo a su héroe y solo en su turno. El anfitrión valida todas las acciones, y una desconexión pausa la partida en lugar de romperla.
-3. **Libertad de acción en la aventura.** El jugador puede atacar a un enemigo, a un aliado o a una casilla vacía dentro del alcance. El PvP clásico mantiene un contrato más estricto para no cambiar su comportamiento.
-4. **Identidad medieval Dark Gothic.** Piedra oscura, oro viejo, carmesí y hueso; fuente del sistema legible, sprites y audio originales. Sin cian, rejillas ni estética sci-fi.
-5. **Demo viva y acotada.** Se publica con actualización automática y se corrige con versiones nuevas. El Game Master y el reclutamiento fuera de batalla quedan aplazados; no se declara 1.0.
+1. **Táctica legible en una pantalla.** Las reglas caben en el tablero: alcance de Chebyshev en ocho direcciones, casillas de colores para mover, atacar e invocar, una acción por turno y ninguna tirada oculta.
+2. **Cooperación con autoridad clara.** Cada jugador controla únicamente a su héroe y actúa cuando le toca en la cola de iniciativa. El anfitrión valida todas las acciones y una desconexión pausa la partida en lugar de trabarla.
+3. **Libertad de acción en la aventura.** Dentro del alcance se puede atacar a un enemigo, a un aliado o a una casilla vacía. El PvP clásico conserva objetivos solo enemigos.
+4. **Identidad medieval Dark Gothic.** Piedra oscura, oro viejo, carmesí y hueso; fuente del sistema legible, sprites y audio propios, sin cian ni estética sci-fi.
+5. **Demo viva y acotada.** Se publica con actualización automática y se corrige con versiones nuevas. El Game Master y el reclutamiento fuera de batalla están aplazados, y el proyecto no se declara 1.0.
 
 ## Bucle de juego
 
 ```text
 Menú principal
-  → Aventura local / Lobby en línea / Prueba local PVP
+  → Aventura local / Sala en línea / Prueba local PVP
   → Ronda por iniciativa
   → Seleccionar la unidad activa
   → Mover (gastar MOV) y Atacar / Habilidad / Esperar
@@ -62,10 +62,10 @@ Menú principal
 | Arquero con alcance 1–3 | Implementado | Sin punto ciego; también en `Disparo certero` |
 | Ataque manual a cualquier casilla | Implementado | Solo aventura; enemigo, aliado o vacío |
 | Habilidades de clase | Implementado | Segundo aliento, Disparo certero, Invocar Espíritu |
-| Espíritu invocado | Implementado | Estadísticas actuales sin cambios en v0.4.0 |
-| IA con pathfinding BFS | Implementado | Enemigos y compañero rodean rocas y agua |
+| Espíritu invocado | Implementado | Estadísticas propias; actúa en un turno separado |
+| IA con pathfinding BFS | Implementado | Enemigos y aliados IA rodean rocas y agua |
 | Campo procedural con semilla | Implementado | Cuadrícula 8×8 con conectividad BFS garantizada |
-| Lobby en línea y anfitrión autoritativo | Implementado | Raza y clase por jugador; snapshot completo |
+| Sala en línea y anfitrión autoritativo | Implementado | Raza y clase por jugador; snapshot completo |
 | Pausa, reconexión y continuar sin jugador | Implementado | Reconexión dentro de la misma sesión del cliente |
 | Prueba local PVP clásica | Implementado | Turnos por equipo, contrato separado de la aventura |
 | Actualización automática y versión visible | Implementado | Windows y Android; verificación SHA-256 |
@@ -78,19 +78,19 @@ Menú principal
 
 ### Aventura cooperativa
 
-- **Objetivo:** el bando de héroes (azul) derrota a todos los enemigos (rojo). La partida se pierde si no queda ningún héroe vivo; las invocaciones no cuentan como héroes.
-- **Local con 1 jugador:** por defecto es un **1v1**: un héroe humano contra un enemigo, sin compañero IA. En la sala se pueden añadir `BOTS ALIADOS` (0–3; máximo 4 héroes en total) y `ENEMIGOS` (1–6). El Bot 1 usa los selectores de raza y clase de la segunda fila (por defecto Elfo Arquero); los bots adicionales usan plantillas: Enano Guerrero y Humano Mago.
-- **Local con 2 jugadores:** ambos héroes se manejan en la misma PC; por defecto es 2v2 (0 bots y 2 enemigos). También admite bots aliados (hasta 2, con plantillas Elfo Arquero y Enano Guerrero) y enemigos extra (hasta 6).
+- **Objetivo:** el equipo de héroes (azul) gana cuando caen todos los enemigos (rojo). Pierde si no queda ningún héroe vivo; las invocaciones no cuentan como héroes.
+- **Local con 1 jugador:** por defecto es un **1v1**: un héroe humano contra un enemigo, sin compañero IA. En la sala se añaden `BOTS ALIADOS` (0–3, hasta 4 héroes en total) y `ENEMIGOS` (1–6). El Bot 1 usa los selectores de raza y clase de la segunda fila (por defecto Elfo Arquero); los demás usan plantillas: Enano Guerrero y Humano Mago.
+- **Local con 2 jugadores:** ambos héroes se manejan en la misma PC; por defecto juegan un 2v2 (0 bots y 2 enemigos). También admiten bots aliados (hasta 2, con plantillas Elfo Arquero y Enano Guerrero) y enemigos extra (hasta 6).
 - **En línea:** cada jugador humano lleva un héroe y elige raza y clase en la sala. Con dos jugadores es 2v2; si el anfitrión inicia solo, se añade un compañero IA (Elfo Arquero) para el 2v2. Con tres o cuatro héroes se genera un enemigo por héroe (`max(2, héroes)`). Cada héroe recibe su turno según su iniciativa.
-- **Enemigos:** usan raza y clase aleatorias entre Guerrero y Arquero y los controla la IA. En local se respeta la cantidad configurada en la sala (1–6); el generador acepta una cantidad explícita de enemigos y amplía su mapa de respaldo hasta 6.
-- **Ciclo de la sala local:** al alternar `JUGADORES LOCALES`, si los enemigos seguían en el valor por defecto (1 en solo, 2 con dos jugadores) se actualizan al nuevo valor por defecto; si se personalizaron, se respetan. Reiniciar la aventura conserva los bots aliados y los enemigos configurados; volver a abrir la sala en solo restablece 1v1.
+- **Enemigos:** usan raza y clase aleatorias (Guerrero o Arquero) y los controla la IA. En local se respeta la cantidad elegida en la sala (1–6); el generador acepta una cantidad explícita de enemigos y su mapa de respaldo llega a 6.
+- **Ciclo de la sala local:** al alternar `JUGADORES LOCALES`, los enemigos que seguían en el valor por defecto (1 en solo, 2 con dos jugadores) cambian al nuevo valor; si se personalizaron, se respetan. Reiniciar la aventura conserva los bots aliados y los enemigos configurados; volver a abrir la sala en solo restablece el 1v1.
 - **Semilla:** cada partida usa una semilla que aparece en el registro (`Campo procedural · semilla N`). La misma semilla genera el mismo campo y los mismos enemigos.
 - La decisión de la escaramuza local está en [ADR-0010](adr/0010-escaramuza-local-1v1-y-extras.md).
 
 ### Prueba local PVP (modo clásico)
 
 - **Equipos:** Azul (Reino del Alba) contra Rojo (Reino del Ocaso), dos jugadores en la misma PC. Cada bando empieza con 2 Guerreros y 1 Arquero, sin IA.
-- **Turnos por equipo:** mantiene la regla clásica. Cada unidad puede moverse una vez hasta su MOV y luego atacar, o atacar sin moverse, una vez por turno. No usa menú de acciones, puntos de movimiento gastables, habilidades ni iniciativa por unidad.
+- **Turnos por equipo:** mantiene la regla clásica. Cada unidad puede moverse una vez hasta su MOV y luego atacar, o atacar sin moverse, una vez por turno. No hay menú de acciones, puntos de movimiento gastables, habilidades ni iniciativa por unidad.
 - **Reglas compartidas:** la distancia y el movimiento son Chebyshev (8 direcciones, diagonal a coste 1) y el Arquero tiene alcance 1–3. El ataque manual a casillas vacías o aliados es exclusivo de la aventura; en PVP solo se ataca a enemigos.
 - **Fin de turno:** el turno pasa solo cuando el equipo activo no tiene ninguna acción posible; `FIN TURNO` o `E` permite pasar antes.
 
@@ -98,7 +98,7 @@ Menú principal
 
 ### Turnos e iniciativa
 
-Cada unidad tiene una estadística `INIC` (héroes, enemigos, compañero IA e invocaciones). Al empezar cada ronda la cola se ordena por `INIC` descendente. Los empates se resuelven a favor del bando azul y después por id de unidad.
+Cada unidad tiene una estadística `INIC` (héroes, aliados IA, enemigos e invocaciones). Al empezar cada ronda la cola se ordena por `INIC` descendente. Los empates se resuelven a favor del bando azul y después por id de unidad.
 
 Cada unidad viva actúa una vez por ronda en su propio turno. Terminar una unidad avanza exactamente a la siguiente de la cola, nunca a todo el equipo. Al cerrar la ronda empieza la siguiente y se restauran los puntos de movimiento y la acción de cada unidad viva. Pulsar `ESPERAR` o `ESPERAR UNIDAD`/`E` termina solo el turno de la unidad activa. Las unidades de la IA resuelven su turno automáticamente con una pausa.
 
@@ -122,7 +122,7 @@ En la aventura, `ATACAR` es de objetivo manual:
 - Enemigo: se aplica el ataque normal con daño `max(1, ATQ − DEF)`.
 - Aliado: fuego amistoso con el mismo daño y registro explícito. Puede causar la derrota del bando héroe si elimina al último héroe.
 - Casilla vacía: gasta la acción, muestra «FALLO» y registra «ataca una casilla vacía»; no daña a nadie.
-- El ataque manual siempre está disponible mientras la unidad no haya gastado su acción y exista alguna casilla en su alcance, aunque no haya enemigos cerca. Por eso una unidad con puntos y acción no se termina sola por no tener enemigos al alcance.
+- Mientras la unidad conserve su acción y tenga alguna casilla en rango, `ATACAR` sigue disponible aunque no haya enemigos cerca; por eso no se termina sola antes de gastar la acción.
 
 Las habilidades que requieren objetivo enemigo (como `Disparo certero`) siguen apuntando solo a enemigos.
 
@@ -159,7 +159,7 @@ Los modificadores de raza se suman a las estadísticas base de la clase.
 
 Fórmulas y límites:
 
-- `PV`, `ATQ`, `DEF` y `MOV` resultantes aplican el modificador de raza; `PV`, `ATQ` y `DEF` tienen mínimos de 1, 1 y 0; `MOV` tiene un mínimo de 2; `INIC = max(1, INIC base + modificador de raza)`.
+- `PV`, `ATQ`, `DEF` y `MOV` salen de sumar clase y raza; los mínimos son 1 para PV y ATQ, 0 para DEF y 2 para MOV. La iniciativa es `max(1, INIC base + modificador de raza)`.
 - El daño de un ataque básico es `max(1, ATQ − DEF)`.
 - Las estadísticas y habilidades están en [`scripts/adventure_data.gd`](../scripts/adventure_data.gd).
 
@@ -174,7 +174,7 @@ Unidades especiales:
 
 ### IA aliada y enemiga
 
-La IA de [`scripts/enemy_ai.gd`](../scripts/enemy_ai.gd) sirve para los enemigos y para el compañero IA. Usa Chebyshev y decide en este orden:
+La IA de [`scripts/enemy_ai.gd`](../scripts/enemy_ai.gd) sirve para los enemigos y para los aliados IA. Usa Chebyshev y decide en este orden:
 
 1. Si puede atacar desde su casilla, ataca al mejor objetivo enemigo a su alcance.
 2. Si no, busca una casilla a la que pueda llegar con su movimiento y desde la que pueda atacar; elige la de menor coste real de movimiento.
@@ -189,9 +189,9 @@ La IA no usa habilidades de clase actualmente. Cada turno de IA se resuelve con 
 ## En línea y desconexiones
 
 - **Transporte:** ENet sobre UDP (puerto 7777 por defecto). El anfitrión crea la partida y comparte su IP; los clientes se unen con IP y puerto. Para Internet hace falta abrir o reenviar el puerto UDP o usar una VPN tipo Radmin, ZeroTier o Tailscale.
-- **Sala:** cada jugador elige raza y clase; los cambios se comparten al instante. El anfitrión inicia la aventura.
+- **Sala:** cada jugador elige raza y clase y los cambios se ven al instante; el anfitrión inicia la aventura.
 - **Autoridad:** el anfitrión es el servidor autoritativo. Valida las intenciones, rechaza acciones de unidades ajenas o fuera de turno y envía un snapshot tras cada acción con ronda, unidad activa, cola de iniciativa, `INIC`, puntos de movimiento y estado de la acción. Cualquier campo nuevo debe viajar en `to_snapshot()` y `apply_snapshot()`.
-- **Desconexiones:** si un cliente pierde la conexión durante el combate, la partida se pausa, se detienen turnos, timers e IA y nadie puede actuar. El anfitrión elige `SEGUIR ESPERANDO` o `CONTINUAR SIN EL JUGADOR` (retira al instante los héroes e invocaciones del jugador del tablero y de la cola). El cliente puede volver a `UNIRSE` mientras la pausa sigue: recupera su lugar y la partida se reanuda automáticamente. Solo funciona dentro de la misma sesión del cliente; reconectar tras cerrar la app está pendiente. Decisión en [ADR-0003](adr/0003-gestion-de-desconexiones.md).
+- **Desconexiones:** si un cliente pierde la conexión durante el combate, la partida se pausa: se detienen turnos, temporizadores e IA y nadie puede actuar. El anfitrión elige `SEGUIR ESPERANDO` o `CONTINUAR SIN EL JUGADOR` (retira al instante los héroes e invocaciones del jugador del tablero y de la cola). Mientras la pausa sigue, el cliente puede volver a `UNIRSE`: recupera su lugar y la partida se reanuda sola. Solo funciona dentro de la misma sesión del cliente; reconectar tras cerrar la app sigue pendiente. Decisión en [ADR-0003](adr/0003-gestion-de-desconexiones.md).
 - **Salida del anfitrión:** si el anfitrión sale o cierra la partida, los clientes vuelven al menú con un aviso.
 
 ## Actualización automática y versiones
@@ -199,10 +199,10 @@ La IA no usa habilidades de clase actualmente. Cada turno de IA se resuelve con 
 El juego se actualiza desde GitHub Releases, sin servidor propio. La versión publicada coincide en tres lugares: `application/config/version` de `project.godot`, `version/name` y `version/code` de `export_presets.cfg`, y el tag `vX.Y.Z`. Un arreglo publicado avanza la versión de parche; una funcionalidad nueva puede avanzar la menor. Una release publicada nunca se reemplaza: se corrige con una versión nueva. Decisión en [ADR-0004](adr/0004-actualizacion-automatica.md).
 
 - El menú muestra `VERSIÓN ACTUAL · vX.Y.Z` y el botón `ACTUALIZAR`. Al entrar al menú se consulta la última release en segundo plano; si hay novedad, el botón pulsa, cambia de estilo y muestra el aviso `ACTUALIZACIÓN DISPONIBLE · vX.Y.Z`.
-- La descarga tiene barra de progreso y se verifica con SHA-256. El hash sale del `digest` del asset en la API de GitHub o, como respaldo, de las líneas `SHA-256  archivo` de las notas de la release.
+- La descarga tiene barra de progreso y se verifica con SHA-256. El hash sale del `digest` del archivo en la API de GitHub o, como respaldo, de las líneas `SHA-256  archivo` de las notas de la release.
 - **Windows:** descarga el ZIP, lo extrae en `user://updates/staged` y lanza un script de PowerShell que espera el cierre del juego, reemplaza `LosCuatroReinos.exe`, `.pck` y `LEEME.txt` con copia de seguridad y restauración, y reabre la nueva versión.
 - **Android:** descarga el APK arm64, verifica el hash y abre el instalador del sistema mediante el permiso `REQUEST_INSTALL_PACKAGES`. El usuario confirma el diálogo de Android.
-- **Assets por release:** `LosCuatroReinos-X.Y.Z-windows-x64.zip` y `LosCuatroReinos-X.Y.Z-android-arm64-debug.apk`.
+- **Archivos por release:** `LosCuatroReinos-X.Y.Z-windows-x64.zip` y `LosCuatroReinos-X.Y.Z-android-arm64-debug.apk`.
 - **Notas y changelogs:** cada release y cada changelog mencionan solo los cambios de esa versión; ver [ADR-0008](adr/0008-notas-de-release-solo-cambios-de-la-version.md).
 
 ## Experiencia, interfaz y arte
@@ -268,7 +268,7 @@ Las pruebas automatizadas vigentes y la checklist de prueba manual están en [QA
 
 ## Roadmap y decisiones abiertas
 
-El [roadmap](../todo.md) se genera desde [`todo.md`](../todo.md). Resumen:
+Pendientes acordados en [`todo.md`](../todo.md):
 
 - **Aplazado:** Game Master estilo D&D (control de enemigos y NPCs, narración, tiradas, encuentros ajustables) y reclutamiento fuera de batalla (el Mercenario queda reservado).
 - **Pendiente:** guardado y reconexión tras reiniciar la app, firma de código en Windows y Play Store, invitación sin abrir puertos, nombres personalizados, más habilidades y clases, IA con magos y habilidades, iniciativa con dados, mapas más grandes y objetivos alternativos.
@@ -295,7 +295,7 @@ El [roadmap](../todo.md) se genera desde [`todo.md`](../todo.md). Resumen:
 - [Changelogs](../changelogs/README.md): cambios de cada versión publicada.
 - [Versiones y releases](https://enddox.github.io/los-cuatro-reinos/releases.html): descargas y notas publicadas en GitHub.
 - [README](../README.md): cómo ejecutar, exportar y probar el proyecto.
-- [Dirección de arte](https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/art-direction-brief.md): paleta, formas y contrato técnico de assets.
+- [Dirección de arte](https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/art-direction-brief.md): paleta, formas y contrato técnico de los recursos visuales.
 
 ## Historial de este documento
 

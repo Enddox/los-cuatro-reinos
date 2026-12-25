@@ -11,7 +11,7 @@ Si un cliente se desconectaba durante un combate en línea, la partida podía qu
 
 ## Decisión
 
-- Al detectar la desconexión de un cliente durante el combate, la partida se pausa: se detienen turnos, timers de la IA y la entrada, y el estado queda congelado y visible.
+- Al detectar la desconexión de un cliente durante el combate, la partida se pausa: se detienen turnos, temporizadores de la IA y la entrada, y el estado queda congelado y visible.
 - El anfitrión elige entre `SEGUIR ESPERANDO` (la pausa continúa y puede decidir más tarde) y `CONTINUAR SIN EL JUGADOR`.
 - `CONTINUAR SIN EL JUGADOR` retira inmediatamente todos los héroes e invocaciones del jugador del tablero, de la lista de unidades y de la cola de turnos.
 - El cliente puede volver a `UNIRSE` mientras el anfitrión espera: al reconectarse con la misma IP y puerto recupera su lugar y la partida se reanuda automáticamente.

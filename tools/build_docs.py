@@ -782,7 +782,7 @@ def build_home(
             "Changelogs",
             f"{len(changelogs)} versiones",
             "Historial de versiones",
-            "Qué cambió en cada versión publicada, sin recaps de versiones anteriores.",
+            "Qué cambió en cada versión publicada, sin resúmenes de versiones anteriores.",
             "changelogs/index.html",
             "Ver changelogs",
         ),
@@ -845,7 +845,7 @@ def build_home(
       <span class="badge badge-crimson">Sin versión 1.0</span>
     </div>
     <h1 id="titulo-portada">Los Cuatro Reinos</h1>
-    <p class="tagline">Táctica cooperativa medieval Dark Gothic. Aquí están el diseño vigente, las decisiones tomadas, el estado de QA, el roadmap y cada versión publicada.</p>
+    <p class="tagline">Táctica cooperativa medieval Dark Gothic. Reúne el diseño vigente, las decisiones tomadas, el estado de QA, el roadmap y cada versión publicada.</p>
     <div class="hero-actions">
       <a class="btn btn-primary" href="gdd.html">Leer el GDD</a>
       <a class="btn" href="releases.html">Descargar demo v{esc(version)}</a>
@@ -873,7 +873,7 @@ def build_home(
     <p>La web no tiene un panel de administración: la fuente de verdad es el repositorio.</p>
   </div>
   <ol class="flow-steps">
-    <li><strong>Issue.</strong> Propón un cambio o reporta un bug en GitHub Issues con contexto y criterios de aceptación.</li>
+    <li><strong>Issue.</strong> Propón un cambio o reporta un error en GitHub Issues con contexto y criterios de aceptación.</li>
     <li><strong>Rama y PR.</strong> Edita <code>docs/GDD.md</code>, <code>docs/adr/</code>, <code>docs/qa-playtest.md</code>, <code>todo.md</code> o <code>changelogs/game/</code> y abre un pull request.</li>
     <li><strong>Validación.</strong> El PR ejecuta <code>python tools/build_docs.py --check</code> para confirmar que el HTML generado está al día y que no hay enlaces internos rotos.</li>
     <li><strong>Publicación.</strong> Al fusionar en <code>main</code>, GitHub Pages publica la carpeta <code>docs/</code> y la versión de releases se consulta en vivo desde la API pública.</li>
@@ -883,7 +883,7 @@ def build_home(
 <section aria-labelledby="versiones-portada">
   <div class="section-head">
     <h2 id="versiones-portada">Versiones publicadas</h2>
-    <p>Cada changelog enlaza con su release en GitHub, donde están los assets y el SHA-256.</p>
+    <p>Cada changelog enlaza con su release en GitHub, donde están los archivos y el SHA-256.</p>
   </div>
   <div class="table-wrap">
     <table>
@@ -925,7 +925,7 @@ def build_adr_index(version: str, adrs: List[Dict[str, str]]) -> str:
             "</article>"
         )
     body = (
-        '<p class="lead">Cada ADR registra el contexto, la decisión y sus consecuencias. Las decisiones cerradas se numeran y no se reutilizan; si una cambia, se sustituye por una nueva.</p>'
+        '<p class="lead">Cada ADR registra el contexto, la decisión y sus consecuencias. Las decisiones aceptadas se numeran y no se reutilizan; si una cambia, se sustituye por una nueva.</p>'
         '<div class="cards-grid">'
         + "".join(cards)
         + "</div>"
@@ -960,7 +960,7 @@ def build_changelog_index(version: str, changelogs: List[Dict[str, str]]) -> str
             "</article>"
         )
     body = (
-        '<p class="lead">Historial de versiones publicadas de la demo. Cada changelog describe solo los cambios de su versión; las notas completas, los assets y el SHA-256 están en GitHub Releases.</p>'
+        '<p class="lead">Historial de versiones publicadas de la demo. Cada changelog describe solo los cambios de su versión; los archivos y el SHA-256 están en GitHub Releases.</p>'
         '<div class="cards-grid">'
         + "".join(cards)
         + "</div>"
@@ -996,7 +996,7 @@ def build_releases_page(version: str, changelogs: List[Dict[str, str]]) -> str:
         )
     body = f"""
 <div class="prose">
-  <p class="lead">Descargas y notas de cada versión publicada de la demo. El juego consulta esta misma API pública desde el menú para ofrecer la actualización.</p>
+  <p class="lead">Descargas y notas de cada versión publicada de la demo. El juego consulta esta misma API pública desde el menú para ofrecer actualizaciones.</p>
   <div class="notice">
     <h2>Cómo se actualiza el juego</h2>
     <p>Desde v0.3.0 el menú muestra la versión instalada y el botón <code>ACTUALIZAR</code>. Al entrar consulta la última release; si hay novedad, descarga el asset de la plataforma con barra de progreso, verifica su SHA-256 y lo instala. En Windows se reemplaza el ejecutable y el <code>.pck</code> con copia de seguridad; en Android se abre el instalador del sistema.</p>
@@ -1042,7 +1042,7 @@ def build_releases_page(version: str, changelogs: List[Dict[str, str]]) -> str:
 def build_search_page(version: str) -> str:
     body = """
 <div class="prose">
-  <p class="lead">Busca en el GDD, los ADR, QA y playtest, el roadmap y los changelogs. El índice se genera en cada compilación de la web y la búsqueda se ejecuta en tu navegador.</p>
+  <p class="lead">Busca en el GDD, los ADR, QA y playtest, el roadmap y los changelogs. El índice se genera al compilar la web y la búsqueda se ejecuta en tu navegador.</p>
 </div>
 <div class="panel search-box">
   <label for="search-input">Palabras a buscar</label>
