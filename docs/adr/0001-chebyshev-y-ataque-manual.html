@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0001: Distancia Chebyshev, Arquero 1–3, ataque manual e IA con pathfinding · Los Cuatro Reinos</title>
+<meta name="description" content="En las pruebas de la demo aparecieron tres problemas de reglas y de IA:">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0001-chebyshev-y-ataque-manual.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.4.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.4.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.4.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0001 · Decisión de diseño</p>
+    <h1>ADR-0001: Distancia Chebyshev, Arquero 1–3, ataque manual e IA con pathfinding</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0001-chebyshev-y-ataque-manual.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-24</li><li>Estado: Aceptada</li><li>Versión: 0.4.0 (issue #15)</li><li>Relacionado: <a href="../gdd.html#reglas-de-combate-de-la-aventura">GDD</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>En las pruebas de la demo aparecieron tres problemas de reglas y de IA:</p>
+<ul><li>Moverse en diagonal costaba más que hacerlo en línea recta, aunque el tablero se percibía como una cuadrícula de ocho direcciones.</li><li>El Arquero tenía un punto ciego adyacente por su distancia mínima, y su alcance máximo era menor que el esperado.</li><li>La IA usaba distancia Manhattan codiciosa: cuando una roca, agua o unidad bloqueaba la línea directa, no encontraba una casilla que redujera la distancia y se quedaba esperando. El Arquero aliado también se bloqueaba cuando un enemigo se le pegaba.</li><li>En la aventura se pidió poder atacar a cualquier casilla dentro del alcance, como en una mesa de rol, en lugar de limitar el ataque a enemigos.</li></ul>
+<h2 id="decisión">Decisión</h2>
+<ol><li><strong>Chebyshev en todo:</strong> todas las distancias de movimiento, ataque e IA usan <code>max(|Δfila|, |Δcol|)</code>. El movimiento BFS y las invocaciones usan ocho direcciones (<code>MOVE_DIRECTIONS</code>); cada paso, también en diagonal, cuesta 1 punto. El generador procedural conserva cuatro direcciones (<code>DIRECTIONS</code>) para no alterar los mapas.</li><li><strong>Arquero:</strong> <code>min_range = 1</code> (sin punto ciego) y <code>max_range = 3</code>, en aventura y PVP. <code>Disparo certero</code> también usa alcance 3.</li><li><strong>Ataque manual en aventura:</strong> <code>ATACAR</code> resalta todas las casillas dentro del alcance, ocupadas o vacías. Permite atacar a un enemigo (daño normal), a un aliado (fuego amistoso con daño normal y registro explícito) o a una casilla vacía (gasta la acción, muestra «FALLO» y no daña). Las habilidades siguen apuntando solo a enemigos. El PvP clásico conserva objetivos solo enemigos.</li><li><strong>Settle de unidad:</strong> una unidad no se termina sola por no tener enemigos al alcance; sigue teniendo la acción manual disponible mientras no la haya gastado y exista alguna casilla en su rango.</li><li><strong>IA:</strong> <code>EnemyAI</code> usa Chebyshev, elige la casilla de ataque por coste real de movimiento y, si no puede atacar, usa un mapa de distancia BFS de múltiples orígenes sobre terreno transitable para rodear obstáculos.</li></ol>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Solo cambiar la IA sin tocar las reglas de distancia:</strong> dejaba el problema de percepción diagonal y el punto ciego del Arquero.</li><li><strong>Permitir atacar solo a enemigos y aliados, no a casillas vacías:</strong> menos libertad de la pedida para la aventura.</li><li><strong>Aplicar el ataque manual también al PvP clásico:</strong> habría roto el contrato clásico por equipos; se descartó.</li><li><strong>Usar A* con coste por terreno:</strong> innecesario; todo el terreno transitable cuesta 1, así que BFS da la ruta mínima.</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li>Todas las distancias y rangos se vuelven consistentes en movimiento, ataque, habilidades e IA.</li><li>El ataque manual gasta la acción igual que el ataque normal; atacar al vacío o a un aliado tiene consecuencias reales en el turno.</li><li>Las invocaciones pueden colocarse en las 8 casillas adyacentes libres (<code>summon_tiles</code> usa <code>MOVE_DIRECTIONS</code>).</li><li>La IA deja de quedarse atascada detrás de muros o agua en los casos cubiertos por las pruebas (<code>tests/test_tactics.gd</code>, 870 comprobaciones).</li><li>Queda pendiente confirmar con la semilla o partida concreta de Danilo si aparece algún otro caso de bloqueo.</li><li>El paso diagonal solo exige que la casilla de destino sea transitable; no se aplica recorte de esquinas.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0001-chebyshev-y-ataque-manual.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0001-chebyshev-y-ataque-manual.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.4.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

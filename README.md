@@ -14,6 +14,10 @@ El **Game Master** estilo D&D queda aplazado y anotado en `todo.md`.
 La vista es un diorama pixel-art isométrico 2:1 con piezas y escenarios propios: piedra oscura,
 hierro forjado, oro viejo, carmesí y ventanas góticas.
 
+La documentación del equipo (GDD, ADR, QA, roadmap, changelogs y releases) está publicada en
+**https://enddox.github.io/los-cuatro-reinos/**. Las fuentes son Markdown del repositorio y se
+revisan por issue, rama y pull request; ver [Documentación y web del proyecto](#documentación-y-web-del-proyecto).
+
 ## Aventura cooperativa (en línea o local)
 
 - **Objetivo (2v2)**: el equipo de héroes (tu héroe + tu compañero) derrota a los 2 enemigos
@@ -222,6 +226,39 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 (Windows x64 y Android arm64) están en las
 [releases del repositorio](https://github.com/Enddox/los-cuatro-reinos/releases).
 
+## Documentación y web del proyecto
+
+La web del equipo está en **https://enddox.github.io/los-cuatro-reinos/** (GitHub Pages sobre
+`main` / `docs`). Ahí están el GDD vigente, los ADR, QA y playtest, el roadmap, los changelogs
+y las releases con descargas y datos en vivo de la API de GitHub.
+
+| Fuente Markdown | Página generada | Contenido |
+| --- | --- | --- |
+| `docs/GDD.md` | `gdd.html` | Visión, pilares, modos, reglas, clases, IA, online, actualización y ajustes |
+| `docs/adr/*.md` | `adr/` | Decisiones de diseño numeradas (ADR) |
+| `docs/qa-playtest.md` | `qa.html` | Checklist manual, reportes del equipo y verificación automatizada |
+| `todo.md` | `roadmap.html` | Roadmap y pendientes |
+| `changelogs/game/v*.md` | `changelogs/` | Historial de versiones publicadas |
+
+El HTML estático se versiona en `docs/` y se regenera con Python estándar, sin dependencias
+externas:
+
+```powershell
+# Regenerar la web en docs/
+python tools/build_docs.py
+
+# Validar que el HTML está al día y que no hay enlaces internos rotos (lo ejecuta el CI)
+python tools/build_docs.py --check
+```
+
+Para cambiar la documentación se abre un issue, se edita el Markdown en una rama, se ejecuta
+`python tools/build_docs.py` y se envía un pull request; no se edita el HTML generado a mano.
+`.github/workflows/docs-pages.yml` ejecuta `--check` en PRs y pushes, y GitHub Pages publica
+`docs/` (con `.nojekyll`) al fusionar en `main`. La página de versiones combina un listado
+estático de los changelogs con un listado en vivo de GitHub Releases y muestra el listado
+estático si la API no responde. El buscador es del lado del cliente sobre
+`docs/assets/search-index.json`.
+
 ## Estructura
 
 - `scripts/tactics_game.gd`: reglas puras tácticas: mapa, movimiento BFS en 8 direcciones,
@@ -265,6 +302,12 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 - `tools/generate_gothic_ui.py`: generador determinista de la skin de UI gótica con Pillow.
 - `tools/generate_audio.py`: generador local del tema y los SFX con Python estándar.
 - `docs/art-direction-brief.md` y `assets/asset-manifest.json`: dirección de arte y procedencia de assets.
+- `docs/GDD.md`: Game Design Document vigente de la demo.
+- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0009).
+- `docs/qa-playtest.md`: checklist de prueba manual, reportes del equipo y verificación vigente.
+- `docs/index.html`, `docs/gdd.html`, `docs/adr/`, `docs/changelogs/`, `docs/releases.html`, `docs/search.html`, `docs/assets/`: web estática generada para GitHub Pages.
+- `tools/build_docs.py`: generador y validador de la web de documentación (solo biblioteca estándar).
+- `.github/workflows/docs-pages.yml`: CI que ejecuta `python tools/build_docs.py --check`.
 - `todo.md`: pendientes acordados, incluido el diseño del Game Master.
 - `tests/test_tactics.gd`: pruebas headless de reglas, aventura, IA, procedural, red básica, audio, animaciones, picking isométrico, identidad visual y flujos de interfaz.
 - `tests/test_multiplayer.gd` y `tests/net_client.gd`: integración en línea real con dos procesos (host + cliente headless).
@@ -302,6 +345,7 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `test_update.gd` + `update_fixture_server.py`: 73 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual del botón `ACTUALIZAR` con servidor local simulado.
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
+- `python tools/build_docs.py --check`: 24 páginas HTML, 9 ADR y 7 changelogs generados, versión 0.4.0 y 0 enlaces internos rotos.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
 - Revisión visual en ventana real del menú con `ACTUALIZAR`, panel de actualización, sala de espera, aventura local, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
 

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0008: Notas de release y changelogs solo con los cambios de su versión · Los Cuatro Reinos</title>
+<meta name="description" content="Las notas de release habían acumulado texto de versiones anteriores: frases como «Sin cambios en invocaciones/Espíritu ni en compresión/empaquetado», bullets del tipo «Incluye la fuente…">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0008-notas-de-release-solo-cambios-de-la-version.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.4.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.4.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.4.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0008 · Decisión de diseño</p>
+    <h1>ADR-0008: Notas de release y changelogs solo con los cambios de su versión</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0008-notas-de-release-solo-cambios-de-la-version.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-24</li><li>Estado: Aceptada</li><li>Contexto: issue #17</li><li>Relacionado: <a href="../gdd.html#actualización-automática-y-versiones">GDD</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>Las notas de release habían acumulado texto de versiones anteriores: frases como «Sin cambios en invocaciones/Espíritu ni en compresión/empaquetado», bullets del tipo «Incluye la fuente del sistema (v0.3.1)…» y secciones repetidas «Qué incluye esta demo». Ese texto hacía más largas las notas, confundía qué había cambiado realmente en la versión y se repetía en cada publicación.</p>
+<h2 id="decisión">Decisión</h2>
+<ul><li>Las notas de release y los changelogs describen solo los cambios de esa versión.</li><li>No se escriben frases de «sin cambios en…» ni «no cambia…»: si algo no aparece, se asume que no cambió en esa versión.</li><li>No se repiten funcionalidades ni cambios de versiones anteriores, salvo que en la versión actual se haya modificado algo relacionado con ellos.</li><li>No se añaden secciones acumuladas tipo «Qué incluye esta demo»; para el estado general están el README y el GDD.</li><li>Las notas incluyen descargas, actualización básica, verificación, SHA-256 y limitaciones conocidas. El changelog incluye fecha, componente, versión, cambios y verificación.</li><li>Los textos se escriben en UTF-8 sin BOM y se verifica que no haya doble codificación tras editar una release.</li></ul>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Mantener el resumen acumulado para nuevos jugadores:</strong> el README y la web ya cumplen ese papel; repetirlo en cada release genera ruido.</li><li><strong>Editar solo las notas nuevas:</strong> se limpiaron también las releases publicadas (sin tocar assets ni SHA-256).</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li>Las releases publicadas v0.1.0 a v0.4.0 se editaron para quitar el texto redundante y conservar sus descargas y hashes.</li><li>La regla quedó escrita en <code>AGENTS.md</code> y en la plantilla de notas de la web.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0008-notas-de-release-solo-cambios-de-la-version.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0008-notas-de-release-solo-cambios-de-la-version.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.4.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

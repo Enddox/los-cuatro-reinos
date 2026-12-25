@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscar en la documentación · Los Cuatro Reinos</title>
+<meta name="description" content="Buscador de la documentación de Los Cuatro Reinos: GDD, ADR, QA, roadmap y changelogs.">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/search.html">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <img src="assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.4.0</small></span>
+  </a>
+  <form class="top-search" action="search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="adr/index.html"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="search.html" aria-current="page"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.4.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.4.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">Búsqueda</p>
+    <h1>Buscar en la documentación</h1>
+    
+  </header>
+  
+<div class="prose">
+  <p class="lead">Busca en el GDD, los ADR, QA y playtest, el roadmap y los changelogs. El índice se genera en cada compilación de la web y la búsqueda se ejecuta en tu navegador.</p>
+</div>
+<div class="panel search-box">
+  <label for="search-input">Palabras a buscar</label>
+  <input id="search-input" type="search" name="q" placeholder="Ej.: Chebyshev, arquero, desconexión, Espíritu, IA…" autocomplete="off" autofocus>
+  <p id="search-status" class="muted" role="status" aria-live="polite" style="margin:0.75rem 0 0">Cargando índice de búsqueda…</p>
+</div>
+<div id="search-results" class="search-results" aria-live="polite"></div>
+<noscript>
+  <div class="notice notice-warn"><p>El buscador necesita JavaScript. Puedes consultar el <a href="gdd.html">GDD</a>, los <a href="adr/index.html">ADR</a> y los <a href="changelogs/index.html">changelogs</a> directamente.</p></div>
+</noscript>
+
+  <footer class="page-foot">
+    
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.4.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="changelogs/index.html">Changelogs</a>
+      <a href="releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="assets/site.js" defer></script><script src="assets/search.js" defer></script>
+</body>
+</html>

@@ -6,7 +6,8 @@ Táctica cooperativa medieval **Dark Gothic** hecha en **Godot 4.8** con GDScrip
 
 El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están aplazados en `todo.md`.
 
-- Documentación: `README.md`, `todo.md`, `docs/` (especificaciones y planes) y `changelogs/` (historial publicado).
+- Documentación: `README.md`, `todo.md`, `docs/` (GDD, ADR, QA, arte, especificaciones históricas y web estática) y `changelogs/` (historial publicado).
+- Web de documentación (GitHub Pages): https://enddox.github.io/los-cuatro-reinos/
 - Repositorio: https://github.com/Enddox/los-cuatro-reinos (público).
 - Releases: https://github.com/Enddox/los-cuatro-reinos/releases
 
@@ -32,6 +33,13 @@ El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están 
 | `tests/test_update.gd` + `tests/update_fixture_server.py` | Pruebas del actualizador: release, SHA-256, ZIP, script Windows y flujo UI |
 | `export_presets.cfg` | Presets Windows Desktop y Android; versión Android en `version/name` y `version/code` |
 | `changelogs/` | Un registro por versión publicada |
+| `docs/GDD.md` | GDD vigente de la demo (fuente Markdown de la web) |
+| `docs/adr/` | Decisiones de diseño numeradas (ADR, fuente Markdown) |
+| `docs/qa-playtest.md` | QA: checklist manual, reportes del equipo y verificación vigente |
+| `docs/index.html`, `docs/adr/*.html`, `docs/gdd.html`, `docs/qa.html`, `docs/roadmap.html`, `docs/changelogs/`, `docs/releases.html`, `docs/search.html` | HTML generado y versionado de la web de documentación |
+| `docs/assets/` | CSS, JS (nav, releases en vivo, buscador), logo SVG e índice de búsqueda generado |
+| `tools/build_docs.py` | Generador/validador estático de la web (solo Python estándar) |
+| `.github/workflows/docs-pages.yml` | CI que valida la web con `--check` en PRs y pushes |
 
 ## Comandos
 
@@ -56,6 +64,12 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 
 # Exportar APK Android (requiere SDK y JDK configurados)
 & $godot --headless --path $proj --export-debug "Android" "build/android/LosCuatroReinos-debug.apk"
+
+# Regenerar la web de documentación en docs/
+python tools/build_docs.py
+
+# Validar HTML generado, versión y enlaces internos (CI)
+python tools/build_docs.py --check
 ```
 
 ## Reglas críticas
@@ -67,6 +81,7 @@ $proj  = 'D:\Godot\LosCuatroReinos'
 5. **Online autoritativo**: el anfitrión valida todo. Un cliente solo puede ordenar sus propias unidades y solo cuando la unidad activa es suya. El snapshot incluye ronda, unidad activa, cola de turnos, `INIC`, puntos de movimiento y estado de acción. Cualquier campo nuevo debe viajar en `to_snapshot()`/`apply_snapshot()`.
 6. **Identidad Dark Gothic**: la UI, el tablero y los assets deben seguir la paleta de piedra oscura, oro viejo y carmesí; sin cian, rejilla tecnológica ni estética sci-fi. La interfaz usa la fuente del sistema por defecto (`SystemFont`); los archivos OFL de `assets/fonts/` se conservan sin uso activo.
 6b. **Reglas de combate**: todas las distancias y el movimiento usan Chebyshev (8 direcciones, diagonal cuesta 1); el Arquero tiene alcance 1–3. En aventura, `ATACAR` es objetivo manual: muestra todas las casillas dentro del alcance y permite golpear enemigos, aliados (fuego amistoso) o casillas vacías. PVP clásico mantiene objetivos enemigos. La IA usa pathfinding BFS alrededor de obstáculos.
+6c. **Documentación y web**: la web pública es https://enddox.github.io/los-cuatro-reinos/ y se publica con GitHub Pages desde `main` / `docs`. Las fuentes son Markdown versionado (`docs/GDD.md`, `docs/adr/*.md`, `docs/qa-playtest.md`, `todo.md`, `changelogs/game/*.md`); el HTML de `docs/` es generado y no se edita a mano: se cambia el Markdown, se ejecuta `python tools/build_docs.py` y se commitea junto con las fuentes en un PR. `python tools/build_docs.py --check` debe pasar en cada PR que toque docs, changelogs, `todo.md`, `README.md`, `project.godot` o el generador. Si cambia el comportamiento del juego, actualizar el GDD, QA y las decisiones que correspondan; una decisión nueva se registra como ADR en `docs/adr/` y se enlaza desde el GDD. No agregar dependencias externas al generador (solo Python estándar). El archivo `docs/.nojekyll` debe permanecer en `docs/`.
 7. **Diseño aplazado**: no implementar el Game Master ni el reclutamiento en batalla sin que el usuario lo pida; mantener las notas en `todo.md`. El Mercenario sigue reservado para fuera de combate.
 8. **Git primero**: antes de editar, revisar `git status` y respetar trabajo local. Para revertir, comparar o integrar, usar git; no reescribir archivos a ciegas.
 9. **Prosa**: changelogs, notas de release y README se redactan con `@humanizer` (claros, sin relleno ni frases de marketing).
