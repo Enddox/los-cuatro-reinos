@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0005: Fuente del sistema por defecto en toda la interfaz · Los Cuatro Reinos</title>
+<meta name="description" content="La interfaz usaba fuentes góticas (Pirata One, Grenze Gotisch y Crimson Text) que daban identidad pero reducían la legibilidad de números, descripciones y textos pequeños en el HUD y en…">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0005-fuente-del-sistema.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.4.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.4.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.4.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0005 · Decisión de diseño</p>
+    <h1>ADR-0005: Fuente del sistema por defecto en toda la interfaz</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0005-fuente-del-sistema.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-24</li><li>Estado: Aceptada</li><li>Versión: 0.3.1 (issue #10)</li><li>Relacionado: <a href="../gdd.html#dirección-de-arte-y-audio">GDD</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>La interfaz usaba fuentes góticas (Pirata One, Grenze Gotisch y Crimson Text) que daban identidad pero reducían la legibilidad de números, descripciones y textos pequeños en el HUD y en las pantallas de ajustes y actualización. Se quería mantener la identidad visual sin depender de fuentes decorativas para leer reglas.</p>
+<h2 id="decisión">Decisión</h2>
+<ul><li><code>GameStyle.title_font()</code>, <code>heading_font()</code> y <code>body_font()</code> usan <code>SystemFont</code> con una lista de fuentes del sistema (<code>Segoe UI</code>, <code>Roboto</code>, <code>Noto Sans</code>, <code>Arial</code>, <code>DejaVu Sans</code>, <code>sans-serif</code>) y pesos del sistema.</li><li>Toda la interfaz usa esa fuente: títulos, botones, banner de turno, HUD, registro, pausa, panel de actualización, ajustes y texto flotante del tablero.</li><li>Los archivos OFL de <code>assets/fonts/</code> se conservan como referencia histórica, sin uso activo, y quedan excluidos de las exportaciones (<code>exclude_filter</code>).</li></ul>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Mantener las fuentes góticas y solo agrandar textos:</strong> no resolvía la legibilidad en pantallas pequeñas ni en Android.</li><li><strong>Eliminar los archivos OFL del repositorio:</strong> se prefirió conservarlos por licencia y como referencia para una posible opción tipográfica futura.</li><li><strong>Incluir una fuente propia en el paquete:</strong> añadía peso y no era necesaria usando la fuente del sistema.</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li>La interfaz es legible en Windows y Android sin cargar fuentes externas.</li><li>La estética Dark Gothic se sostiene con paleta, texturas 9-patch, marcos, ribbon y motivos góticos.</li><li>El tamaño del paquete no aumenta por fuentes.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0005-fuente-del-sistema.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0005-fuente-del-sistema.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.4.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

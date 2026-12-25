@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0003: Pausa, espera y continuar sin jugador ante desconexiones · Los Cuatro Reinos</title>
+<meta name="description" content="Si un cliente se desconectaba durante un combate en línea, la partida podía quedar trabada en su turno o seguir con unidades que ya no tenían jugador. El anfitrión necesitaba decidir qué…">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0003-gestion-de-desconexiones.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.4.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.4.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.4.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0003 · Decisión de diseño</p>
+    <h1>ADR-0003: Pausa, espera y continuar sin jugador ante desconexiones</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0003-gestion-de-desconexiones.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-24</li><li>Estado: Aceptada</li><li>Versión: 0.2.0 (issue #3)</li><li>Relacionado: <a href="../gdd.html#en-línea-y-desconexiones">GDD</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>Si un cliente se desconectaba durante un combate en línea, la partida podía quedar trabada en su turno o seguir con unidades que ya no tenían jugador. El anfitrión necesitaba decidir qué hacer sin perder el estado de la partida.</p>
+<h2 id="decisión">Decisión</h2>
+<ul><li>Al detectar la desconexión de un cliente durante el combate, la partida se pausa: se detienen turnos, timers de la IA y la entrada, y el estado queda congelado y visible.</li><li>El anfitrión elige entre <code>SEGUIR ESPERANDO</code> (la pausa continúa y puede decidir más tarde) y <code>CONTINUAR SIN EL JUGADOR</code>.</li><li><code>CONTINUAR SIN EL JUGADOR</code> retira inmediatamente todos los héroes e invocaciones del jugador del tablero, de la lista de unidades y de la cola de turnos.</li><li>El cliente puede volver a <code>UNIRSE</code> mientras el anfitrión espera: al reconectarse con la misma IP y puerto recupera su lugar y la partida se reanuda automáticamente.</li><li>Mientras la partida está en pausa nadie puede actuar.</li><li>La reconexión cubre la misma sesión del cliente; reconectar tras cerrar y reabrir la app queda pendiente.</li></ul>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Expulsar al jugador automáticamente:</strong> rápida, pero impedía esperar una reconexión breve y sorprendía al anfitrión.</li><li><strong>Dejar la partida corriendo sin el cliente:</strong> podía consumir turnos de unidades sin jugador o romper la cola.</li><li><strong>Retirar solo el héroe y dejar sus invocaciones:</strong> se descartó; las invocaciones son unidades propias del jugador y quedaban inactivas.</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li>Existe una pantalla de pausa específica y dos botones de decisión para el anfitrión.</li><li>La retirada de unidades está cubierta por <code>tests/test_disconnect.gd</code> + <code>net_reconnect_client.gd</code> (42 + 14 comprobaciones).</li><li>El guardado de partida y la reconexión tras reiniciar la app siguen en el roadmap.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0003-gestion-de-desconexiones.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0003-gestion-de-desconexiones.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.4.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

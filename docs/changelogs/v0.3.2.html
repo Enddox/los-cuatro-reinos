@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog v0.3.2 · Los Cuatro Reinos</title>
+<meta name="description" content="El menú principal muestra la versión instalada bajo el subtítulo: VERSIÓN ACTUAL · vX.Y.Z.">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/changelogs/v0.3.2.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.4.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html" aria-current="page"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.4.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.4.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">Changelog · v0.3.2</p>
+    <h1>Changelog v0.3.2</h1>
+    <p class="page-sub">Fuente: <code>changelogs/game/v0.3.2.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <article class="prose">
+<ul><li>Fecha: 2026-12-24</li><li>Componente: juego (Windows x64 / Android arm64)</li><li>Versión: 0.3.2</li><li>Rama: <code>feat/menu-version-aviso-actualizacion</code></li><li>Issue: #13</li><li>Release: https://github.com/Enddox/los-cuatro-reinos/releases/tag/v0.3.2</li></ul>
+<h2 id="versión-visible-y-aviso-automático-de-actualización-en-el-menú">Versión visible y aviso automático de actualización en el menú</h2>
+<ul><li>El menú principal muestra la versión instalada bajo el subtítulo: <code>VERSIÓN ACTUAL · vX.Y.Z</code>.</li><li>Al entrar al menú (inicio del juego o vuelta al menú) se comprueba la última release de GitHub en segundo plano, sin abrir el panel ni bloquear la interfaz.</li><li>Si hay una actualización disponible, el botón <code>ACTUALIZAR</code> cambia al estilo primario, pulsa con un brillo dorado, muestra <code>ACTUALIZAR · vX.Y.Z</code> y aparece el aviso <code>ACTUALIZACIÓN DISPONIBLE · vX.Y.Z</code>.</li><li>Si ya está al día o falla la comprobación silenciosa, el botón vuelve al estado normal <code>ACTUALIZAR</code> sin mostrar errores.</li><li>Pulsar el botón resaltado abre el panel de actualización y ejecuta el flujo existente (descarga con progreso, SHA-256 e instalación).</li><li>En modo headless la comprobación automática arranca desactivada para no depender de la red; las pruebas la activan contra el servidor local simulado.</li><li>Versión 0.3.2 (Android <code>versionCode=6</code>).</li></ul>
+<h3 id="verificación">Verificación</h3>
+<ul><li><code>tests/test_tactics.gd</code>: 810 comprobaciones, 0 fallos.</li><li><code>tests/test_update.gd</code> + <code>tests/update_fixture_server.py</code>: 73 comprobaciones, 0 fallos, incluida la comprobación automática al entrar al menú y el resaltado del botón.</li><li><code>tests/test_multiplayer.gd</code> + <code>tests/net_client.gd</code>: 36 + 52 comprobaciones, 0 fallos.</li><li><code>tests/test_disconnect.gd</code> + <code>tests/net_reconnect_client.gd</code>: 42 + 14 comprobaciones, 0 fallos.</li><li><code>--check-only</code> correcto en todos los scripts.</li><li>Revisión visual en ventana real del menú con versión visible y del botón <code>ACTUALIZAR</code> resaltado.</li><li>APK exportado con <code>versionName 0.3.2</code>, <code>versionCode 6</code>, <code>REQUEST_INSTALL_PACKAGES</code>, <code>arm64-v8a</code> y firma debug.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/changelogs/game/v0.3.2.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/changelogs/game/v0.3.2.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.4.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

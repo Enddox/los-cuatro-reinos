@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0002: Turnos individuales por iniciativa · Los Cuatro Reinos</title>
+<meta name="description" content="La primera demo alternaba turnos por equipo. Eso hacía que un bando entero actuara seguido y que las unidades lentas o rápidas no se distinguieran en el orden de juego. Se quería que…">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0002-iniciativa-por-unidad.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.4.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.4.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.4.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0002 · Decisión de diseño</p>
+    <h1>ADR-0002: Turnos individuales por iniciativa</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0002-iniciativa-por-unidad.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-24</li><li>Estado: Aceptada</li><li>Versión: 0.1.1</li><li>Relacionado: <a href="../gdd.html#turnos-e-iniciativa">GDD</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>La primera demo alternaba turnos por equipo. Eso hacía que un bando entero actuara seguido y que las unidades lentas o rápidas no se distinguieran en el orden de juego. Se quería que héroes, enemigos, compañero IA e invocaciones actuaran según su propia iniciativa, también en partidas en línea de tres o cuatro jugadores.</p>
+<h2 id="decisión">Decisión</h2>
+<ul><li>Cada unidad tiene una estadística <code>INIC</code> y actúa en un turno individual.</li><li>Al empezar cada ronda la cola se ordena por <code>INIC</code> descendente. Los empates favorecen al bando azul (héroes) y después al id de unidad.</li><li>Terminar una unidad avanza exactamente a la siguiente unidad viva de la cola; nunca a todo el equipo.</li><li>Las unidades de la IA resuelven su turno automáticamente con una pausa.</li><li>Las invocaciones se insertan en la cola con su propia <code>INIC</code> y actúan en un turno separado, nunca dentro del turno de quien las invoca.</li><li>El snapshot en línea incluye ronda, unidad activa, cola de turnos y <code>INIC</code>.</li><li>La Prueba local PVP clásica queda fuera: mantiene turnos por equipo.</li></ul>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Turnos por equipo en toda la aventura:</strong> más simple, pero impedía que cada héroe en línea tuviera su propio turno y eliminaba el valor de <code>INIC</code>.</li><li><strong>Iniciativa aleatoria con dados en cada ronda:</strong> se dejó como idea futura en <code>todo.md</code>; la demo usa valores fijos y deterministas para facilitar pruebas y sincronización.</li><li><strong>Que las invocaciones actúen en el mismo turno del invocador:</strong> habría permitido doble acción inmediata; se prefirió un turno propio.</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li>La aventura y el PvP tienen flujos de turno distintos y documentados por separado.</li><li>Cada héroe en línea recibe su propio turno según su <code>INIC</code>.</li><li>Cualquier campo nuevo del estado de turno debe viajar en <code>to_snapshot()</code> y <code>apply_snapshot()</code>.</li><li>La iniciativa con tiradas, desempates configurables o retrasar turno queda pendiente en el roadmap.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0002-iniciativa-por-unidad.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0002-iniciativa-por-unidad.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.4.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

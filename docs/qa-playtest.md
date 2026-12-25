@@ -1,0 +1,83 @@
+# QA y playtest de la demo
+
+Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.4.0**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
+
+## Cómo reportar un bug
+
+1. Busca primero en [issues](https://github.com/Enddox/los-cuatro-reinos/issues) si ya existe uno igual.
+2. Abre un issue con etiqueta `bug` (o `enhancement` para mejoras, `documentation` para documentación).
+3. Incluye:
+   - versión instalada (aparece en el menú: `VERSIÓN ACTUAL · vX.Y.Z`) y plataforma (Windows o Android);
+   - modo de juego (aventura local, online, PVP clásico) y número de jugadores;
+   - pasos para reproducir y qué esperabas frente a qué ocurrió;
+   - si es un mapa procedural, la semilla que sale en el registro (`Campo procedural · semilla N`);
+   - captura o video si ayuda a ver el problema.
+4. No pegues IPs públicas, tokens ni datos personales en issues o capturas.
+
+## Estado de reportes del equipo
+
+| Reporte | Versión donde se observó | Síntoma | Estado | Seguimiento |
+|---|---|---|---|---|
+| Aliado/IA atascado | Anterior a v0.4.0 | La IA y el compañero podían quedarse esperando detrás de rocas, agua o unidades; el Arquero tenía punto ciego adyacente | Corregido en v0.4.0 (issue #15, PR #16) | Pendiente de confirmar con la partida o semilla concreta de Danilo; si reaparece, abrir issue con esa semilla |
+| Notas de release con texto redundante | v0.1.0–v0.4.0 | Las notas repetían features pasadas y frases de «sin cambios» | Corregido en las notas publicadas (issue #17, PR #18) | Regla escrita en `AGENTS.md` y ADR-0008 |
+
+Los reportes nuevos se añaden a esta tabla cuando se confirmen y se enlazan con su issue.
+
+## Checklist de prueba manual (v0.4.0)
+
+Las casillas se marcan solo cuando se prueban en la versión publicada. Las pruebas automatizadas cubren la lógica; esta lista cubre lo que requiere ojos, ratón o un dispositivo real.
+
+### Reglas y combate
+
+- [ ] Movimiento en 8 direcciones: una diagonal cuesta 1 punto igual que un paso recto.
+- [ ] Con 4 MOV se puede mover 2, atacar y seguir moviendo con los 2 puntos restantes.
+- [ ] El Arquero puede disparar a un enemigo adyacente y a uno a distancia 3; `Disparo certero` llega a 3 casillas.
+- [ ] `ATACAR` en aventura resalta todas las casillas rojas dentro del alcance, estén ocupadas o vacías.
+- [ ] Atacar una casilla vacía gasta la acción, muestra «FALLO» y no daña a nadie.
+- [ ] Atacar a un aliado aplica daño normal, sale en el registro y puede provocar la derrota si cae el último héroe.
+- [ ] `Segundo aliento` cura 6 PV y no está disponible a PV completo; `Invocar Espíritu` coloca el Espíritu en una casilla adyacente libre (máx. 2) y actúa en un turno posterior.
+- [ ] La IA enemiga y el compañero rodean rocas o agua en lugar de quedarse esperando; el Arquero no se traba con enemigos pegados.
+- [ ] Victoria al caer todos los enemigos y derrota al caer todos los héroes (las invocaciones no cuentan como héroes).
+- [ ] PVP clásico: turnos por equipo, sin menú de acciones, sin puntos gastables ni iniciativa; cada unidad se mueve una vez y ataca una vez; `FIN TURNO`/`E` pasa el turno.
+
+### En línea y desconexiones
+
+- [ ] Dos jugadores en LAN: crear partida, unirse por IP local, elegir raza y clase, iniciar y jugar hasta el final.
+- [ ] Partida con 3 o 4 jugadores: cada héroe recibe su turno según su iniciativa y no puede ordenar unidades ajenas.
+- [ ] Anfitrión solo: se añade un compañero IA (Elfo Arquero) y la partida es 2v2.
+- [ ] Desconexión de un cliente en combate: se pausa la partida; `SEGUIR ESPERANDO` mantiene la pausa y `CONTINUAR SIN EL JUGADOR` retira sus unidades.
+- [ ] Reconexión del cliente con la misma IP y puerto durante la pausa: recupera su lugar y la partida sigue.
+- [ ] Por Internet con reenvío del puerto UDP 7777 o VPN: la conexión funciona y el anfitrión recibe el aviso del firewall.
+- [ ] Cierre o salida del anfitrión: los clientes vuelven al menú con aviso.
+
+### Plataformas, UI y actualización
+
+- [ ] Windows x64: descomprimir el ZIP de la release, abrir `LosCuatroReinos.exe` y jugar una aventura local completa.
+- [ ] Android arm64: instalar el APK, jugar en horizontal con controles táctiles y confirmar que se ve legible.
+- [ ] Menú: `VERSIÓN ACTUAL · v0.4.0` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
+- [ ] Actualización desde v0.3.2 a v0.4.0 con el botón `ACTUALIZAR` (Windows y Android).
+- [ ] Ajustes: cambios de audio, vídeo, sacudida/destellos y reasignación de teclas; se guardan al reabrir el juego y `RESTABLECER` los devuelve a fábrica.
+- [ ] Fuente del sistema legible en títulos, HUD, registro y ajustes; identidad Dark Gothic sin cian ni rejilla.
+- [ ] `GIRAR`/`F`, `M`, `F11`, `N`/`REINICIAR`, pausa con `Esc`.
+
+## Verificación automatizada vigente
+
+Ejecutada el 2026-12-24 sobre la v0.4.0:
+
+| Suite | Resultado |
+|---|---|
+| `tests/test_tactics.gd` | 870 comprobaciones, 0 fallos |
+| `tests/test_update.gd` + `tests/update_fixture_server.py` | 73 comprobaciones, 0 fallos |
+| `tests/test_multiplayer.gd` + `tests/net_client.gd` | 36 + 52 comprobaciones, 0 fallos |
+| `tests/test_disconnect.gd` + `tests/net_reconnect_client.gd` | 42 + 14 comprobaciones, 0 fallos |
+| `--check-only` en scripts | Correcto en todos los scripts |
+
+Además se comprobó la release v0.4.0 contra la API real de GitHub: `UpdateService` detecta la versión 0.4.0 desde 0.3.2 con SHA-256 válido y descargas `HTTP 200`.
+
+## Pendiente de prueba manual
+
+- Partidas en línea entre dos equipos físicos en LAN e Internet (con reenvío de puerto UDP).
+- Partida en línea de 3 o 4 personas reales y decisiones de pausa con varios desconectados.
+- Partidas completas de PVP y aventura con ratón y teclado, escuchando música y efectos.
+- Valorar equilibrio de razas/clases, iniciativa, dificultad de la IA y escalado en pantalla completa.
+- Confirmar el arreglo de la IA con la semilla o partida reportada por Danilo.

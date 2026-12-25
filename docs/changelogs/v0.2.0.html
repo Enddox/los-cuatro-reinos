@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog v0.2.0 · Los Cuatro Reinos</title>
+<meta name="description" content="Cuando un cliente se desconecta en una aventura en línea, la partida se pausa de inmediato: se detienen los turnos, los timers de la IA y la entrada, y el estado queda congelado y visible.">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/changelogs/v0.2.0.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.4.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html" aria-current="page"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.4.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.4.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">Changelog · v0.2.0</p>
+    <h1>Changelog v0.2.0</h1>
+    <p class="page-sub">Fuente: <code>changelogs/game/v0.2.0.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <article class="prose">
+<ul><li>Fecha: 2026-12-24</li><li>Componente: juego (Windows x64 / Android arm64)</li><li>Versión: 0.2.0</li><li>Rama: <code>feat/gestion-desconexiones</code></li><li>Issue: #3</li><li>Release: https://github.com/Enddox/los-cuatro-reinos/releases/tag/v0.2.0</li></ul>
+<h2 id="gestión-de-desconexiones-durante-el-combate">Gestión de desconexiones durante el combate</h2>
+<ul><li>Cuando un cliente se desconecta en una aventura en línea, la partida se pausa de inmediato: se detienen los turnos, los timers de la IA y la entrada, y el estado queda congelado y visible.</li><li>El anfitrión recibe <code>SEGUIR ESPERANDO</code> y <code>CONTINUAR SIN EL JUGADOR</code>. <code>SEGUIR ESPERANDO</code> mantiene la pausa y deja disponible la decisión de continuar más tarde; todos los clientes ven la pantalla de pausa con el nombre del jugador desconectado.</li><li>Si el jugador vuelve a pulsar <code>UNIRSE</code> mientras el anfitrión espera, el servidor lo reconoce con su token de sesión, recupera su lugar original y el combate se reanuda automáticamente con sus unidades y el turno activo intactos.</li><li><code>CONTINUAR SIN EL JUGADOR</code> retira de inmediato del campo y de la cola de iniciativa todas las unidades controladas por el jugador desconectado, incluidas sus invocaciones. Si la unidad activa era suya, el turno avanza a la siguiente unidad superviviente; si no quedan héroes, la aventura termina en derrota.</li><li>El registro anota la desconexión, la reconexión y la retirada de unidades.</li></ul>
+<h3 id="verificación">Verificación</h3>
+<ul><li><code>tests/test_tactics.gd</code>: 802 comprobaciones, 0 fallos.</li><li><code>tests/test_multiplayer.gd</code> + <code>tests/net_client.gd</code>: 36 + 52 comprobaciones, 0 fallos.</li><li><code>tests/test_disconnect.gd</code> + <code>tests/net_reconnect_client.gd</code>: 42 + 14 comprobaciones, 0 fallos, con desconexión ENet real, pausa, espera, reconexión, segunda desconexión y retirada de unidades.</li><li><code>--check-only</code> correcto en los scripts modificados.</li><li>Exportaciones Windows y Android verificadas; APK <code>versionName 0.2.0</code>, <code>versionCode 3</code>, <code>arm64-v8a</code>, firma debug.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/changelogs/game/v0.2.0.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/changelogs/game/v0.2.0.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.4.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

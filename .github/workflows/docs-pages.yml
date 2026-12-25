@@ -1,0 +1,43 @@
+name: Docs site
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "changelogs/**"
+      - "todo.md"
+      - "README.md"
+      - "project.godot"
+      - "tools/build_docs.py"
+      - ".github/workflows/docs-pages.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - "changelogs/**"
+      - "todo.md"
+      - "README.md"
+      - "project.godot"
+      - "tools/build_docs.py"
+      - ".github/workflows/docs-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate static docs build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check generated HTML and internal links
+        run: python tools/build_docs.py --check
