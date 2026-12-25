@@ -1,6 +1,6 @@
 # QA y playtest de la demo
 
-Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.5.2**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
+Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.6.0**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
 
 ## Cómo reportar un bug
 
@@ -25,7 +25,7 @@ Estado de las pruebas manuales, los reportes del equipo y la verificación autom
 
 Los reportes nuevos se añaden a esta tabla cuando se confirmen y se enlazan con su issue.
 
-## Checklist de prueba manual (v0.5.2)
+## Checklist de prueba manual (v0.6.0)
 
 Las casillas se marcan cuando se prueban en la versión publicada; hasta entonces quedan sin marcar. Las pruebas automatizadas cubren la lógica y esta lista cubre lo que pide ojos, ratón o un dispositivo real.
 
@@ -55,6 +55,9 @@ Las casillas se marcan cuando se prueban en la versión publicada; hasta entonce
 ### En línea y desconexiones
 
 - [ ] Dos jugadores en LAN: crear partida, unirse por IP local, elegir raza y clase, iniciar y jugar hasta el final.
+- [ ] `SALAS GUARDADAS`: añadir por código `REINOS-…` y por `IP:puerto`; la lista persiste al cerrar y reabrir el juego; un duplicado actualiza el nombre; `ELIMINAR` quita la sala; `UNIRSE` rellena IP/puerto y conecta.
+- [ ] Anfitrión con UPnP: la sala muestra `CÓDIGO DE SALA`, `UPnP activo` y `COPIAR CÓDIGO` copia el código; otro equipo lo añade y se une sin escribir la IP.
+- [ ] Anfitrión sin UPnP: la sala muestra `UPnP no disponible`, avisa de abrir el puerto UDP y el código usa la IP local (válido en LAN o con el puerto abierto/VPN).
 - [ ] Partida con 3 o 4 jugadores: cada héroe recibe su turno según su iniciativa y no puede ordenar unidades ajenas.
 - [ ] Anfitrión solo: se añade un compañero IA (Elfo Arquero) y la partida es 2v2.
 - [ ] Desconexión de un cliente en combate: se pausa la partida; `SEGUIR ESPERANDO` mantiene la pausa y `CONTINUAR SIN EL JUGADOR` retira sus unidades.
@@ -66,20 +69,20 @@ Las casillas se marcan cuando se prueban en la versión publicada; hasta entonce
 
 - [ ] Windows x64: descomprimir el ZIP de la release, abrir `LosCuatroReinos.exe` y jugar una aventura local completa.
 - [ ] Android arm64: instalar el APK, jugar en horizontal con controles táctiles y confirmar que se ve legible.
-- [ ] Menú: `VERSIÓN ACTUAL · v0.5.2` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
+- [ ] Menú: `VERSIÓN ACTUAL · v0.6.0` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
 - [ ] Al terminar la descarga, el panel sigue abierto con el changelog desplazable y el botón `REINICIAR` (Windows) o `INSTALAR` (Android); el juego no se cierra ni instala hasta pulsarlo.
-- [ ] Actualización desde v0.5.1 a v0.5.2: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
+- [ ] Actualización desde v0.5.2 a v0.6.0: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
 - [ ] Ajustes: cambios de audio, vídeo, sacudida/destellos y reasignación de teclas; se guardan al reabrir el juego y `RESTABLECER` los devuelve a fábrica.
 - [ ] Fuente del sistema legible en títulos, HUD, registro y ajustes; identidad Dark Gothic sin cian ni rejilla.
 - [ ] `GIRAR`/`F`, `M`, `F11`, `N`/`REINICIAR`, pausa con `Esc`.
 
 ## Verificación automatizada vigente
 
-Ejecutada el 2026-12-25 sobre la v0.5.2:
+Ejecutada el 2026-12-25 sobre la v0.6.0:
 
 | Suite | Resultado |
 |---|---|
-| `tests/test_tactics.gd` | 916 comprobaciones, 0 fallos |
+| `tests/test_tactics.gd` | 966 comprobaciones, 0 fallos |
 | `tests/test_update.gd` + `tests/update_fixture_server.py` | 83 comprobaciones, 0 fallos |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | 36 + 52 comprobaciones, 0 fallos |
 | `tests/test_disconnect.gd` + `tests/net_reconnect_client.gd` | 42 + 14 comprobaciones, 0 fallos |
@@ -95,3 +98,4 @@ En cada publicación se comprueba la release contra la API real de GitHub: `Upda
 - Valorar equilibrio de razas/clases, iniciativa, dificultad de la IA y escalado en pantalla completa.
 - Confirmar el arreglo de la IA con la semilla o partida reportada por Danilo.
 - Probar la escaramuza local con bots aliados y enemigos extra en Windows y Android.
+- Probar `SALAS GUARDADAS` y el código `REINOS-…` entre dos equipos en LAN y por Internet; confirmar la apertura automática por UPnP en un router real y el respaldo manual cuando UPnP esté desactivado o haya CGNAT.
