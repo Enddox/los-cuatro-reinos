@@ -13,7 +13,7 @@ En la aventura local con un solo jugador, la demo obligaba a jugar un 2v2 con un
 
 - **Solo local (1 jugador):** por defecto 1 héroe humano contra 1 enemigo, sin compañero IA.
 - **Dos jugadores locales:** mantienen 2v2 por defecto (2 héroes humanos contra 2 enemigos).
-- **Lobby local:** añade dos contadores:
+- **Sala local:** añade dos contadores:
   - `BOTS ALIADOS`: de 0 a `MAX_PLAYERS − jugadores locales` (máximo 4 héroes en total). El Bot 1 en solo usa los selectores de raza/clase de la segunda fila (por defecto Elfo Arquero); los bots adicionales usan plantillas por defecto (Enano Guerrero, Humano Mago). Con 2 jugadores locales, el Bot 1 usa la plantilla Elfo Arquero y el Bot 2 Enano Guerrero.
   - `ENEMIGOS`: de 1 a 6 (`BattlefieldGenerator.MAX_ENEMIES`), independiente del número de héroes.
 - Al alternar `JUGADORES LOCALES`, si los enemigos seguían en el valor por defecto (1 en solo, 2 con dos jugadores), se actualizan al nuevo valor por defecto; si el jugador los personalizó, se respetan. Los bots se recortan si superan el máximo permitido.
@@ -34,4 +34,4 @@ En la aventura local con un solo jugador, la demo obligaba a jugar un 2v2 con un
 - La aventura local en solo empieza en 1v1 y puede escalar hasta 4 héroes contra 6 enemigos desde la sala.
 - La lista de la sala muestra cada héroe y bot con su raza y clase, y el subtítulo y el estado resumen el enfrentamiento (`1v1`, `2v1`, `3v3`, etc.).
 - El registro y el panel de información listan a todos los aliados controlados por la IA.
-- `tests/test_tactics.gd` cubre el generador con 1–6 enemigos, el lobby local 1v1 por defecto, los contadores de bots y enemigos, el reinicio que conserva la configuración y el 2v2 por defecto con dos jugadores locales.
+- `tests/test_tactics.gd` cubre el generador con 1-6 enemigos, la sala local 1v1 por defecto, los contadores de bots y enemigos, el reinicio que conserva la configuración y el 2v2 por defecto con dos jugadores locales.

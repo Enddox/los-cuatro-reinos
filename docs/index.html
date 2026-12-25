@@ -56,7 +56,7 @@
       <span class="badge badge-crimson">Sin versión 1.0</span>
     </div>
     <h1 id="titulo-portada">Los Cuatro Reinos</h1>
-    <p class="tagline">Táctica cooperativa medieval Dark Gothic. Aquí están el diseño vigente, las decisiones tomadas, el estado de QA, el roadmap y cada versión publicada.</p>
+    <p class="tagline">Táctica cooperativa medieval Dark Gothic. Reúne el diseño vigente, las decisiones tomadas, el estado de QA, el roadmap y cada versión publicada.</p>
     <div class="hero-actions">
       <a class="btn btn-primary" href="gdd.html">Leer el GDD</a>
       <a class="btn" href="releases.html">Descargar demo v0.5.0</a>
@@ -87,7 +87,7 @@
     <p>Todo el contenido se edita en Markdown dentro del repositorio y se revisa con el mismo flujo que el código.</p>
   </div>
   <div class="home-grid">
-    <article class="panel card"><div class="card-meta"><span class="badge">GDD</span><span>v0.5.0</span></div><h2><a href="gdd.html">Documento de diseño</a></h2><p>Visión, pilares, bucle de juego, modos, reglas de combate, razas y clases, IA, online, actualización y ajustes.</p><div class="card-links"><a href="gdd.html">Abrir el GDD</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">ADR</span><span>10 decisiones</span></div><h2><a href="adr/index.html">Decisiones de diseño</a></h2><p>Por qué el juego usa Chebyshev, ataque manual, iniciativa por unidad, pausa por desconexión y actualización automática.</p><div class="card-links"><a href="adr/index.html">Ver decisiones</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">QA</span><span>v0.5.0</span></div><h2><a href="qa.html">QA y playtest</a></h2><p>Checklist de prueba manual, reportes del equipo y verificación automatizada vigente.</p><div class="card-links"><a href="qa.html">Ver QA</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">Roadmap</span><span>todo.md</span></div><h2><a href="roadmap.html">Roadmap y pendientes</a></h2><p>Game Master y reclutamiento aplazados, guardado, reconexión tras reiniciar, más habilidades y mapas.</p><div class="card-links"><a href="roadmap.html">Ver roadmap</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">Changelogs</span><span>8 versiones</span></div><h2><a href="changelogs/index.html">Historial de versiones</a></h2><p>Qué cambió en cada versión publicada, sin recaps de versiones anteriores.</p><div class="card-links"><a href="changelogs/index.html">Ver changelogs</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">Releases</span><span>GitHub API</span></div><h2><a href="releases.html">Versiones y descargas</a></h2><p>Listado estático de versiones y listado en vivo desde GitHub Releases con assets, tamaños y SHA-256.</p><div class="card-links"><a href="releases.html">Ver releases</a></div></article>
+    <article class="panel card"><div class="card-meta"><span class="badge">GDD</span><span>v0.5.0</span></div><h2><a href="gdd.html">Documento de diseño</a></h2><p>Visión, pilares, bucle de juego, modos, reglas de combate, razas y clases, IA, online, actualización y ajustes.</p><div class="card-links"><a href="gdd.html">Abrir el GDD</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">ADR</span><span>10 decisiones</span></div><h2><a href="adr/index.html">Decisiones de diseño</a></h2><p>Por qué el juego usa Chebyshev, ataque manual, iniciativa por unidad, pausa por desconexión y actualización automática.</p><div class="card-links"><a href="adr/index.html">Ver decisiones</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">QA</span><span>v0.5.0</span></div><h2><a href="qa.html">QA y playtest</a></h2><p>Checklist de prueba manual, reportes del equipo y verificación automatizada vigente.</p><div class="card-links"><a href="qa.html">Ver QA</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">Roadmap</span><span>todo.md</span></div><h2><a href="roadmap.html">Roadmap y pendientes</a></h2><p>Game Master y reclutamiento aplazados, guardado, reconexión tras reiniciar, más habilidades y mapas.</p><div class="card-links"><a href="roadmap.html">Ver roadmap</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">Changelogs</span><span>8 versiones</span></div><h2><a href="changelogs/index.html">Historial de versiones</a></h2><p>Qué cambió en cada versión publicada, sin resúmenes de versiones anteriores.</p><div class="card-links"><a href="changelogs/index.html">Ver changelogs</a></div></article><article class="panel card"><div class="card-meta"><span class="badge">Releases</span><span>GitHub API</span></div><h2><a href="releases.html">Versiones y descargas</a></h2><p>Listado estático de versiones y listado en vivo desde GitHub Releases con assets, tamaños y SHA-256.</p><div class="card-links"><a href="releases.html">Ver releases</a></div></article>
   </div>
 </section>
 
@@ -97,7 +97,7 @@
     <p>La web no tiene un panel de administración: la fuente de verdad es el repositorio.</p>
   </div>
   <ol class="flow-steps">
-    <li><strong>Issue.</strong> Propón un cambio o reporta un bug en GitHub Issues con contexto y criterios de aceptación.</li>
+    <li><strong>Issue.</strong> Propón un cambio o reporta un error en GitHub Issues con contexto y criterios de aceptación.</li>
     <li><strong>Rama y PR.</strong> Edita <code>docs/GDD.md</code>, <code>docs/adr/</code>, <code>docs/qa-playtest.md</code>, <code>todo.md</code> o <code>changelogs/game/</code> y abre un pull request.</li>
     <li><strong>Validación.</strong> El PR ejecuta <code>python tools/build_docs.py --check</code> para confirmar que el HTML generado está al día y que no hay enlaces internos rotos.</li>
     <li><strong>Publicación.</strong> Al fusionar en <code>main</code>, GitHub Pages publica la carpeta <code>docs/</code> y la versión de releases se consulta en vivo desde la API pública.</li>
@@ -107,7 +107,7 @@
 <section aria-labelledby="versiones-portada">
   <div class="section-head">
     <h2 id="versiones-portada">Versiones publicadas</h2>
-    <p>Cada changelog enlaza con su release en GitHub, donde están los assets y el SHA-256.</p>
+    <p>Cada changelog enlaza con su release en GitHub, donde están los archivos y el SHA-256.</p>
   </div>
   <div class="table-wrap">
     <table>

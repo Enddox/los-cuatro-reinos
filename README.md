@@ -89,7 +89,7 @@ revisan por issue, rama y pull request; ver [Documentación y web del proyecto](
   bloqueados.
 - **Fin del turno automático**: una unidad se termina sola cuando gasta todos sus puntos y su
   acción, o al pulsar `ESPERAR`; la cola de iniciativa avanza sola hasta la siguiente unidad.
-  La Prueba local PVP conserva además su auto-pase clásico por equipo.
+  La Prueba local PVP mantiene su auto-pase clásico por equipo.
 
 ### Razas
 
@@ -131,16 +131,17 @@ para reclutamiento fuera de batalla (ver `todo.md`), no aparece en el campo.
 1. El anfitrión pulsa `CREAR PARTIDA (ANFITRIÓN)`; se abre la sala y se muestra su IP local y
    el puerto (por defecto UDP `7777`).
 2. Los demás escriben la IP y el puerto del anfitrión y pulsan `UNIRSE`.
-3. En la sala cada jugador cicla `RAZA` y `CLASE` con los botones; los cambios se comparten
-   al instante. El anfitrión pulsa `INICIAR AVENTURA` (hasta 4 héroes; con 2 humanos es 2v2,
+3. En la sala cada jugador cicla `RAZA` y `CLASE` con los botones; los cambios se ven al
+   instante. El anfitrión pulsa `INICIAR AVENTURA` (hasta 4 héroes; con 2 humanos es 2v2,
    con 1 humano se añade un compañero IA para el 2v2).
-   En `AVENTURA LOCAL` la sala muestra `JUGADORES LOCALES: 1` (el segundo héroe lo controla
-   la IA) o `2` (dos jugadores en la misma PC) y selectores de raza y clase para ambos héroes.
-4. Para jugar por Internet hay que permitir el puerto UDP elegido en el router/firewall del
+   En `AVENTURA LOCAL` la sala muestra `JUGADORES LOCALES: 1` o `2`, `BOTS ALIADOS`,
+   `ENEMIGOS` y los selectores de raza y clase. La segunda fila configura al Jugador 2 o al
+   Bot 1; en solo, con 0 bots, esa fila queda oculta.
+4. Para jugar por Internet hay que permitir el puerto UDP elegido en el router o firewall del
    anfitrión (reenvío de puerto); en la misma red local basta la IP local que muestra la sala.
 5. Si el anfitrión sale o cierra la partida, los clientes vuelven al menú con un aviso.
 6. **Desconexiones durante el combate**: si un cliente se desconecta, la partida se pausa
-   automáticamente y se detienen los turnos, timers e IA. El anfitrión elige `SEGUIR ESPERANDO`
+   automáticamente y se detienen los turnos, los temporizadores y la IA. El anfitrión elige `SEGUIR ESPERANDO`
    (la partida sigue en pausa y puede volver a decidir más tarde) o `CONTINUAR SIN EL JUGADOR`
    (sus héroes e invocaciones se retiran del campo y de la cola de turnos al instante).
    El cliente puede volver a pulsar `UNIRSE` mientras el anfitrión espera: recupera su lugar y
@@ -167,9 +168,9 @@ El menú principal muestra la versión instalada (`VERSIÓN ACTUAL · vX.Y.Z`) e
   pulsarlo se abre el panel y comienza la actualización.
 - Si ya está al día, o si la comprobación silenciosa falla por red, el botón queda en su
   estado normal `ACTUALIZAR` y no muestra errores molestos.
-- Si hay una versión nueva, descarga el asset de la plataforma con barra de progreso y
-  verifica su SHA-256 antes de instalar. La fuente del hash es el `digest` del asset en la
-  API de GitHub o, como respaldo, las líneas `SHA-256  archivo` de las notas de la release.
+- Si hay una versión nueva, descarga el archivo de la plataforma con barra de progreso y
+  verifica su SHA-256 antes de instalar. El hash sale del `digest` del archivo en la API de
+  GitHub o, como respaldo, de las líneas `SHA-256  archivo` de las notas de la release.
 - **Windows**: descarga el ZIP de la release, lo extrae en `user://updates/staged` y lanza un
   actualizador de PowerShell que espera el cierre del juego, reemplaza
   `LosCuatroReinos.exe`, `.pck` y `LEEME.txt` (con copia de seguridad y restauración si algo
@@ -267,9 +268,9 @@ python tools/build_docs.py --check
 Para cambiar la documentación se abre un issue, se edita el Markdown en una rama, se ejecuta
 `python tools/build_docs.py` y se envía un pull request; no se edita el HTML generado a mano.
 `.github/workflows/docs-pages.yml` ejecuta `--check` en PRs y pushes, y GitHub Pages publica
-`docs/` (con `.nojekyll`) al fusionar en `main`. La página de versiones combina un listado
-estático de los changelogs con un listado en vivo de GitHub Releases y muestra el listado
-estático si la API no responde. El buscador es del lado del cliente sobre
+`docs/` (con `.nojekyll` y `.gdignore`) al fusionar en `main`. La página de versiones combina
+un listado estático de los changelogs con un listado en vivo de GitHub Releases y muestra el
+listado estático si la API no responde. El buscador funciona en el navegador con
 `docs/assets/search-index.json`.
 
 ## Estructura
@@ -283,13 +284,13 @@ estático si la API no responde. El buscador es del lado del cliente sobre
   estadísticas (incluida `INIC`).
 - `scripts/battlefield_generator.gd`: generador procedural determinista con conectividad BFS y cantidad explícita de enemigos (1–6).
 - `scripts/adventure_game.gd`: reglas de aventura (`AdventureGame extends TacticsGame`):
-  héroes (jugadores y compañero IA), enemigos, orden de turnos por iniciativa, inserción de
+  héroes (jugadores y bots aliados IA), enemigos, orden de turnos por iniciativa, inserción de
   invocaciones en la cola, puntos de movimiento gastables, ataque manual a cualquier casilla
   dentro del alcance (enemigo, aliado o vacía), habilidades de clase, victoria/derrota y
   snapshot/apply_snapshot con unidad activa, cola e iniciativa.
 - `scripts/enemy_ai.gd`: IA enemiga/aliada simple con distancia Chebyshev y pathfinding BFS
   alrededor de obstáculos.
-- `scripts/online_session.gd`: sesión ENet host/cliente con RPC de lobby, intenciones y snapshots.
+- `scripts/online_session.gd`: sesión ENet anfitrión/cliente con RPC de sala, intenciones y snapshots.
 - `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
 - `scripts/board_view.gd`: diorama isométrico 2:1 Dark Gothic (ventanas lancetadas de fondo,
   sillería con arcos ciegos, cementerio, adoquines, foso, monolitos), resaltados de movimiento,
@@ -316,7 +317,7 @@ estático si la API no responde. El buscador es del lado del cliente sobre
 - `tools/generate_audio.py`: generador local del tema y los SFX con Python estándar.
 - `docs/art-direction-brief.md` y `assets/asset-manifest.json`: dirección de arte y procedencia de assets.
 - `docs/GDD.md`: Game Design Document vigente de la demo.
-- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0009).
+- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0010).
 - `docs/qa-playtest.md`: checklist de prueba manual, reportes del equipo y verificación vigente.
 - `docs/index.html`, `docs/gdd.html`, `docs/adr/`, `docs/changelogs/`, `docs/releases.html`, `docs/search.html`, `docs/assets/`: web estática generada para GitHub Pages.
 - `tools/build_docs.py`: generador y validador de la web de documentación (solo biblioteca estándar).
@@ -335,7 +336,7 @@ estático si la API no responde. El buscador es del lado del cliente sobre
 - **UI**: paneles y botones con skin 9-patch de piedra, oro y remaches; botón primario carmesí; resaltados de movimiento azul estandarte, ataque carmesí y selección dorada; banner de turno sobre ribbon oscuro con puntas de golondrina.
 - **Reinos**: Azul es el Reino del Alba y Rojo el Reino del Ocaso en la Prueba local PVP; en aventura los bandos son Héroes (azul) y Enemigos (rojo).
 - **Audio**: tema de 16 compases a 100 BPM con flauta, laúd, bajo y percusión; efectos para seleccionar, mover, disparar, golpear, derrota, cambio de turno y victoria. La música se reproduce en bucle, baja al pausar y se puede silenciar con `M`.
-- **Feedback**: las unidades saltan al moverse; los ataques muestran daño flotante sobre la barra de vida, partículas doradas/carmesí, destello en la casilla, flash en la unidad y sacudida corta del tablero.
+- **Feedback**: las unidades saltan al moverse; los ataques muestran daño flotante sobre la barra de vida, partículas doradas o carmesí, destello en la casilla y en la unidad, y sacudida corta del tablero.
 - **Arte**: regenerar sprites con `python tools/generate_unit_sprites.py`; regenerar la skin gótica con `python tools/generate_gothic_ui.py`; regenerar audio con `python tools/generate_audio.py`.
 
 ## Ajustes
@@ -353,12 +354,12 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 907 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con lobby de bots aliados y enemigos extra, reinicio que conserva la configuración, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
-- `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (36 + 52 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
+- `test_tactics.gd`: 907 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con sala de bots aliados y enemigos extra, reinicio que conserva la configuración, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, sala local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
+- `test_multiplayer.gd` + `net_client.gd`: integración en línea anfitrión + cliente headless (36 + 52 comprobaciones, 0 fallos): sala, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `test_update.gd` + `update_fixture_server.py`: 73 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual del botón `ACTUALIZAR` con servidor local simulado.
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
-- `python tools/build_docs.py --check`: 24 páginas HTML, 9 ADR y 7 changelogs generados, versión 0.4.0 y 0 enlaces internos rotos.
+- `python tools/build_docs.py --check`: 26 páginas HTML, 10 ADR y 8 changelogs generados, versión 0.5.0 y 0 enlaces internos rotos.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
 - Revisión visual en ventana real del menú con `ACTUALIZAR`, panel de actualización, sala de espera, aventura local, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
 

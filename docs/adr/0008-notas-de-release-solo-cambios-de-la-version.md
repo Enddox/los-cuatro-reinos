@@ -26,4 +26,4 @@ Las notas de release habían acumulado texto de versiones anteriores: frases com
 ## Consecuencias
 
 - Las releases publicadas v0.1.0 a v0.4.0 se editaron para quitar el texto redundante y conservar sus descargas y hashes.
-- La regla quedó escrita en `AGENTS.md` y en la plantilla de notas de la web.
+- La regla quedó escrita en `AGENTS.md` y en el flujo de publicación de la web.

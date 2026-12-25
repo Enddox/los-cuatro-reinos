@@ -7,7 +7,7 @@ Aquí se guarda un archivo por versión publicada de Los Cuatro Reinos.
 - `game/`: juego de escritorio/Android. La versión vive en `export_presets.cfg` (`version/name` y `version/code`) y se publica con el tag `vX.Y.Z`.
 - Al cerrar un cambio publicado, subir la versión, crear `changelogs/game/vX.Y.Z.md` con fecha, componente, versión, cambios y verificación, y sumarlo a la tabla de versiones publicadas.
 - Nunca se reemplaza un release ya publicado: una corrección se publica como versión nueva.
-- Los textos de los changelogs y README se escriben con `@humanizer`. Un changelog solo menciona lo que cambió.
+- Todo texto de changelogs, README, documentación y notas de release se redacta y revisa con `@humanizer`. Un changelog solo menciona lo que cambió.
 
 ## Versiones publicadas
 

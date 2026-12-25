@@ -30,4 +30,4 @@ Cualquier cambio de aventura no debe alterar este contrato sin una decisión exp
 ## Consecuencias
 
 - Las pruebas de PVP clásico y de aventura se mantienen por separado en `tests/test_tactics.gd`.
-- Las mejoras de aventura (habilidades, iniciativa, ataque manual) no entran al PVP sin pedirlo.
+- Las mejoras de aventura (habilidades, iniciativa, ataque manual) no pasan al PVP sin pedido explícito.

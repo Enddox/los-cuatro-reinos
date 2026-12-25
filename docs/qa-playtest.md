@@ -18,14 +18,14 @@ Estado de las pruebas manuales, los reportes del equipo y la verificación autom
 
 | Reporte | Versión donde se observó | Síntoma | Estado | Seguimiento |
 |---|---|---|---|---|
-| Aliado/IA atascado | Anterior a v0.4.0 | La IA y el compañero podían quedarse esperando detrás de rocas, agua o unidades; el Arquero tenía punto ciego adyacente | Corregido en v0.4.0 (issue #15, PR #16) | Pendiente de confirmar con la partida o semilla concreta de Danilo; si reaparece, abrir issue con esa semilla |
-| Notas de release con texto redundante | v0.1.0–v0.4.0 | Las notas repetían features pasadas y frases de «sin cambios» | Corregido en las notas publicadas (issue #17, PR #18) | Regla escrita en `AGENTS.md` y ADR-0008 |
+| Aliado/IA atascado | Anterior a v0.4.0 | La IA y el compañero podían quedarse esperando detrás de rocas, agua o unidades; el Arquero tenía un punto ciego en casillas adyacentes | Corregido en v0.4.0 (issue #15, PR #16) | Pendiente de confirmar con la partida o semilla concreta de Danilo; si reaparece, abrir issue con esa semilla |
+| Notas de release con texto redundante | v0.1.0–v0.4.0 | Las notas repetían funcionalidades de versiones anteriores y frases de «sin cambios» | Corregido en las notas publicadas (issue #17, PR #18) | Regla escrita en `AGENTS.md` y ADR-0008 |
 
 Los reportes nuevos se añaden a esta tabla cuando se confirmen y se enlazan con su issue.
 
 ## Checklist de prueba manual (v0.5.0)
 
-Las casillas se marcan solo cuando se prueban en la versión publicada. Las pruebas automatizadas cubren la lógica; esta lista cubre lo que requiere ojos, ratón o un dispositivo real.
+Las casillas se marcan cuando se prueban en la versión publicada; hasta entonces quedan sin marcar. Las pruebas automatizadas cubren la lógica y esta lista cubre lo que pide ojos, ratón o un dispositivo real.
 
 ### Reglas y combate
 
@@ -36,7 +36,7 @@ Las casillas se marcan solo cuando se prueban en la versión publicada. Las prue
 - [ ] Atacar una casilla vacía gasta la acción, muestra «FALLO» y no daña a nadie.
 - [ ] Atacar a un aliado aplica daño normal, sale en el registro y puede provocar la derrota si cae el último héroe.
 - [ ] `Segundo aliento` cura 6 PV y no está disponible a PV completo; `Invocar Espíritu` coloca el Espíritu en una casilla adyacente libre (máx. 2) y actúa en un turno posterior.
-- [ ] La IA enemiga y el compañero rodean rocas o agua en lugar de quedarse esperando; el Arquero no se traba con enemigos pegados.
+- [ ] La IA enemiga y los aliados IA rodean rocas o agua en lugar de quedarse esperando; el Arquero no se traba con enemigos pegados.
 - [ ] Victoria al caer todos los enemigos y derrota al caer todos los héroes (las invocaciones no cuentan como héroes).
 - [ ] PVP clásico: turnos por equipo, sin menú de acciones, sin puntos gastables ni iniciativa; cada unidad se mueve una vez y ataca una vez; `FIN TURNO`/`E` pasa el turno.
 
@@ -63,8 +63,8 @@ Las casillas se marcan solo cuando se prueban en la versión publicada. Las prue
 
 - [ ] Windows x64: descomprimir el ZIP de la release, abrir `LosCuatroReinos.exe` y jugar una aventura local completa.
 - [ ] Android arm64: instalar el APK, jugar en horizontal con controles táctiles y confirmar que se ve legible.
-- [ ] Menú: `VERSIÓN ACTUAL · v0.4.0` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
-- [ ] Actualización desde v0.3.2 a v0.4.0 con el botón `ACTUALIZAR` (Windows y Android).
+- [ ] Menú: `VERSIÓN ACTUAL · v0.5.0` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
+- [ ] Actualización desde v0.4.0 a v0.5.0 con el botón `ACTUALIZAR` (Windows y Android).
 - [ ] Ajustes: cambios de audio, vídeo, sacudida/destellos y reasignación de teclas; se guardan al reabrir el juego y `RESTABLECER` los devuelve a fábrica.
 - [ ] Fuente del sistema legible en títulos, HUD, registro y ajustes; identidad Dark Gothic sin cian ni rejilla.
 - [ ] `GIRAR`/`F`, `M`, `F11`, `N`/`REINICIAR`, pausa con `Esc`.
@@ -81,7 +81,7 @@ Ejecutada el 2026-12-25 sobre la v0.5.0:
 | `tests/test_disconnect.gd` + `tests/net_reconnect_client.gd` | 42 + 14 comprobaciones, 0 fallos |
 | `--check-only` en scripts | Correcto en todos los scripts |
 
-Además, en cada publicación se comprueba la release contra la API real de GitHub: `UpdateService` detecta la versión nueva con SHA-256 válido y las descargas responden `HTTP 200`.
+En cada publicación se comprueba la release contra la API real de GitHub: `UpdateService` detecta la versión nueva con SHA-256 válido y las descargas responden `HTTP 200`.
 
 ## Pendiente de prueba manual
 

@@ -6,7 +6,7 @@
 
 ## Contexto
 
-Los Cuatro Reinos se publica como demo pública desde v0.1.0 y recibe cambios por versiones de parche o menores. El responsable del proyecto indicó que no debe declararse versión 1.0 ni asumirse que el juego está terminado. Además, el rol de Game Master estilo D&D y el reclutamiento fuera de batalla están aplazados.
+Los Cuatro Reinos se publica como demo pública desde v0.1.0 y recibe cambios por versiones de parche o menores. El responsable del proyecto indicó que no debe declararse versión 1.0 ni asumirse que el juego está terminado. El rol de Game Master estilo D&D y el reclutamiento fuera de batalla siguen aplazados.
 
 ## Decisión
 
