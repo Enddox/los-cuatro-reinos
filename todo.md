@@ -37,3 +37,17 @@ El Game Master queda para el final; falta decidir:
 - Mapas procedurales más grandes o irregulares, niebla y objetivos (escoltar, sobrevivir).
 - Sonidos y animaciones propias para invocación y muerte.
 - Música y ambiente en la sala y durante el turno enemigo.
+
+## Salas guardadas y códigos de sala (aplazado para mucho más adelante)
+
+Se probaron en la v0.6.0 y se retiraron porque la apertura automática del puerto con UPnP
+bloqueaba `CREAR PARTIDA` entre 2 y 5 segundos sin feedback de carga. Queda pendiente para
+más adelante:
+
+- Libreta local de salas guardadas (`user://saved_rooms.json`) con botones UNIRSE y ELIMINAR.
+- Código de sala sin servidor central: `REINOS-XXXX-XXXX-XXXX` con IPv4, puerto y CRC-8;
+  añadir también por `IP:puerto`.
+- Botón COPIAR CÓDIGO en la sala del anfitrión y apertura automática del puerto UDP por UPnP
+  con aviso claro y respaldo manual si falla.
+- Cualquier apertura de puerto o búsqueda de red debe mostrar un indicador de carga y no
+  bloquear la interfaz; si tarda, debe poder cancelarse.

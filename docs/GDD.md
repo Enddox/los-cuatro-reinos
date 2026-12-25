@@ -1,6 +1,6 @@
 # Los Cuatro Reinos — Documento de Diseño (GDD)
 
-**Estado:** demo jugable v0.6.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
+**Estado:** demo jugable v0.5.2 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
 
 Este documento describe el diseño vigente de la demo. Las decisiones de diseño están en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/README.md). La guía para ejecutar, exportar y probar el proyecto está en el [README](../README.md).
 
@@ -10,7 +10,7 @@ Los Cuatro Reinos es un juego táctico medieval por turnos pensado para jugar en
 
 La partida se juega con turnos individuales ordenados por iniciativa. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
 
-Sigue siendo una **demo** (v0.6.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
+Sigue siendo una **demo** (v0.5.2). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
 ## Ficha del proyecto
 
@@ -51,7 +51,7 @@ Menú principal
 - **Sesión:** un encuentro local (1v1 por defecto; opcionalmente con bots aliados y enemigos extra) o en línea. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
 - **Entre sesiones:** no hay guardado persistente todavía. El menú muestra la versión instalada y ofrece actualizar cuando hay una release nueva.
 
-## Estado de la demo (v0.6.0)
+## Estado de la demo (v0.5.2)
 
 | Funcionalidad | Estado | Notas |
 |---|---|---|
@@ -71,8 +71,6 @@ Menú principal
 | Actualización automática y versión visible | Implementado | Windows y Android; verificación SHA-256 |
 | Changelog y reinicio manual al actualizar | Implementado | El panel espera a `REINICIAR` (Windows) o `INSTALAR` (Android) con las novedades visibles |
 | Resaltado de la unidad activa | Implementado | Casilla dorada pulsante y marcador sobre la unidad activa (héroe, bot o enemigo) |
-| Salas guardadas y códigos de sala | Implementado | Lista local en `user://saved_rooms.json`; alta por código `REINOS-…` o `IP:puerto`, unirse y eliminar |
-| Apertura automática del puerto (UPnP) | Implementado | El anfitrión intenta abrir el UDP y usa la IP externa; si falla, avisa y el código usa la IP local |
 | Fuente del sistema en toda la interfaz | Implementado | `SystemFont`; archivos OFL conservados sin uso |
 | Game Master estilo D&D | Aplazado | Pendiente de diseño en el [roadmap](../todo.md) |
 | Reclutamiento fuera de batalla | Aplazado | El Mercenario sigue reservado en datos |
@@ -192,11 +190,7 @@ La IA no usa habilidades de clase actualmente. Cada turno de IA se resuelve con 
 
 ## En línea y desconexiones
 
-- **Transporte:** ENet sobre UDP (puerto 7777 por defecto). El anfitrión crea la partida y comparte un código de sala; los clientes lo añaden en `SALAS GUARDADAS` o escriben la IP y el puerto. Para Internet hace falta abrir o reenviar el puerto UDP (UPnP lo intenta automáticamente) o usar una VPN tipo Radmin, ZeroTier o Tailscale.
-- **Salas guardadas:** el botón `SALAS GUARDADAS` del menú abre la libreta local (`user://saved_rooms.json`, escritura atómica con `.bak`, máximo 30 salas ordenadas por uso reciente). Cada sala guarda nombre, IP, puerto, código y último uso; permite `UNIRSE` y `ELIMINAR`. Se añade pegando un código o `IP:puerto` (puerto 7777 por defecto); las IP/puerto duplicados actualizan la entrada existente. La conexión directa por IP sigue disponible.
-- **Código de sala:** `REINOS-XXXX-XXXX-XXXX` (12 caracteres en Crockford Base32 sin caracteres ambiguos) con IPv4 (4 bytes), puerto (2 bytes) y CRC-8. Se acepta en minúsculas, sin prefijo o con espacios y guiones; un checksum o puerto inválido muestra un error. Solo admite IPv4 y no es secreto: quien tiene el código puede leer la IP y el puerto.
-- **Apertura automática del puerto:** al crear partida, el anfitrión intenta abrir el puerto UDP con la clase `UPNP` de Godot (mapeo con caducidad de 1 hora). Si funciona, usa la IP externa en el código y la sala muestra `UPnP activo`; si falla, muestra `UPnP no disponible`, el código usa la IP local y avisa de abrir el puerto UDP en el router para jugar por Internet. El mapeo se cierra al salir de la sala, volver al menú o cerrar el juego. Decisión en [ADR-0013](adr/0013-salas-guardadas-codigo-y-upnp.md).
-- **Compartir:** la sala de espera del anfitrión muestra el código y el botón `COPIAR CÓDIGO`; los invitados lo añaden en `SALAS GUARDADAS` y pulsan `UNIRSE`.
+- **Transporte:** ENet sobre UDP (puerto 7777 por defecto). El anfitrión crea la partida y comparte su IP; los clientes se unen con IP y puerto. Para Internet hace falta abrir o reenviar el puerto UDP o usar una VPN tipo Radmin, ZeroTier o Tailscale.
 - **Sala:** cada jugador elige raza y clase y los cambios se ven al instante; el anfitrión inicia la aventura.
 - **Autoridad:** el anfitrión es el servidor autoritativo. Valida las intenciones, rechaza acciones de unidades ajenas o fuera de turno y envía un snapshot tras cada acción con ronda, unidad activa, cola de iniciativa, `INIC`, puntos de movimiento y estado de la acción. Cualquier campo nuevo debe viajar en `to_snapshot()` y `apply_snapshot()`.
 - **Desconexiones:** si un cliente pierde la conexión durante el combate, la partida se pausa: se detienen turnos, temporizadores e IA y nadie puede actuar. El anfitrión elige `SEGUIR ESPERANDO` o `CONTINUAR SIN EL JUGADOR` (retira al instante los héroes e invocaciones del jugador del tablero y de la cola). Mientras la pausa sigue, el cliente puede volver a `UNIRSE`: recupera su lugar y la partida se reanuda sola. Solo funciona dentro de la misma sesión del cliente; reconectar tras cerrar la app sigue pendiente. Decisión en [ADR-0003](adr/0003-gestion-de-desconexiones.md).
@@ -300,7 +294,6 @@ Pendientes acordados en [`todo.md`](../todo.md):
 | [ADR-0010](adr/0010-escaramuza-local-1v1-y-extras.md) | Escaramuza local 1v1 por defecto con bots aliados y enemigos extra configurables |
 | [ADR-0011](adr/0011-actualizacion-con-changelog-y-reinicio-manual.md) | El panel de actualización espera a `REINICIAR`/`INSTALAR` con el changelog visible |
 | [ADR-0012](adr/0012-resaltado-de-unidad-activa-en-tablero.md) | Casilla dorada pulsante y marcador sobre la unidad activa en el tablero |
-| [ADR-0013](adr/0013-salas-guardadas-codigo-y-upnp.md) | Salas guardadas locales con código `REINOS-…` (IPv4+puerto+CRC-8) y apertura de puerto por UPnP con respaldo |
 
 ## Documentos relacionados
 
@@ -317,4 +310,3 @@ Pendientes acordados en [`todo.md`](../todo.md):
 - **2026-12-25:** v0.5.0: escaramuza local 1v1 por defecto con bots aliados y enemigos extra configurables.
 - **2026-12-25:** v0.5.1: el panel de actualización muestra el changelog y espera a `REINICIAR` o `INSTALAR`.
 - **2026-12-25:** v0.5.2: resaltado de la unidad activa en el tablero para cualquier bando.
-- **2026-12-25:** v0.6.0: salas guardadas con códigos `REINOS-…` y apertura automática de puerto por UPnP.

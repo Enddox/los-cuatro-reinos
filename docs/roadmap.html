@@ -15,7 +15,7 @@
 <header class="topbar">
   <a class="brand" href="index.html">
     <img src="assets/logo.svg" alt="" width="36" height="40">
-    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.6.0</small></span>
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.5.2</small></span>
   </a>
   <form class="top-search" action="search.html" method="get" role="search">
     <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
@@ -37,10 +37,10 @@
     <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
     <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
     <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
-    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.6.0</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.5.2</small></a></li>
   </ul>
   <div class="status-card">
-    <span class="badge badge-gold">Demo v0.6.0</span>
+    <span class="badge badge-gold">Demo v0.5.2</span>
     <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
   </div>
 </nav>
@@ -50,16 +50,19 @@
     <h1>TODO — Los Cuatro Reinos</h1>
     <p class="page-sub">Fuente: <code>todo.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
   </header>
-  <article class="prose">
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#game-master-aplazado-por-ahora">Game Master (aplazado por ahora)</a></li><li><a href="#otros-pendientes">Otros pendientes</a></li><li><a href="#salas-guardadas-y-códigos-de-sala-aplazado-para-mucho-más-adelante">Salas guardadas y códigos de sala (aplazado para mucho más adelante)</a></li></ul></nav><article class="prose">
 <h2 id="game-master-aplazado-por-ahora">Game Master (aplazado por ahora)</h2>
 <p>El Game Master queda para el final; falta decidir:</p>
 <ul><li>Asiento de GM en la sala (¿el anfitrión puede ser GM, jugador o solo servidor?).</li><li>Herramientas del GM:<ul><li>Controlar enemigos y NPCs de la escena (mover, atacar, invocar, saltar turno).</li><li>Desplegar o retirar refuerzos, ajustar PV y estadísticas, desbloquear o editar terreno.</li><li>Narrar: notas, mensajes a los jugadores, niebla y descubrimiento.</li></ul></li><li>Reglas tipo D&amp;D: iniciativa con dados, tiradas de habilidad, condiciones, experiencia y botín, eventos narrados fuera de turno.</li><li>Papel del GM en la victoria o derrota (encuentros ajustables, moralejas, huida).</li><li>Autoridad de red: el GM arbitra desde el servidor o como cliente con permisos.</li></ul>
 <h2 id="otros-pendientes">Otros pendientes</h2>
 <ul><li>Guardado/persistencia de partidas en línea y reconexión tras reiniciar la app (la reconexión de la misma sesión cliente durante una pausa por desconexión ya funciona).</li><li>Firma de código del ejecutable de Windows (el actualizador no firma; Windows SmartScreen puede avisar al abrir la primera descarga) y publicación en Play Store para actualizaciones automáticas sin diálogo del instalador en Android.</li><li>Invitación sin abrir puertos: UPnP, relay, servidor dedicado headless o código de sala.</li><li>Nombres de jugador y personajes personalizados en la sala.</li><li><strong>Reclutamiento fuera de batalla</strong>: el jugador decidió que reclutar no ocurra en combate. Falta diseñarlo entre encuentros (campamento o posada, coste en oro, límite de NPCs reclutados por héroe, cuántos puede manejar cada jugador en la siguiente batalla). Las constantes de Mercenario siguen en <code>adventure_data.gd</code> como reserva.</li><li>Más razas, clases y habilidades: ahora cada clase tiene una (Guerrero: Segundo aliento; Arquero: Disparo certero; Mago: Invocar Espíritu). Queda pendiente añadir más habilidades por clase, costes de maná o PV, niveles y una lista de invocaciones por escuela de magia.</li><li>IA enemiga y aliada con magos que invoquen, uso de habilidades y dificultad escalable.</li><li>Iniciativa avanzada: ahora es fija y determinista por raza y clase (<code>INIC</code>); falta añadir tiradas de dados, desempates configurables, retrasar o adelantar turno, reacciones y bonos por equipo o arma.</li><li>Mapas procedurales más grandes o irregulares, niebla y objetivos (escoltar, sobrevivir).</li><li>Sonidos y animaciones propias para invocación y muerte.</li><li>Música y ambiente en la sala y durante el turno enemigo.</li></ul>
+<h2 id="salas-guardadas-y-códigos-de-sala-aplazado-para-mucho-más-adelante">Salas guardadas y códigos de sala (aplazado para mucho más adelante)</h2>
+<p>Se probaron en la v0.6.0 y se retiraron porque la apertura automática del puerto con UPnP bloqueaba <code>CREAR PARTIDA</code> entre 2 y 5 segundos sin feedback de carga. Queda pendiente para más adelante:</p>
+<ul><li>Libreta local de salas guardadas (<code>user://saved_rooms.json</code>) con botones UNIRSE y ELIMINAR.</li><li>Código de sala sin servidor central: <code>REINOS-XXXX-XXXX-XXXX</code> con IPv4, puerto y CRC-8; añadir también por <code>IP:puerto</code>.</li><li>Botón COPIAR CÓDIGO en la sala del anfitrión y apertura automática del puerto UDP por UPnP con aviso claro y respaldo manual si falla.</li><li>Cualquier apertura de puerto o búsqueda de red debe mostrar un indicador de carga y no bloquear la interfaz; si tarda, debe poder cancelarse.</li></ul>
 </article>
   <footer class="page-foot">
     <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/todo.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/todo.md" rel="noopener">Ver fuente Markdown</a></div>
-    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.6.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.5.2. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
   </footer>
 </main>
 </div>
