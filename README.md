@@ -308,13 +308,15 @@ listado estático si la API no responde. El buscador funciona en el navegador co
   sillería con arcos ciegos, cementerio, adoquines, foso, monolitos), resaltados de movimiento,
   ataque, selección, invocación (violeta), reclutamiento (verde) y unidad activa (oro pulsante
   con marcador), barras de vida y feedback.
+- `scripts/menu_backdrop.gd`: fondo gótico estático del menú principal y la sala de espera
+  (ventanas lancetadas, halos cálidos y ascuas), sin tablero ni HUD.
 - `scripts/game_style.gd`: paleta Dark Gothic, fuente del sistema por defecto, skin 9-patch y estilos del HUD,
   menús y campos de texto.
 - `scripts/settings_store.gd`: carga/guardado JSON versionado y seguro de los ajustes.
 - `scripts/update_service.gd`: actualizador contra GitHub Releases: comparación de versiones,
   parseo de assets/SHA-256, descarga con progreso, extracción ZIP, script de reemplazo para
   Windows y apertura del instalador en Android.
-- `scripts/tactics_main.gd`: menú (con botón `ACTUALIZAR` y panel de progreso), sala de espera
+- `scripts/tactics_main.gd`: menú como pantalla propia con `MenuBackdrop` (botón `ACTUALIZAR` y panel de progreso), sala de espera que también oculta tablero y HUD
   (1 o 2 jugadores locales, bots aliados y enemigos configurables), menú contextual de acciones junto a la unidad y
   submenú de habilidades de clase, flujo PVP clásico por equipo, flujo de aventura por turnos
   individuales de iniciativa (local y en línea), resolución automática de turnos de IA
@@ -330,7 +332,7 @@ listado estático si la API no responde. El buscador funciona en el navegador co
 - `tools/generate_audio.py`: generador local del tema y los SFX con Python estándar.
 - `docs/art-direction-brief.md` y `assets/asset-manifest.json`: dirección de arte y procedencia de assets.
 - `docs/GDD.md`: Game Design Document vigente de la demo.
-- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0012).
+- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0014).
 - `docs/qa-playtest.md`: checklist de prueba manual, reportes del equipo y verificación vigente.
 - `docs/index.html`, `docs/gdd.html`, `docs/adr/`, `docs/changelogs/`, `docs/releases.html`, `docs/search.html`, `docs/assets/`: web estática generada para GitHub Pages.
 - `tools/build_docs.py`: generador y validador de la web de documentación (solo biblioteca estándar).
@@ -346,7 +348,7 @@ listado estático si la API no responde. El buscador funciona en el navegador co
 - **Estilo**: medieval Dark Gothic. Fondo negro violáceo con ventanas góticas tenues, ascuas y suelo vino; tablero de sillería con arcos ciegos, hierba de cementerio, adoquines, foso oscuro y monolitos con cruz tallada. Sin rejilla, cian ni halo tecnológico.
 - **Paleta**: piedra `#17131b`–`#57505c`, hierro `#584c46`, oro viejo `#8f6b34`–`#e7c268`, carmesí `#2c0b0f`–`#963c2e`, hueso `#e8d9be`. Alba en azul heráldico `#7fa9de`; Ocaso en carmesí `#d85a48`; invocación en violeta arcano y reclutamiento en verde.
 - **Tipografía**: toda la interfaz (títulos, banner de turno, botones, HUD, registro, pausa, actualización y ajustes) usa la fuente del sistema por defecto mediante `SystemFont` (Segoe UI en Windows, Roboto/sans-serif en Android) en lugar de las antiguas fuentes góticas. Los archivos OFL de `assets/fonts/` se conservan sin uso activo por si se recuperan más adelante.
-- **UI**: paneles y botones con skin 9-patch de piedra, oro y remaches; botón primario carmesí; resaltados de movimiento azul estandarte, ataque carmesí y selección dorada; banner de turno sobre ribbon oscuro con puntas de golondrina.
+- **UI**: paneles y botones con skin 9-patch de piedra, oro y remaches; botón primario carmesí; resaltados de movimiento azul estandarte, ataque carmesí y selección dorada; banner de turno sobre ribbon oscuro con puntas de golondrina. El menú principal y la sala usan un fondo gótico estático propio (`MenuBackdrop`) sin tablero ni HUD detrás.
 - **Reinos**: Azul es el Reino del Alba y Rojo el Reino del Ocaso en la Prueba local PVP; en aventura los bandos son Héroes (azul) y Enemigos (rojo).
 - **Audio**: tema de 16 compases a 100 BPM con flauta, laúd, bajo y percusión; efectos para seleccionar, mover, disparar, golpear, derrota, cambio de turno y victoria. La música se reproduce en bucle, baja al pausar y se puede silenciar con `M`.
 - **Feedback**: las unidades saltan al moverse; los ataques muestran daño flotante sobre la barra de vida, partículas doradas o carmesí, destello en la casilla y en la unidad, y sacudida corta del tablero.
@@ -367,14 +369,14 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 916 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con sala de bots aliados y enemigos extra, reinicio que conserva la configuración, resaltado de la unidad activa en turnos de héroe, bot y enemigo, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, sala local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
+- `test_tactics.gd`: 927 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con sala de bots aliados y enemigos extra, reinicio que conserva la configuración, resaltado de la unidad activa en turnos de héroe, bot y enemigo, menú principal y sala propios con tablero y HUD ocultos fuera de partida, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, sala local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea anfitrión + cliente headless (36 + 52 comprobaciones, 0 fallos): sala, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `test_update.gd` + `update_fixture_server.py`: 83 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual de `ACTUALIZAR` en Windows y Android (espera al botón `REINICIAR`/`INSTALAR`, changelog visible y aplicación una sola vez).
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
-- `python tools/build_docs.py --check`: 30 páginas HTML, 12 ADR y 10 changelogs generados, versión 0.5.2 y 0 enlaces internos rotos.
+- `python tools/build_docs.py --check`: 32 páginas HTML, 13 ADR y 11 changelogs generados, versión 0.5.3 y 0 enlaces internos rotos.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
-- Revisión visual en ventana real del menú con `ACTUALIZAR`, panel de actualización con changelog y botón `REINICIAR`, sala de espera, aventura local, resaltado de la unidad activa en turnos de héroe y enemigo, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
+- Revisión visual en ventana real del menú principal y la sala sin tablero ni HUD, partida con tablero y HUD, menú con `ACTUALIZAR`, panel de actualización con changelog y botón `REINICIAR`, sala de espera, aventura local, resaltado de la unidad activa en turnos de héroe y enemigo, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
 
 ## Pendiente de prueba manual
 

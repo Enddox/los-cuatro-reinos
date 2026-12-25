@@ -1,6 +1,6 @@
 # Los Cuatro Reinos — Documento de Diseño (GDD)
 
-**Estado:** demo jugable v0.5.2 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
+**Estado:** demo jugable v0.5.3 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
 
 Este documento describe el diseño vigente de la demo. Las decisiones de diseño están en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/README.md). La guía para ejecutar, exportar y probar el proyecto está en el [README](../README.md).
 
@@ -10,7 +10,7 @@ Los Cuatro Reinos es un juego táctico medieval por turnos pensado para jugar en
 
 La partida se juega con turnos individuales ordenados por iniciativa. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
 
-Sigue siendo una **demo** (v0.5.2). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
+Sigue siendo una **demo** (v0.5.3). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
 ## Ficha del proyecto
 
@@ -51,7 +51,7 @@ Menú principal
 - **Sesión:** un encuentro local (1v1 por defecto; opcionalmente con bots aliados y enemigos extra) o en línea. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
 - **Entre sesiones:** no hay guardado persistente todavía. El menú muestra la versión instalada y ofrece actualizar cuando hay una release nueva.
 
-## Estado de la demo (v0.5.2)
+## Estado de la demo (v0.5.3)
 
 | Funcionalidad | Estado | Notas |
 |---|---|---|
@@ -71,6 +71,7 @@ Menú principal
 | Actualización automática y versión visible | Implementado | Windows y Android; verificación SHA-256 |
 | Changelog y reinicio manual al actualizar | Implementado | El panel espera a `REINICIAR` (Windows) o `INSTALAR` (Android) con las novedades visibles |
 | Resaltado de la unidad activa | Implementado | Casilla dorada pulsante y marcador sobre la unidad activa (héroe, bot o enemigo) |
+| Menú principal independiente | Implementado | Fondo gótico propio (`MenuBackdrop`); tablero y HUD ocultos fuera de la partida |
 | Fuente del sistema en toda la interfaz | Implementado | `SystemFont`; archivos OFL conservados sin uso |
 | Game Master estilo D&D | Aplazado | Pendiente de diseño en el [roadmap](../todo.md) |
 | Reclutamiento fuera de batalla | Aplazado | El Mercenario sigue reservado en datos |
@@ -219,7 +220,7 @@ Menú principal → Sala de espera (local u online) → Combate → Resultado �
                → Ajustes (desde menú o pausa) / Panel de actualización
 ```
 
-- **Menú:** versión instalada, `AVENTURA LOCAL · 1 JUGADOR`, `CREAR PARTIDA`, `UNIRSE`, `PRUEBA LOCAL · PVP 2 JUGADORES`, `ACTUALIZAR` y `AJUSTES`.
+- **Menú:** pantalla propia con `MenuBackdrop` (ventanas góticas, halos cálidos y ascuas) y sin tablero ni HUD detrás. Muestra versión instalada, `AVENTURA LOCAL · 1 JUGADOR`, `CREAR PARTIDA`, `UNIRSE`, `PRUEBA LOCAL · PVP 2 JUGADORES`, `ACTUALIZAR` y `AJUSTES`. La sala de espera también oculta el tablero y el HUD; ambos vuelven al entrar en partida. Decisión en [ADR-0014](adr/0014-menu-principal-independiente.md).
 - **HUD de combate:** banner de ronda y turno, unidad activa, puntos de movimiento, registro, botones `GIRAR`, `MENÚ`, `ESPERAR UNIDAD` (aventura) o `FIN TURNO` (PVP).
 - **Menú contextual:** junto a la unidad activa: `MOVER (n)`, `ATACAR`, `HABILIDADES`, `ESPERAR` y `CANCELAR`. Resaltados: azul para mover, rojo para atacar, violeta para invocar y dorado para la selección.
 - **Unidad activa:** en la aventura, la casilla de la unidad a la que le toca el turno tiene un contorno dorado pulsante y un marcador dorado sobre su barra de vida, sea héroe, bot aliado o enemigo. Se ve aunque la unidad no esté seleccionada; con «reducir destellos» queda fijo y al terminar la partida se apaga. Decisión en [ADR-0012](adr/0012-resaltado-de-unidad-activa-en-tablero.md).
@@ -248,7 +249,7 @@ La dirección visual está detallada en [`docs/art-direction-brief.md`](https://
 
 - **Paleta:** piedra `#17131b`–`#57505c`, hierro `#584c46`, oro viejo `#8f6b34`–`#e7c268`, carmesí `#2c0b0f`–`#963c2e` y hueso `#e8d9be`. El Alba usa azul heráldico `#7fa9de`; el Ocaso, carmesí `#d85a48`.
 - **Tipografía:** toda la interfaz usa la fuente del sistema mediante `SystemFont` (Segoe UI en Windows, Roboto o sans-serif en Android). Los archivos OFL de `assets/fonts/` se conservan como referencia y no se exportan; ver [ADR-0005](adr/0005-fuente-del-sistema.md).
-- **Escenario:** diorama isométrico 2:1 con ventanas góticas, sillería con arcos ciegos, cementerio, adoquines, foso y monolitos. Sin rejilla, cian ni halo tecnológico.
+- **Escenario:** diorama isométrico 2:1 con ventanas góticas, sillería con arcos ciegos, cementerio, adoquines, foso y monolitos. Sin rejilla, cian ni halo tecnológico. El menú y la sala usan un fondo gótico estático propio, sin tablero ni HUD.
 - **Audio:** tema original de 16 compases a 100 BPM con flauta, laúd, bajo y percusión; efectos para seleccionar, mover, disparar, golpear, derrota, cambio de turno y victoria. La música baja al pausar.
 - **Feedback:** salto al mover, daño flotante, partículas doradas o carmesí, destello en casilla y unidad, y sacudida corta del tablero.
 
@@ -294,6 +295,7 @@ Pendientes acordados en [`todo.md`](../todo.md):
 | [ADR-0010](adr/0010-escaramuza-local-1v1-y-extras.md) | Escaramuza local 1v1 por defecto con bots aliados y enemigos extra configurables |
 | [ADR-0011](adr/0011-actualizacion-con-changelog-y-reinicio-manual.md) | El panel de actualización espera a `REINICIAR`/`INSTALAR` con el changelog visible |
 | [ADR-0012](adr/0012-resaltado-de-unidad-activa-en-tablero.md) | Casilla dorada pulsante y marcador sobre la unidad activa en el tablero |
+| [ADR-0014](adr/0014-menu-principal-independiente.md) | Menú principal y sala como pantallas propias con fondo gótico; tablero y HUD solo en partida |
 
 ## Documentos relacionados
 
@@ -310,3 +312,4 @@ Pendientes acordados en [`todo.md`](../todo.md):
 - **2026-12-25:** v0.5.0: escaramuza local 1v1 por defecto con bots aliados y enemigos extra configurables.
 - **2026-12-25:** v0.5.1: el panel de actualización muestra el changelog y espera a `REINICIAR` o `INSTALAR`.
 - **2026-12-25:** v0.5.2: resaltado de la unidad activa en el tablero para cualquier bando.
+- **2026-12-25:** v0.5.3: menú principal y sala independientes del gameplay, con fondo gótico propio y sin tablero ni HUD.

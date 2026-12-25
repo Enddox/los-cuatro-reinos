@@ -1269,6 +1269,7 @@ func _test_adventure_local_flow() -> void:
 	main._menu_adventure_button.pressed.emit()
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.LOBBY and main._lobby_layer.visible, "local adventure opens the hero lobby")
+	_check(not main.board_view.visible and not main._hud_panels[0].visible, "lobby hides the gameplay board and HUD")
 	_check(main._lobby_players_box.get_child_count() == 1, "local lobby lists only player 1 by default")
 	_check(main._lobby_players_toggle_button.text == "JUGADORES LOCALES: 1", "local lobby starts with one local player")
 	_check(main._lobby_bots_button.visible and main._lobby_bots_button.text == "BOTS ALIADOS: 0", "local lobby starts with zero AI bot allies")
@@ -1286,6 +1287,7 @@ func _test_adventure_local_flow() -> void:
 	await process_frame
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE, "lobby start enters local adventure match")
+	_check(main.board_view.visible and main._hud_panels[0].visible, "local adventure shows the board and HUD again")
 	_check(main.game is AdventureGame, "adventure match uses AdventureGame rules")
 	var adv := main.game as AdventureGame
 	_check(adv.map_seed == 20261223, "local adventure uses the configured procedural seed")
@@ -1445,6 +1447,7 @@ func _test_adventure_local_flow() -> void:
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.MENU and main.mode == TacticsMain.GameMode.LOCAL_PVP, "menu restores local PVP mode")
 	_check(not (main.game is AdventureGame) and main.log_lines.is_empty() and main._menu_layer.visible, "menu resets adventure state")
+	_check(not main.board_view.visible and not main._hud_panels[0].visible and main._menu_backdrop.visible, "returning to menu hides board and HUD again")
 
 	# Hosting smoke test: opening a room shows the online lobby and closing leaves it cleanly.
 	main._menu_port_edit.text = "17891"
@@ -2212,11 +2215,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.5.2", "project version is 0.5.2 for the updater")
+	_check(UpdateService.current_version() == "0.5.3", "project version is 0.5.3 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.5.2\"") and presets.contains("version/code=10"),
-		"Android export version matches project version 0.5.2 (code 10)"
+		presets.contains("version/name=\"0.5.3\"") and presets.contains("version/code=11"),
+		"Android export version matches project version 0.5.3 (code 11)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
@@ -2240,6 +2243,16 @@ func _test_scene_flow() -> void:
 
 	_check(main.screen == TacticsMain.Screen.MENU, "scene starts in menu")
 	_check(main._menu_layer.visible and not main._pause_layer.visible and not main._result_layer.visible, "menu overlay visible and others hidden")
+	_check(main._menu_backdrop != null and main._menu_backdrop is MenuBackdrop and main._menu_backdrop.visible, "menu uses a dedicated gothic backdrop")
+	_check(not main.board_view.visible, "gameplay board is hidden on the main menu")
+	_check(main._hud_panels.size() == 5, "HUD has five gameplay panels")
+	var menu_hud_hidden := true
+	for panel in main._hud_panels:
+		if panel.visible:
+			menu_hud_hidden = false
+	_check(menu_hud_hidden, "all gameplay HUD panels are hidden on the main menu")
+	_check(not main._turn_banner.visible and not main._action_menu.visible and not main._ability_menu.visible, "turn banner and action menus are hidden on the main menu")
+	_check(main._menu_hint_label.text.contains("Esc en el menú") and not main._menu_hint_label.text.contains("mover y atacar"), "main menu hint only mentions menu controls")
 	_check(main._pause_layer != null and main._result_layer != null, "pause and result overlays exist")
 	_check(main._turn_banner.get_node_or_null("Ribbon") != null, "turn banner sits on a gothic ribbon")
 	_check(main._turn_banner.get_theme_font("font") is SystemFont, "turn banner uses the system default font")
@@ -2371,6 +2384,12 @@ func _test_scene_flow() -> void:
 	main._menu_play_button.pressed.emit()
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and not main._menu_layer.visible, "play button starts PVP match")
+	_check(main.board_view.visible and main._turn_banner.visible, "starting a match shows the board and turn banner")
+	var match_hud_visible := true
+	for panel in main._hud_panels:
+		if not panel.visible:
+			match_hud_visible = false
+	_check(match_hud_visible, "starting a match shows all gameplay HUD panels")
 	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "new match starts with blue turn 1")
 	_check(main._turn_banner.text == "TURNO DEL ALBA", "turn banner announces the blue realm")
 	_check(main._status_label.text == "Turno de Azul" and main._mode_label.text.contains("TURNO 1"), "HUD shows blue turn 1")
@@ -2898,6 +2917,7 @@ func _test_active_unit_highlight_flow() -> void:
 	# Victory clears the active highlight and stops the pulse timer.
 	adv.winner = TM.BLUE
 	main._sync_board()
+	main.board_view.clear_effects()
 	await process_frame
 	await process_frame
 	_check(main.board_view.active_square == -1, "victory clears the active unit highlight")

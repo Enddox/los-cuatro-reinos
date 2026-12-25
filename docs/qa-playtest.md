@@ -1,6 +1,6 @@
 # QA y playtest de la demo
 
-Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.5.2**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
+Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.5.3**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
 
 ## Cómo reportar un bug
 
@@ -22,10 +22,11 @@ Estado de las pruebas manuales, los reportes del equipo y la verificación autom
 | Notas de release con texto redundante | v0.1.0–v0.4.0 | Las notas repetían funcionalidades de versiones anteriores y frases de «sin cambios» | Corregido en las notas publicadas (issue #17, PR #18) | Regla escrita en `AGENTS.md` y ADR-0008 |
 | Actualizador se reiniciaba solo | v0.5.0 | Al terminar la descarga, el juego se cerraba para instalar sin dejar leer el changelog | Corregido en v0.5.1 (issue #29) | El panel espera a `REINICIAR`/`INSTALAR` con el changelog desplazable |
 | Unidad activa difícil de localizar | v0.5.1 | En turnos de jugador, bots o enemigos, el tablero no destacaba la pieza activa sin seleccionarla | Corregido en v0.5.2 (issue #33) | Casilla dorada pulsante y marcador sobre la barra de vida de la unidad activa |
+| Menú y sala con gameplay de fondo | v0.5.2 | El menú principal y la sala de espera se dibujaban sobre el tablero y el HUD de combate | Corregido en v0.5.3 (issue #39) | Pantalla de menú propia con `MenuBackdrop`; el tablero y el HUD solo se ven en partida |
 
 Los reportes nuevos se añaden a esta tabla cuando se confirmen y se enlazan con su issue.
 
-## Checklist de prueba manual (v0.5.2)
+## Checklist de prueba manual (v0.5.3)
 
 Las casillas se marcan cuando se prueban en la versión publicada; hasta entonces quedan sin marcar. Las pruebas automatizadas cubren la lógica y esta lista cubre lo que pide ojos, ratón o un dispositivo real.
 
@@ -66,20 +67,21 @@ Las casillas se marcan cuando se prueban en la versión publicada; hasta entonce
 
 - [ ] Windows x64: descomprimir el ZIP de la release, abrir `LosCuatroReinos.exe` y jugar una aventura local completa.
 - [ ] Android arm64: instalar el APK, jugar en horizontal con controles táctiles y confirmar que se ve legible.
-- [ ] Menú: `VERSIÓN ACTUAL · v0.5.2` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
+- [ ] Menú principal y sala de espera: solo su contenido y el fondo gótico; no se ve el tablero ni el HUD de combate. Al iniciar una partida aparecen tablero y HUD, y al volver al menú desaparecen otra vez.
+- [ ] Menú: `VERSIÓN ACTUAL · v0.5.3` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
 - [ ] Al terminar la descarga, el panel sigue abierto con el changelog desplazable y el botón `REINICIAR` (Windows) o `INSTALAR` (Android); el juego no se cierra ni instala hasta pulsarlo.
-- [ ] Actualización desde v0.5.1 a v0.5.2: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
+- [ ] Actualización desde v0.5.2 a v0.5.3: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
 - [ ] Ajustes: cambios de audio, vídeo, sacudida/destellos y reasignación de teclas; se guardan al reabrir el juego y `RESTABLECER` los devuelve a fábrica.
 - [ ] Fuente del sistema legible en títulos, HUD, registro y ajustes; identidad Dark Gothic sin cian ni rejilla.
 - [ ] `GIRAR`/`F`, `M`, `F11`, `N`/`REINICIAR`, pausa con `Esc`.
 
 ## Verificación automatizada vigente
 
-Ejecutada el 2026-12-25 sobre la v0.5.2:
+Ejecutada el 2026-12-25 sobre la v0.5.3:
 
 | Suite | Resultado |
 |---|---|
-| `tests/test_tactics.gd` | 916 comprobaciones, 0 fallos |
+| `tests/test_tactics.gd` | 927 comprobaciones, 0 fallos |
 | `tests/test_update.gd` + `tests/update_fixture_server.py` | 83 comprobaciones, 0 fallos |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | 36 + 52 comprobaciones, 0 fallos |
 | `tests/test_disconnect.gd` + `tests/net_reconnect_client.gd` | 42 + 14 comprobaciones, 0 fallos |

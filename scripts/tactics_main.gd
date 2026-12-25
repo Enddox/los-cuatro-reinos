@@ -42,6 +42,7 @@ const REBIND_LABELS := {
 }
 
 @onready var board_view: TacticsBoardView = $BoardView
+@onready var _menu_backdrop: MenuBackdrop = $MenuBackdrop
 
 var settings_path: String = SettingsStore.DEFAULT_PATH
 var game := TacticsGame.new()
@@ -76,6 +77,7 @@ var _adventure_seed_override: int = -1
 var _adventure_notice: String = ""
 var _adventure_timer: Timer
 var _tag_label: Label
+var _hud_panels: Array[Control] = []
 var _hint_primary: Label
 
 var _status_label: Label
@@ -458,6 +460,7 @@ func _make_hud_panel(panel_position: Vector2, panel_size: Vector2, margin_h: int
 	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	panel.add_theme_stylebox_override("panel", GameStyle.panel_style())
 	add_child(panel)
+	_hud_panels.append(panel)
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", margin_h)
@@ -986,10 +989,7 @@ func _update_hint_labels() -> void:
 		var mute_verb := "activar sonido" if _audio_muted else "silenciar"
 		_hint_tertiary.text = "%s: reiniciar  ·  %s: girar  ·  %s: %s  ·  %s: pantalla" % [new_key, flip_key, mute_key, mute_verb, full_key]
 	if _menu_hint_label != null:
-		_menu_hint_label.text = (
-			"Clic para mover y atacar  ·  Esc pausa/cancelar  ·  %s fin del turno\n" % end_key
-			+ "%s reiniciar  ·  %s girar  ·  %s sonido  ·  F11 pantalla completa  ·  Esc en el menú cierra el juego" % [new_key, flip_key, mute_key]
-		)
+		_menu_hint_label.text = "F11: pantalla completa  ·  Esc en el menú cierra el juego"
 
 
 func _create_overlay(panel_width: float) -> Dictionary:
@@ -1026,6 +1026,7 @@ func _create_overlay(panel_width: float) -> Dictionary:
 func _build_menu_overlay() -> void:
 	var built := _create_overlay(700.0)
 	_menu_layer = built["layer"] as ColorRect
+	_menu_layer.color = Color(0.02, 0.012, 0.018, 0.58)
 	var vbox := built["vbox"] as VBoxContainer
 	vbox.add_theme_constant_override("separation", 8)
 
@@ -1127,6 +1128,7 @@ func _build_menu_overlay() -> void:
 func _build_lobby_overlay() -> void:
 	var built := _create_overlay(600.0)
 	_lobby_layer = built["layer"] as ColorRect
+	_lobby_layer.color = Color(0.02, 0.012, 0.018, 0.70)
 	var vbox := built["vbox"] as VBoxContainer
 	vbox.add_theme_constant_override("separation", 10)
 
@@ -3199,7 +3201,28 @@ func _sync_board() -> void:
 	board_view.queue_redraw()
 
 
+func _apply_screen_visibility() -> void:
+	var in_game := screen == Screen.GAME
+	if board_view != null:
+		board_view.visible = in_game
+	for panel in _hud_panels:
+		if panel != null:
+			panel.visible = in_game
+	if _menu_backdrop != null:
+		_menu_backdrop.visible = true
+	if _turn_banner != null:
+		_turn_banner.visible = in_game
+		if not in_game:
+			_turn_banner.modulate.a = 0.0
+	if not in_game:
+		if _action_menu != null:
+			_action_menu.visible = false
+		if _ability_menu != null:
+			_ability_menu.visible = false
+
+
 func _update_ui() -> void:
+	_apply_screen_visibility()
 	var status := "Turno de Azul"
 	var status_color := GameStyle.TEXT
 	if screen == Screen.MENU:

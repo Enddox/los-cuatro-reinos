@@ -27,6 +27,7 @@ El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están 
 | `scripts/online_session.gd` | RPCs ENet de lobby, intenciones y snapshots |
 | `scripts/tactics_main.gd` | Menú, lobby, HUD, menú de acciones, flujo de turnos, ajustes y online |
 | `scripts/board_view.gd` | Tablero isométrico Dark Gothic, resaltados, animaciones y feedback |
+| `scripts/menu_backdrop.gd` | Fondo gótico estático del menú principal y la sala, sin tablero ni HUD |
 | `scripts/game_style.gd` | Paleta, fuente del sistema por defecto y skin 9-patch de piedra/oro/carmesí |
 | `tests/test_tactics.gd` | Suite headless principal (reglas, aventura, UI, ajustes, identidad) |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | Integración en línea host + cliente headless |
