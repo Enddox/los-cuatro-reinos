@@ -44,6 +44,13 @@ const REBIND_LABELS := {
 @onready var board_view: TacticsBoardView = $BoardView
 
 var settings_path: String = SettingsStore.DEFAULT_PATH
+var saved_rooms_path: String = SavedRoomsStore.DEFAULT_PATH
+var _saved_rooms: Array[Dictionary] = []
+var _upnp_result_override: Dictionary = {}
+var _port_mapper: PortMapper = null
+var _host_port_mapping: Dictionary = {}
+var _host_room_code: String = ""
+var _host_port: int = 0
 var game := TacticsGame.new()
 var screen: Screen = Screen.MENU
 var mode: GameMode = GameMode.LOCAL_PVP
@@ -116,6 +123,14 @@ var _menu_port_edit: LineEdit
 var _menu_status_label: Label
 var _menu_settings_button: Button
 var _menu_update_button: Button
+var _menu_saved_rooms_button: Button
+var _rooms_layer: ColorRect
+var _rooms_list_box: VBoxContainer
+var _rooms_code_edit: LineEdit
+var _rooms_name_edit: LineEdit
+var _rooms_feedback_label: Label
+var _rooms_add_button: Button
+var _rooms_close_button: Button
 var _menu_version_label: Label
 var _menu_update_notice_label: Label
 var _menu_hint_label: Label
@@ -149,6 +164,10 @@ var _lobby_players_box: VBoxContainer
 var _lobby_self_race_button: Button
 var _lobby_self_class_button: Button
 var _lobby_desc_label: Label
+var _lobby_share_row: HBoxContainer
+var _lobby_code_label: Label
+var _lobby_copy_code_button: Button
+var _lobby_share_hint_label: Label
 var _lobby_status_label: Label
 var _lobby_start_button: Button
 var _lobby_leave_button: Button
@@ -220,6 +239,8 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	_sfx_rng.seed = 20261222
 	_load_settings()
+	_load_saved_rooms()
+	_port_mapper = PortMapper.new()
 	_apply_keybindings()
 	_online = OnlineSession.new()
 	_online.name = "OnlineSession"
@@ -239,6 +260,7 @@ func _ready() -> void:
 	_build_settings_overlay()
 	_build_disconnect_overlay()
 	_build_update_overlay()
+	_build_saved_rooms_overlay()
 	_setup_settings_save_timer()
 	_setup_auto_end_timer()
 	_setup_adventure_timer()
@@ -261,6 +283,7 @@ func _quit_game() -> void:
 	_cancel_auto_end()
 	_cancel_adventure_flow()
 	_invalidate_menu_update_check()
+	_close_host_port_mapping()
 	if _online != null:
 		_online.leave()
 	_flush_settings_save()
@@ -273,6 +296,7 @@ func _quit_game() -> void:
 
 
 func _exit_tree() -> void:
+	_close_host_port_mapping()
 	_flush_settings_save()
 	for player in _audio_players:
 		if player != null:
@@ -1087,6 +1111,11 @@ func _build_menu_overlay() -> void:
 	var options_row := HBoxContainer.new()
 	options_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(options_row)
+	_menu_saved_rooms_button = GameStyle.make_button("SALAS GUARDADAS", false, 0.0, 15, 40.0)
+	_menu_saved_rooms_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_saved_rooms_button.tooltip_text = "Ver, añadir y unirte a salas guardadas por código o IP."
+	_menu_saved_rooms_button.pressed.connect(_on_menu_saved_rooms_pressed)
+	options_row.add_child(_menu_saved_rooms_button)
 	_menu_update_button = GameStyle.make_button("ACTUALIZAR", false, 0.0, 16, 40.0)
 	_menu_update_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_menu_update_button.tooltip_text = "Buscar e instalar la última versión desde GitHub (versión actual v%s)" % UpdateService.current_version()
@@ -1107,7 +1136,7 @@ func _build_menu_overlay() -> void:
 	vbox.add_child(rules_title)
 
 	var rules := GameStyle.make_label(
-			"•  En línea: uno crea la partida y los demás se unen con su IP y puerto (hasta 4 héroes).\n" +
+			"•  En línea: uno crea la partida y comparte el código de sala; los demás lo añaden en SALAS GUARDADAS (hasta 4 héroes).\n" +
 			"•  Cada jugador elige raza y clase para su héroe. El campo y los enemigos son procedurales.\n" +
 			"•  Local 1 jugador: 1v1 por defecto; en la sala puedes añadir bots aliados y hasta 6 enemigos.\n" +
 			"•  En línea o 2 jugadores locales: 2v2; si el anfitrión inicia solo se añade un compañero IA.\n" +
@@ -1191,6 +1220,22 @@ func _build_lobby_overlay() -> void:
 	_lobby_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lobby_desc_label.custom_minimum_size = Vector2(0, 44)
 	vbox.add_child(_lobby_desc_label)
+
+	_lobby_share_row = HBoxContainer.new()
+	_lobby_share_row.add_theme_constant_override("separation", 10)
+	_lobby_share_row.visible = false
+	vbox.add_child(_lobby_share_row)
+	_lobby_code_label = GameStyle.make_label("CÓDIGO DE SALA:", 15, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font())
+	_lobby_code_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_code_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lobby_share_row.add_child(_lobby_code_label)
+	_lobby_copy_code_button = GameStyle.make_button("COPIAR CÓDIGO", false, 150.0, 14, 38.0)
+	_lobby_copy_code_button.pressed.connect(_on_lobby_copy_code_pressed)
+	_lobby_share_row.add_child(_lobby_copy_code_button)
+	_lobby_share_hint_label = GameStyle.make_label("", 12, GameStyle.TEXT_MUTED)
+	_lobby_share_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lobby_share_hint_label.visible = false
+	vbox.add_child(_lobby_share_hint_label)
 
 	_lobby_status_label = GameStyle.make_label("", 14, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_lobby_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1657,6 +1702,229 @@ func _apply_android_downloaded_update(info: Dictionary, download_path: String) -
 		_finish_update_flow("No se pudo abrir el instalador de Android.\n%s" % String(opened.get("error", "Error desconocido.")))
 
 
+func _build_saved_rooms_overlay() -> void:
+	var built := _create_overlay(720.0)
+	_rooms_layer = built["layer"] as ColorRect
+	_rooms_layer.visible = false
+	var vbox := built["vbox"] as VBoxContainer
+	vbox.add_theme_constant_override("separation", 10)
+	var title := GameStyle.make_label("SALAS GUARDADAS", 46, GameStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.title_font())
+	vbox.add_child(title)
+	var subtitle := GameStyle.make_label("CÓDIGOS Y DIRECCIONES EN ESTE EQUIPO", 14, GameStyle.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, GameStyle.heading_font())
+	vbox.add_child(subtitle)
+	vbox.add_child(GameStyle.make_divider(340.0))
+	var desc := GameStyle.make_label(
+			"Añade una sala con el código que te compartan (REINOS-XXXX-XXXX-XXXX) o con IP:puerto. Se guardan en este equipo para no volver a escribirla.",
+			14, GameStyle.TEXT_MUTED
+	)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(desc)
+	var form := HBoxContainer.new()
+	form.add_theme_constant_override("separation", 8)
+	vbox.add_child(form)
+	_rooms_code_edit = GameStyle.make_line_edit("", 260.0, 15)
+	_rooms_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rooms_code_edit.placeholder_text = "Código REINOS-… o IP:puerto"
+	_rooms_code_edit.text_submitted.connect(func(_text: String) -> void: _on_saved_rooms_add_pressed())
+	form.add_child(_rooms_code_edit)
+	_rooms_name_edit = GameStyle.make_line_edit("", 170.0, 15)
+	_rooms_name_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rooms_name_edit.placeholder_text = "Nombre (opcional)"
+	form.add_child(_rooms_name_edit)
+	_rooms_add_button = GameStyle.make_button("AÑADIR", true, 110.0, 15, 40.0)
+	_rooms_add_button.pressed.connect(_on_saved_rooms_add_pressed)
+	form.add_child(_rooms_add_button)
+	_rooms_feedback_label = GameStyle.make_label("", 13, GameStyle.TEXT_MUTED)
+	_rooms_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rooms_feedback_label.custom_minimum_size = Vector2(0, 24)
+	vbox.add_child(_rooms_feedback_label)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0.0, 230.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(scroll)
+	_rooms_list_box = VBoxContainer.new()
+	_rooms_list_box.add_theme_constant_override("separation", 8)
+	_rooms_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_rooms_list_box)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 10)
+	vbox.add_child(footer)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(spacer)
+	_rooms_close_button = GameStyle.make_button("CERRAR", false, 180.0, 16, 44.0)
+	_rooms_close_button.pressed.connect(_on_saved_rooms_close_pressed)
+	footer.add_child(_rooms_close_button)
+
+
+func _load_saved_rooms() -> void:
+	_saved_rooms = SavedRoomsStore.load_rooms(saved_rooms_path)
+
+
+func _on_menu_saved_rooms_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	_open_saved_rooms()
+
+
+func _open_saved_rooms() -> void:
+	_rooms_code_edit.text = ""
+	_rooms_name_edit.text = ""
+	_rooms_feedback_label.text = ""
+	_rooms_feedback_label.add_theme_color_override("font_color", GameStyle.TEXT_MUTED)
+	_refresh_saved_rooms()
+	_rooms_layer.visible = true
+	_rooms_layer.move_to_front()
+	_rooms_code_edit.call_deferred("grab_focus")
+
+
+func _close_saved_rooms(restore_focus: bool = true) -> void:
+	if _rooms_layer != null:
+		_rooms_layer.visible = false
+	if restore_focus and _menu_saved_rooms_button != null:
+		_menu_saved_rooms_button.call_deferred("grab_focus")
+
+
+func _on_saved_rooms_close_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	_close_saved_rooms()
+
+
+func _set_rooms_feedback(message: String, is_error: bool) -> void:
+	_rooms_feedback_label.text = message
+	_rooms_feedback_label.add_theme_color_override("font_color", GameStyle.TEAM_RED if is_error else GameStyle.ACCENT_GOLD)
+
+
+func _refresh_saved_rooms() -> void:
+	if _rooms_list_box == null:
+		return
+	for child in _rooms_list_box.get_children():
+		_rooms_list_box.remove_child(child)
+		child.free()
+	if _saved_rooms.is_empty():
+		var empty := GameStyle.make_label("No hay salas guardadas todavía. Añade un código o una dirección IP:puerto.", 14, GameStyle.TEXT_MUTED)
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.custom_minimum_size = Vector2(0, 40)
+		_rooms_list_box.add_child(empty)
+		return
+	for room_variant in _saved_rooms:
+		var room: Dictionary = room_variant
+		var ip := String(room.get("ip", ""))
+		var port := int(room.get("port", 7777))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 0)
+		info.add_child(GameStyle.make_label(String(room.get("name", "Sala")), 15, GameStyle.ACCENT_GOLD, HORIZONTAL_ALIGNMENT_LEFT, GameStyle.heading_font()))
+		var address := "%s:%d" % [ip, port]
+		var stored_code := String(room.get("code", ""))
+		if stored_code != "":
+			address += "  ·  " + stored_code
+		info.add_child(GameStyle.make_label(address, 12, GameStyle.TEXT_MUTED))
+		row.add_child(info)
+		var join_button := GameStyle.make_button("UNIRSE", true, 110.0, 14, 36.0)
+		join_button.pressed.connect(_on_saved_room_join_pressed.bind(ip, port))
+		row.add_child(join_button)
+		var delete_button := GameStyle.make_button("ELIMINAR", false, 110.0, 14, 36.0)
+		delete_button.pressed.connect(_on_saved_room_delete_pressed.bind(ip, port))
+		row.add_child(delete_button)
+		_rooms_list_box.add_child(row)
+
+
+func _on_saved_rooms_add_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	var parsed := RoomCode.parse_address(_rooms_code_edit.text)
+	if not bool(parsed.get("ok", false)):
+		_set_rooms_feedback(String(parsed.get("error", "El código o la dirección no son válidos.")), true)
+		return
+	var ip := String(parsed.get("ip", ""))
+	var port := int(parsed.get("port", OnlineSession.DEFAULT_PORT))
+	var existed := false
+	for room_variant in _saved_rooms:
+		var room: Dictionary = room_variant
+		if String(room.get("ip", "")) == ip and int(room.get("port", 0)) == port:
+			existed = true
+			break
+	_saved_rooms = SavedRoomsStore.upsert_room(_saved_rooms, _rooms_name_edit.text, ip, port)
+	var save_error := SavedRoomsStore.save_rooms(_saved_rooms, saved_rooms_path)
+	if save_error != OK:
+		_set_rooms_feedback("No se pudo guardar la sala (%s)." % error_string(save_error), true)
+		return
+	_rooms_code_edit.text = ""
+	_rooms_name_edit.text = ""
+	_set_rooms_feedback("Sala actualizada." if existed else "Sala añadida. Pulsa UNIRSE cuando quieras.", false)
+	_refresh_saved_rooms()
+	_rooms_code_edit.grab_focus()
+
+
+func _on_saved_room_join_pressed(ip: String, port: int) -> void:
+	if not RoomCode.is_valid_ipv4(ip) or port < 1 or port > 65535:
+		return
+	_close_saved_rooms(false)
+	_menu_ip_edit.text = ip
+	_menu_port_edit.text = str(port)
+	_saved_rooms = SavedRoomsStore.touch_room(_saved_rooms, ip, port)
+	SavedRoomsStore.save_rooms(_saved_rooms, saved_rooms_path)
+	_on_menu_join_pressed()
+
+
+func _on_saved_room_delete_pressed(ip: String, port: int) -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	_saved_rooms = SavedRoomsStore.remove_room(_saved_rooms, ip, port)
+	var save_error := SavedRoomsStore.save_rooms(_saved_rooms, saved_rooms_path)
+	if save_error != OK:
+		_set_rooms_feedback("No se pudo guardar la sala (%s)." % error_string(save_error), true)
+		return
+	_set_rooms_feedback("Sala eliminada.", false)
+	_refresh_saved_rooms()
+
+
+func _try_open_host_port(port: int) -> Dictionary:
+	if not _upnp_result_override.is_empty():
+		return _upnp_result_override.duplicate(true)
+	if DisplayServer.get_name() == "headless":
+		return {"ok": false, "external_ip": "", "port": port, "error": "UPnP no disponible en modo headless."}
+	if _port_mapper == null:
+		_port_mapper = PortMapper.new()
+	return _port_mapper.open_port(port)
+
+
+func _close_host_port_mapping() -> void:
+	if _port_mapper != null:
+		_port_mapper.close_port()
+	_host_port_mapping = {}
+	_host_room_code = ""
+	_host_port = 0
+
+
+func _local_ipv4() -> String:
+	for ip in IP.get_local_addresses():
+		if RoomCode.is_valid_ipv4(ip) and not ip.begins_with("127.") and not ip.begins_with("169.254."):
+			return ip
+	return "127.0.0.1"
+
+
+func _make_host_room_code(port: int) -> String:
+	var ip := ""
+	if bool(_host_port_mapping.get("ok", false)):
+		var external := String(_host_port_mapping.get("external_ip", ""))
+		if RoomCode.is_valid_ipv4(external):
+			ip = external
+	if ip == "":
+		ip = _local_ipv4()
+	return RoomCode.encode(ip, port)
+
+
+func _on_lobby_copy_code_pressed() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	if _host_room_code == "":
+		return
+	DisplayServer.clipboard_set(_host_room_code)
+	_lobby_share_hint_label.text = "Código copiado al portapapeles. Compártelo con tus amigos."
+	_lobby_share_hint_label.add_theme_color_override("font_color", GameStyle.ACCENT_GOLD)
+
+
 func _build_settings_overlay() -> void:
 	var built := _create_overlay(820.0)
 	_settings_layer = built["layer"] as ColorRect
@@ -1995,20 +2263,22 @@ func _parse_port() -> int:
 
 
 func _local_ip_hint() -> String:
-	for ip in IP.get_local_addresses():
-		if ip.find(":") == -1 and not ip.begins_with("127.") and not ip.begins_with("169.254."):
-			return ip
-	return "tu IP local"
+	var ip := _local_ipv4()
+	return ip if ip != "127.0.0.1" else "tu IP local"
 
 
 func _on_menu_host_pressed() -> void:
 	_play_sfx(_ui_click_player, 0.02)
+	_close_host_port_mapping()
 	var port := _parse_port()
 	_last_port_text = str(port)
 	var err := _online.host_game(port)
 	if err != OK:
 		_menu_status_label.text = "No se pudo abrir el puerto %d (%s)." % [port, error_string(err)]
 		return
+	_host_port = port
+	_host_port_mapping = _try_open_host_port(port)
+	_host_room_code = _make_host_room_code(port)
 	_menu_status_label.text = ""
 	_lobby_local = false
 	_open_lobby()
@@ -2052,6 +2322,8 @@ func _open_lobby() -> void:
 	_result_layer.visible = false
 	if _settings_layer != null:
 		_settings_layer.visible = false
+	if _rooms_layer != null:
+		_rooms_layer.visible = false
 	_lobby_layer.visible = true
 	_refresh_lobby()
 	_update_ui()
@@ -2117,6 +2389,8 @@ func _refresh_lobby() -> void:
 			"Mago: casillas violetas para invocar Espíritus (máx. 2). Solo: 1v1 por defecto; añade bots aliados o enemigos con los botones. El Bot 1 usa la fila de abajo; los demás, plantillas.",
 		]
 		_lobby_status_label.text = "Enfrentamiento %dv%d · pulsa INICIAR AVENTURA." % [heroes.size(), _lobby_local_enemies]
+		_lobby_share_row.visible = false
+		_lobby_share_hint_label.visible = false
 		_lobby_start_button.visible = true
 		_lobby_start_button.disabled = false
 		_lobby_start_button.text = "INICIAR AVENTURA"
@@ -2156,10 +2430,24 @@ func _refresh_lobby() -> void:
 	_lobby_start_button.visible = host
 	_lobby_start_button.disabled = not host
 	_lobby_start_button.text = "INICIAR AVENTURA"
+	_lobby_share_row.visible = host
+	_lobby_share_hint_label.visible = host
 	if host:
-		_lobby_status_label.text = "Puerto %s · los demás se unen a %s:%s · %d/%d héroes" % [
-			_last_port_text, _local_ip_hint(), _last_port_text, players.size(), AdventureData.MAX_PLAYERS
-		]
+		_lobby_code_label.text = "CÓDIGO DE SALA: %s" % (_host_room_code if _host_room_code != "" else "no disponible")
+		_lobby_copy_code_button.disabled = _host_room_code == ""
+		_lobby_share_hint_label.add_theme_color_override("font_color", GameStyle.TEXT_MUTED)
+		if bool(_host_port_mapping.get("ok", false)):
+			_lobby_status_label.text = "Puerto %s · UPnP activo · %d/%d héroes" % [
+				_last_port_text, players.size(), AdventureData.MAX_PLAYERS
+			]
+			_lobby_share_hint_label.text = "Código listo. Tus amigos lo pegan en SALAS GUARDADAS → AÑADIR SALA."
+		else:
+			_lobby_status_label.text = "Puerto %s · UPnP no disponible · %d/%d héroes" % [
+				_last_port_text, players.size(), AdventureData.MAX_PLAYERS
+			]
+			_lobby_share_hint_label.text = "No se pudo abrir el puerto automáticamente. Para jugar por Internet, abre el puerto UDP %s en tu router; el código usa tu IP local (%s)." % [
+				_last_port_text, _local_ipv4()
+			]
 	else:
 		_lobby_status_label.text = "Conectado como %s · esperando a que el anfitrión inicie la aventura..." % String(my_entry.get("name", "Jugador"))
 
@@ -3073,6 +3361,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _show_menu(status_message: String = "") -> void:
+	_close_host_port_mapping()
 	if _online != null and _online.is_active():
 		_online.leave()
 	_cancel_auto_end()
@@ -3097,6 +3386,8 @@ func _show_menu(status_message: String = "") -> void:
 	_result_layer.visible = false
 	if _lobby_layer != null:
 		_lobby_layer.visible = false
+	if _rooms_layer != null:
+		_rooms_layer.visible = false
 	_menu_layer.visible = true
 	if _menu_status_label != null:
 		_menu_status_label.text = status_message
@@ -3122,6 +3413,8 @@ func _start_game() -> void:
 	_menu_layer.visible = false
 	if _lobby_layer != null:
 		_lobby_layer.visible = false
+	if _rooms_layer != null:
+		_rooms_layer.visible = false
 	_pause_layer.visible = false
 	_result_layer.visible = false
 	if _settings_layer != null:
@@ -4009,6 +4302,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _update_layer != null and _update_layer.visible:
 		if event.is_action_pressed("back") and not _update_busy:
 			_on_update_close_pressed()
+		return
+
+	if _rooms_layer != null and _rooms_layer.visible:
+		if event.is_action_pressed("back"):
+			_close_saved_rooms()
 		return
 
 	if _settings_layer.visible:

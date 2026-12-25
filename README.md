@@ -133,17 +133,22 @@ para reclutamiento fuera de batalla (ver `todo.md`), no aparece en el campo.
 
 ## En línea (LAN o Internet)
 
-1. El anfitrión pulsa `CREAR PARTIDA (ANFITRIÓN)`; se abre la sala y se muestra su IP local y
-   el puerto (por defecto UDP `7777`).
-2. Los demás escriben la IP y el puerto del anfitrión y pulsan `UNIRSE`.
+1. El anfitrión pulsa `CREAR PARTIDA (ANFITRIÓN)`. El juego abre el puerto UDP (por defecto
+   `7777`), intenta abrirlo en el router por UPnP y muestra en la sala el `CÓDIGO DE SALA`, el
+   estado de UPnP y el botón `COPIAR CÓDIGO`.
+2. Los demás abren `SALAS GUARDADAS`, pegan el código (o escriben `IP:puerto`) y pulsan
+   `UNIRSE`. La conexión directa escribiendo IP y puerto sigue disponible.
 3. En la sala cada jugador cicla `RAZA` y `CLASE` con los botones; los cambios se ven al
    instante. El anfitrión pulsa `INICIAR AVENTURA` (hasta 4 héroes; con 2 humanos es 2v2,
    con 1 humano se añade un compañero IA para el 2v2).
    En `AVENTURA LOCAL` la sala muestra `JUGADORES LOCALES: 1` o `2`, `BOTS ALIADOS`,
    `ENEMIGOS` y los selectores de raza y clase. La segunda fila configura al Jugador 2 o al
    Bot 1; en solo, con 0 bots, esa fila queda oculta.
-4. Para jugar por Internet hay que permitir el puerto UDP elegido en el router o firewall del
-   anfitrión (reenvío de puerto); en la misma red local basta la IP local que muestra la sala.
+4. Si UPnP funciona, el puerto queda abierto automáticamente y el código usa la IP externa.
+   Si no, la sala muestra `UPnP no disponible` y avisa de abrir/reenviar el puerto UDP en el
+   router o firewall del anfitrión; el código usa la IP local. En la misma red local basta la
+   IP local; para Internet con UPnP desactivado o CGNAT hace falta abrir el puerto, usar VPN o
+   esperar a un futuro relay.
 5. Si el anfitrión sale o cierra la partida, los clientes vuelven al menú con un aviso.
 6. **Desconexiones durante el combate**: si un cliente se desconecta, la partida se pausa
    automáticamente y se detienen los turnos, los temporizadores y la IA. El anfitrión elige `SEGUIR ESPERANDO`
@@ -161,6 +166,26 @@ intento de otro jugador o fuera de turno. Cada jugador recibe su propio turno se
 iniciativa de su héroe (también con 3 o 4 jugadores) y las invocaciones tienen turnos aparte.
 `AVENTURA LOCAL · 1 JUGADOR` permite probar la aventura sin red con un solo héroe (1v1 por
 defecto, con bots aliados y enemigos extra opcionales en la sala).
+
+## Salas guardadas y códigos de sala
+
+- **Lista local**: el botón `SALAS GUARDADAS` del menú abre una libreta persistente en
+  `user://saved_rooms.json` (escritura atómica con `.bak`, máximo 30 salas ordenadas por uso
+  reciente). Cada sala guarda nombre, IP, puerto, código y último uso; permite `UNIRSE` y
+  `ELIMINAR`.
+- **Añadir**: acepta un código `REINOS-XXXX-XXXX-XXXX` o una dirección `IP:puerto` (puerto
+  `7777` por defecto). Las salas con la misma IP y puerto se actualizan en lugar de
+  duplicarse; un código, IP o puerto inválidos muestran un error claro.
+- **Código**: 12 caracteres en Crockford Base32 (sin caracteres ambiguos como `0/O` o `1/I`)
+  que codifican IPv4, puerto y un CRC-8. Se acepta en minúsculas, sin prefijo o con espacios y
+  guiones. Solo admite IPv4 y no es secreto: quien tiene el código puede leer la IP y el
+  puerto.
+- **UPnP**: al crear partida se intenta abrir el puerto UDP por UPnP con la clase `UPNP` de
+  Godot, con un mapeo de 1 hora de caducidad que se cierra al salir de la sala, volver al menú
+  o cerrar el juego. Si funciona, el código usa la IP externa; si falla, usa la IP local y
+  avisa de abrir el puerto en el router.
+- No hay servidor central ni descubrimiento público de salas: los códigos se comparten por
+  WhatsApp, Discord o como prefieras.
 
 ## Actualización automática
 
@@ -212,6 +237,8 @@ El menú principal muestra la versión instalada (`VERSIÓN ACTUAL · vX.Y.Z`) e
 | Pantalla completa | `F11` |
 | Ajustes | Botón `AJUSTES` en el menú o la pausa |
 | Buscar e instalar actualización | Botón `ACTUALIZAR` en el menú principal |
+| Salas guardadas | Botón `SALAS GUARDADAS` en el menú principal |
+| Copiar código de sala (anfitrión) | Botón `COPIAR CÓDIGO` en la sala de espera |
 | Salir de la sala / del menú principal | `Esc` |
 
 ## Cómo ejecutarlo
@@ -303,6 +330,9 @@ listado estático si la API no responde. El buscador funciona en el navegador co
 - `scripts/enemy_ai.gd`: IA enemiga/aliada simple con distancia Chebyshev y pathfinding BFS
   alrededor de obstáculos.
 - `scripts/online_session.gd`: sesión ENet anfitrión/cliente con RPC de sala, intenciones y snapshots.
+- `scripts/room_code.gd`: codificación y decodificación de códigos `REINOS-XXXX-XXXX-XXXX` (IPv4 + puerto + CRC-8) y parseo de `IP:puerto`.
+- `scripts/saved_rooms_store.gd`: persistencia JSON versionada y atómica de salas guardadas (máximo 30, orden por uso reciente).
+- `scripts/port_mapper.gd`: apertura y cierre del puerto UDP por UPnP con la clase `UPNP` de Godot.
 - `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
 - `scripts/board_view.gd`: diorama isométrico 2:1 Dark Gothic (ventanas lancetadas de fondo,
   sillería con arcos ciegos, cementerio, adoquines, foso, monolitos), resaltados de movimiento,
@@ -314,8 +344,9 @@ listado estático si la API no responde. El buscador funciona en el navegador co
 - `scripts/update_service.gd`: actualizador contra GitHub Releases: comparación de versiones,
   parseo de assets/SHA-256, descarga con progreso, extracción ZIP, script de reemplazo para
   Windows y apertura del instalador en Android.
-- `scripts/tactics_main.gd`: menú (con botón `ACTUALIZAR` y panel de progreso), sala de espera
-  (1 o 2 jugadores locales, bots aliados y enemigos configurables), menú contextual de acciones junto a la unidad y
+- `scripts/tactics_main.gd`: menú (con `SALAS GUARDADAS`, `ACTUALIZAR` y panel de progreso),
+  sala de espera (código de sala y UPnP en anfitrión; 1 o 2 jugadores locales, bots aliados y
+  enemigos configurables), menú contextual de acciones junto a la unidad y
   submenú de habilidades de clase, flujo PVP clásico por equipo, flujo de aventura por turnos
   individuales de iniciativa (local y en línea), resolución automática de turnos de IA
   aliada/enemiga, pausa por desconexión, audio, pausa, resultado, ajustes y HUD con unidad
@@ -330,7 +361,7 @@ listado estático si la API no responde. El buscador funciona en el navegador co
 - `tools/generate_audio.py`: generador local del tema y los SFX con Python estándar.
 - `docs/art-direction-brief.md` y `assets/asset-manifest.json`: dirección de arte y procedencia de assets.
 - `docs/GDD.md`: Game Design Document vigente de la demo.
-- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0012).
+- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0013).
 - `docs/qa-playtest.md`: checklist de prueba manual, reportes del equipo y verificación vigente.
 - `docs/index.html`, `docs/gdd.html`, `docs/adr/`, `docs/changelogs/`, `docs/releases.html`, `docs/search.html`, `docs/assets/`: web estática generada para GitHub Pages.
 - `tools/build_docs.py`: generador y validador de la web de documentación (solo biblioteca estándar).
@@ -367,14 +398,14 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 916 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con sala de bots aliados y enemigos extra, reinicio que conserva la configuración, resaltado de la unidad activa en turnos de héroe, bot y enemigo, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, sala local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
+- `test_tactics.gd`: 966 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con sala de bots aliados y enemigos extra, reinicio que conserva la configuración, resaltado de la unidad activa en turnos de héroe, bot y enemigo, código de sala y salas guardadas con persistencia/duplicados/borrado, sala de espera con código y UPnP activo o con aviso de respaldo, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, sala local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea anfitrión + cliente headless (36 + 52 comprobaciones, 0 fallos): sala, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `test_update.gd` + `update_fixture_server.py`: 83 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual de `ACTUALIZAR` en Windows y Android (espera al botón `REINICIAR`/`INSTALAR`, changelog visible y aplicación una sola vez).
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
-- `python tools/build_docs.py --check`: 30 páginas HTML, 12 ADR y 10 changelogs generados, versión 0.5.2 y 0 enlaces internos rotos.
+- `python tools/build_docs.py --check`: 32 páginas HTML, 13 ADR y 11 changelogs generados, versión 0.6.0 y 0 enlaces internos rotos.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
-- Revisión visual en ventana real del menú con `ACTUALIZAR`, panel de actualización con changelog y botón `REINICIAR`, sala de espera, aventura local, resaltado de la unidad activa en turnos de héroe y enemigo, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
+- Revisión visual en ventana real del menú con `SALAS GUARDADAS` y `ACTUALIZAR`, lista de salas guardadas, sala de espera con código y botón `COPIAR CÓDIGO`, panel de actualización con changelog y botón `REINICIAR`, aventura local, resaltado de la unidad activa en turnos de héroe y enemigo, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
 
 ## Pendiente de prueba manual
 
@@ -383,3 +414,4 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 - Partidas completas PVP y de aventura con ratón y teclado, escuchando música y efectos.
 - Valorar equilibrio de razas/clases, iniciativa, dificultad de la IA y escalado en pantalla completa.
 - Probar la escaramuza local con bots aliados y enemigos extra en Windows y Android.
+- Probar `SALAS GUARDADAS` y el código `REINOS-…` entre dos equipos en LAN y por Internet; confirmar la apertura automática por UPnP en un router real y el respaldo manual cuando UPnP esté desactivado o haya CGNAT.

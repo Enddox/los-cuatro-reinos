@@ -43,11 +43,13 @@ func _run_tests() -> void:
 	_test_settings_store()
 	_test_gothic_identity()
 	_test_update_metadata()
+	_test_room_code_and_saved_store()
 	await _test_scene_flow()
 	await _test_auto_end_flow()
 	await _test_adventure_local_flow()
 	await _test_local_skirmish_lobby()
 	await _test_active_unit_highlight_flow()
+	await _test_saved_rooms_ui_flow()
 	await _test_adventure_local_modes_flow()
 	await _test_adventure_movement_points_flow()
 	await _test_manual_attack_ui()
@@ -2212,11 +2214,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.5.2", "project version is 0.5.2 for the updater")
+	_check(UpdateService.current_version() == "0.6.0", "project version is 0.6.0 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.5.2\"") and presets.contains("version/code=10"),
-		"Android export version matches project version 0.5.2 (code 10)"
+		presets.contains("version/name=\"0.6.0\"") and presets.contains("version/code=11"),
+		"Android export version matches project version 0.6.0 (code 11)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
@@ -2908,3 +2910,231 @@ func _test_active_unit_highlight_flow() -> void:
 	await process_frame
 	await process_frame
 	_cleanup_settings_files(test_settings_path)
+
+
+func _test_room_code_and_saved_store() -> void:
+	var code := RoomCode.encode("203.0.113.7", 17890)
+	_check(code.begins_with("REINOS-") and code.length() == 21, "room code has REINOS prefix and 12 payload characters")
+	var decoded := RoomCode.decode(code)
+	_check(bool(decoded.get("ok", false)) and String(decoded.get("ip", "")) == "203.0.113.7" and int(decoded.get("port", 0)) == 17890, "room code decodes IP and port")
+	var messy := "  " + code.trim_prefix("REINOS-").to_lower().replace("-", " ") + "  "
+	var messy_decoded := RoomCode.decode(messy)
+	_check(bool(messy_decoded.get("ok", false)) and String(messy_decoded.get("ip", "")) == "203.0.113.7", "room code accepts lowercase, spaces and missing prefix")
+	var last_char := code.substr(code.length() - 1)
+	var replaced := "0" if last_char != "0" else "1"
+	var bad := RoomCode.decode(code.substr(0, code.length() - 1) + replaced)
+	_check(not bool(bad.get("ok", true)) and str(bad.get("error", "")).contains("código"), "corrupted room code is rejected by checksum")
+	var roundtrip_ok := true
+	for pair in [["192.168.1.50", 7777], ["10.0.0.2", 1], ["255.255.255.255", 65535], ["127.0.0.1", 51820]]:
+		var encoded := RoomCode.encode(String(pair[0]), int(pair[1]))
+		var parsed_pair := RoomCode.decode(encoded)
+		if not bool(parsed_pair.get("ok", false)) or String(parsed_pair.get("ip", "")) != String(pair[0]) or int(parsed_pair.get("port", 0)) != int(pair[1]):
+			roundtrip_ok = false
+	_check(roundtrip_ok, "room code round-trips different IPv4 addresses and ports")
+	_check(RoomCode.encode("999.1.1.1", 7777) == "" and RoomCode.encode("1.2.3.4", 0) == "" and RoomCode.encode("1.2.3.4", 70000) == "", "room code rejects invalid IPv4 and ports")
+	var parsed_code := RoomCode.parse_address(code)
+	_check(
+		bool(parsed_code.get("ok", false)) and String(parsed_code.get("mode", "")) == "code"
+		and String(parsed_code.get("ip", "")) == "203.0.113.7" and int(parsed_code.get("port", 0)) == 17890,
+		"parse_address accepts room codes"
+	)
+	var parsed_addr := RoomCode.parse_address("192.168.1.50:18000", 7777)
+	_check(
+		bool(parsed_addr.get("ok", false)) and String(parsed_addr.get("mode", "")) == "address"
+		and String(parsed_addr.get("ip", "")) == "192.168.1.50" and int(parsed_addr.get("port", 0)) == 18000,
+		"parse_address accepts IP:port"
+	)
+	var parsed_default := RoomCode.parse_address("192.168.1.50", 7777)
+	_check(bool(parsed_default.get("ok", false)) and int(parsed_default.get("port", 0)) == 7777, "parse_address uses the default port when omitted")
+	_check(not bool(RoomCode.parse_address("REINOS-0000-0000-0000", 7777).get("ok", true)), "parse_address rejects invalid room codes")
+	_check(not bool(RoomCode.parse_address("999.1.1.1:7777", 7777).get("ok", true)), "parse_address rejects invalid IPv4 addresses")
+	_check(not bool(RoomCode.parse_address("1.2.3.4:99999", 7777).get("ok", true)), "parse_address rejects invalid ports")
+
+	var mapper := PortMapper.new()
+	var bad_upnp := mapper.open_port(0)
+	_check(not bool(bad_upnp.get("ok", true)) and String(bad_upnp.get("error", "")) != "", "UPnP mapper rejects an invalid port")
+	mapper.close_port()
+
+	var path := "user://test_saved_rooms.json"
+	for suffix in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(path + suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+	var rooms: Array[Dictionary] = []
+	rooms = SavedRoomsStore.upsert_room(rooms, "  Casa de Danilo  ", "203.0.113.7", 17890, 100)
+	_check(
+		rooms.size() == 1 and String(rooms[0]["name"]) == "Casa de Danilo"
+		and String(rooms[0]["code"]) == RoomCode.encode("203.0.113.7", 17890),
+		"upsert trims the name and stores the canonical room code"
+	)
+	_check(SavedRoomsStore.save_rooms(rooms, path) == OK, "saved rooms store writes JSON")
+	var loaded := SavedRoomsStore.load_rooms(path)
+	_check(loaded.size() == 1 and String(loaded[0]["ip"]) == "203.0.113.7" and int(loaded[0]["port"]) == 17890, "saved rooms store round-trips a room")
+	rooms = SavedRoomsStore.upsert_room(rooms, "Casa nueva", "203.0.113.7", 17890, 200)
+	_check(rooms.size() == 1 and String(rooms[0]["name"]) == "Casa nueva" and int(rooms[0]["last_used"]) == 200, "upsert updates an existing ip and port instead of duplicating")
+	rooms = SavedRoomsStore.upsert_room(rooms, "", "192.168.1.50", 7777, 150)
+	_check(
+		rooms.size() == 2 and String(rooms[0]["ip"]) == "203.0.113.7" and String(rooms[1]["name"]) == "Sala 192.168.1.50",
+		"upsert sorts by recent use and names rooms without a name by IP"
+	)
+	_check(SavedRoomsStore.save_rooms(rooms, path) == OK, "second save writes the next revision")
+	rooms = SavedRoomsStore.upsert_room(rooms, "", "10.0.0.9", 7778, 300)
+	SavedRoomsStore.save_rooms(rooms, path)
+	_check(SavedRoomsStore.load_rooms(path).size() == 3, "load returns the latest save")
+	var broken := FileAccess.open(path, FileAccess.WRITE)
+	broken.store_string("{ corrupt")
+	broken.close()
+	var fallback := SavedRoomsStore.load_rooms(path)
+	_check(fallback.size() == 2 and String(fallback[0]["ip"]) == "203.0.113.7", "load falls back to .bak when the primary file is corrupt")
+	rooms = SavedRoomsStore.remove_room(rooms, "10.0.0.9", 7778)
+	_check(rooms.size() == 2, "remove_room deletes a room by ip and port")
+	rooms = SavedRoomsStore.touch_room(rooms, "192.168.1.50", 7777, 400)
+	_check(String(rooms[0]["ip"]) == "192.168.1.50" and int(rooms[0]["last_used"]) == 400, "touch_room updates last use and moves the room to the front")
+	var many: Array[Dictionary] = []
+	for index in 40:
+		many = SavedRoomsStore.upsert_room(many, "Sala %d" % index, "10.0.0.%d" % (index + 1), 7777, 1000 + index)
+	_check(many.size() == SavedRoomsStore.MAX_ROOMS and String(many[0]["name"]) == "Sala 39", "saved rooms store caps the list at MAX_ROOMS keeping the newest")
+	var filter_path := "user://test_saved_rooms_filter.json"
+	var filter_file := FileAccess.open(filter_path, FileAccess.WRITE)
+	filter_file.store_string(JSON.stringify({
+		"version": 1,
+		"rooms": [
+			{"name": "Buena", "ip": "192.168.1.50", "port": 7777, "code": "", "last_used": 10},
+			{"name": "Mala IP", "ip": "999.1.1.1", "port": 7777},
+			{"name": "Mal puerto", "ip": "10.0.0.1", "port": 70000},
+			"no es diccionario",
+		],
+	}))
+	filter_file.close()
+	var filtered := SavedRoomsStore.load_rooms(filter_path)
+	_check(filtered.size() == 1 and String(filtered[0]["name"]) == "Buena", "saved rooms store ignores malformed entries on load")
+	_check(SavedRoomsStore.load_rooms(filter_path + "_missing.json").is_empty(), "missing saved rooms file starts empty")
+	for suffix in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(path + suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+		if FileAccess.file_exists(filter_path + suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(filter_path + suffix))
+
+
+func _test_saved_rooms_ui_flow() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main: TacticsMain = scene.instantiate()
+	var test_settings_path := "user://test_settings_reinos_rooms.json"
+	var test_rooms_path := "user://test_saved_rooms_ui.json"
+	_cleanup_settings_files(test_settings_path)
+	for suffix in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(test_rooms_path + suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(test_rooms_path + suffix))
+	main.settings_path = test_settings_path
+	main.saved_rooms_path = test_rooms_path
+	main._menu_update_auto_check = false
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+
+	_check(main._menu_saved_rooms_button != null and main._menu_saved_rooms_button.text == "SALAS GUARDADAS", "menu has a SALAS GUARDADAS button")
+	main._menu_saved_rooms_button.pressed.emit()
+	await process_frame
+	_check(main._rooms_layer.visible and main._saved_rooms.is_empty(), "saved rooms overlay opens with an empty list")
+	_check(main._rooms_list_box.get_child_count() == 1, "empty saved rooms list shows a placeholder message")
+
+	# Add invalid input, then add by room code.
+	main._rooms_code_edit.text = "REINOS-0000-0000-0000"
+	main._rooms_add_button.pressed.emit()
+	await process_frame
+	_check(main._saved_rooms.is_empty() and main._rooms_feedback_label.text.contains("código"), "invalid room code shows an error and is not saved")
+	var code := RoomCode.encode("203.0.113.7", 17890)
+	main._rooms_code_edit.text = code
+	main._rooms_name_edit.text = "Casa de Danilo"
+	main._rooms_add_button.pressed.emit()
+	await process_frame
+	_check(main._saved_rooms.size() == 1 and main._rooms_feedback_label.text.contains("añadida"), "valid room code adds a saved room")
+	_check(String(main._saved_rooms[0]["name"]) == "Casa de Danilo" and String(main._saved_rooms[0]["ip"]) == "203.0.113.7" and int(main._saved_rooms[0]["port"]) == 17890, "saved room stores the decoded IP, port and name")
+	var saved_on_disk := SavedRoomsStore.load_rooms(test_rooms_path)
+	_check(saved_on_disk.size() == 1 and String(saved_on_disk[0]["code"]) == code, "added room is persisted to disk with its code")
+	main._rooms_code_edit.text = code
+	main._rooms_name_edit.text = "Casa nueva"
+	main._rooms_add_button.pressed.emit()
+	await process_frame
+	_check(main._saved_rooms.size() == 1 and String(main._saved_rooms[0]["name"]) == "Casa nueva" and main._rooms_feedback_label.text.contains("actualizada"), "adding a duplicate code updates the saved room")
+	main._rooms_code_edit.text = "192.168.1.50:18000"
+	main._rooms_name_edit.text = ""
+	main._rooms_add_button.pressed.emit()
+	await process_frame
+	var found_manual := false
+	for room_variant in main._saved_rooms:
+		var room: Dictionary = room_variant
+		if String(room.get("ip", "")) == "192.168.1.50" and int(room.get("port", 0)) == 18000 and String(room.get("name", "")) == "Sala 192.168.1.50":
+			found_manual = true
+	_check(main._saved_rooms.size() == 2 and found_manual, "IP:port input adds a saved room with default name and port")
+	_check(main._rooms_list_box.get_child_count() == 2, "saved rooms list rebuilds one row per room")
+	var first_row := main._rooms_list_box.get_child(0)
+	var row_buttons: Array[String] = []
+	for child in first_row.get_children():
+		if child is Button:
+			row_buttons.append((child as Button).text)
+		for sub in child.get_children():
+			if sub is Button:
+				row_buttons.append((sub as Button).text)
+	_check(row_buttons.has("UNIRSE") and row_buttons.has("ELIMINAR"), "each saved room row offers UNIRSE and ELIMINAR")
+	main._on_saved_room_delete_pressed("192.168.1.50", 18000)
+	await process_frame
+	_check(main._saved_rooms.size() == 1 and main._rooms_feedback_label.text.contains("eliminada"), "deleting a saved room removes it from the list and disk")
+	main._rooms_code_edit.text = "127.0.0.1:17899"
+	main._rooms_name_edit.text = "Prueba local"
+	main._rooms_add_button.pressed.emit()
+	await process_frame
+	main._on_saved_room_join_pressed("127.0.0.1", 17899)
+	await process_frame
+	_check(not main._rooms_layer.visible and main._menu_ip_edit.text == "127.0.0.1" and main._menu_port_edit.text == "17899", "UNIRSE fills the direct join fields and closes the saved rooms overlay")
+	_check(main._menu_status_label.text.contains("Conectando") and int(main._saved_rooms[0]["last_used"]) > 0, "UNIRSE starts the existing connection flow and records recent use")
+	main._online.leave()
+	await process_frame
+	main._show_menu()
+	await process_frame
+
+	# Host with UPnP success: shows a decodable room code and copy button.
+	main._upnp_result_override = {"ok": true, "external_ip": "203.0.113.9", "port": 17891, "error": ""}
+	main._menu_port_edit.text = "17891"
+	main._menu_host_button.pressed.emit()
+	await process_frame
+	_check(main.screen == TacticsMain.Screen.LOBBY and main._online.is_host, "host button opens the online lobby with UPnP override")
+	_check(main._lobby_share_row.visible and main._lobby_copy_code_button.visible and not main._lobby_copy_code_button.disabled, "host lobby shows the room code row and copy button")
+	var host_decoded := RoomCode.decode(main._host_room_code)
+	_check(bool(host_decoded.get("ok", false)) and String(host_decoded.get("ip", "")) == "203.0.113.9" and int(host_decoded.get("port", 0)) == 17891, "UPnP success encodes the external IP and port in the room code")
+	_check(main._lobby_code_label.text.contains(main._host_room_code), "host lobby label shows the room code")
+	_check(main._lobby_share_hint_label.text.contains("SALAS GUARDADAS") and main._lobby_status_label.text.contains("UPnP activo"), "host lobby explains how to share the code and reports UPnP active")
+	main._lobby_copy_code_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_share_hint_label.text.contains("copiado"), "copy button confirms the code was copied")
+	main._lobby_leave_button.pressed.emit()
+	await process_frame
+	_check(main.screen == TacticsMain.Screen.MENU and main._host_room_code == "", "leaving the hosted lobby clears the host room code")
+
+	# Host with UPnP failure: falls back to local IP code and warns to open the port.
+	main._upnp_result_override = {"ok": false, "external_ip": "", "port": 17892, "error": "No se encontró un router compatible con UPnP."}
+	main._menu_port_edit.text = "17892"
+	main._menu_host_button.pressed.emit()
+	await process_frame
+	var fallback_decoded := RoomCode.decode(main._host_room_code)
+	_check(bool(fallback_decoded.get("ok", false)) and String(fallback_decoded.get("ip", "")) == main._local_ipv4() and int(fallback_decoded.get("port", 0)) == 17892, "UPnP failure falls back to a code with the local IPv4 address")
+	_check(main._lobby_status_label.text.contains("UPnP no disponible") and main._lobby_share_hint_label.text.contains("abre el puerto UDP"), "UPnP failure warns the host to open the UDP port manually")
+	main._lobby_leave_button.pressed.emit()
+	await process_frame
+
+	# Local lobby never shows the online share code.
+	main._upnp_result_override = {}
+	main._menu_adventure_button.pressed.emit()
+	await process_frame
+	_check(not main._lobby_share_row.visible and not main._lobby_share_hint_label.visible, "local lobby hides the online room code row")
+	main._lobby_leave_button.pressed.emit()
+	await process_frame
+
+	main.queue_free()
+	await create_timer(0.25).timeout
+	await process_frame
+	await process_frame
+	_cleanup_settings_files(test_settings_path)
+	for suffix in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(test_rooms_path + suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(test_rooms_path + suffix))
