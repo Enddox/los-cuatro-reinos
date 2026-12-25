@@ -70,7 +70,7 @@ func _make_fixture_zip(zip_path: String, include_pck: bool = true) -> void:
 
 func _run() -> void:
 	# --- Pure version and release parsing logic ---
-	_check(UpdateService.current_version() == "0.5.0", "current game version is 0.5.0")
+	_check(UpdateService.current_version() == "0.5.1", "current game version is 0.5.1")
 	_check(UpdateService.parse_version("v9.9.9") == [9, 9, 9], "parse_version reads v-prefixed semantic versions")
 	_check(UpdateService.parse_version("1.2") == [1, 2, 0], "parse_version pads missing minor/patch parts")
 	_check(UpdateService.is_newer("0.3.0", "0.2.9"), "newer patch version is detected")
@@ -92,7 +92,7 @@ func _run() -> void:
 	var zip_size := FileAccess.open(fixture_zip, FileAccess.READ).get_length()
 	_check(zip_sha.length() == 64, "fixture ZIP SHA-256 has 64 hex characters")
 
-	var notes_body := "# Los Cuatro Reinos — v9.9.9\n\n## Novedades\n\n- Primera novedad de prueba.\n- Segunda novedad de prueba.\n\n```\n%s  %s\n```" % [zip_sha, zip_name]
+	var notes_body := "# Los Cuatro Reinos — v9.9.9\n\n## Novedades\n\n- Primera novedad de prueba.\n- Segunda novedad de prueba.\n- Tercera novedad de prueba.\n- Cuarta novedad de prueba.\n- Quinta novedad de prueba.\n- Sexta novedad de prueba.\n- Séptima novedad de prueba.\n- Octava novedad de prueba.\n- Novena novedad de prueba.\n- Décima novedad de prueba.\n\n```\n%s  %s\n```" % [zip_sha, zip_name]
 	var release_payload := {
 		"tag_name": "v9.9.9",
 		"name": "Los Cuatro Reinos v9.9.9 — Prueba",
@@ -107,6 +107,17 @@ func _run() -> void:
 		}],
 	}
 	_write_text(fixture_dir.path_join("latest.json"), JSON.stringify(release_payload, "  "))
+	var android_name := "LosCuatroReinos-9.9.9-android-arm64-debug.apk"
+	var fixture_apk := fixture_dir.path_join(android_name)
+	_check(DirAccess.copy_absolute(fixture_zip, fixture_apk) == OK, "fixture APK for the Android update flow is staged")
+	var android_payload := release_payload.duplicate(true)
+	android_payload["assets"] = [{
+		"name": android_name,
+		"size": zip_size,
+		"browser_download_url": "http://127.0.0.1:__PORT__/%s" % android_name,
+		"digest": "sha256:%s" % zip_sha,
+	}]
+	_write_text(fixture_dir.path_join("latest_android.json"), JSON.stringify(android_payload, "  "))
 	_check(UpdateService.summarize_notes(notes_body).contains("Primera novedad de prueba"), "release notes summary keeps the useful bullet text")
 	_check(UpdateService.extract_sha256_from_notes(notes_body, zip_name) == zip_sha, "SHA-256 is parsed from release notes when needed")
 
@@ -226,7 +237,7 @@ func _run() -> void:
 	await process_frame
 	_check(main._menu_update_button != null and main._menu_update_button.text == "ACTUALIZAR", "main menu has the ACTUALIZAR button")
 	_check(main._update_layer != null and not main._update_layer.visible, "update overlay starts hidden")
-	_check(main._menu_version_label != null and main._menu_version_label.text.contains("0.5.0"), "main menu shows the installed version v0.5.0")
+	_check(main._menu_version_label != null and main._menu_version_label.text.contains("0.5.1"), "main menu shows the installed version v0.5.1")
 	_check(not main._menu_update_auto_check and not main._menu_update_available, "headless tests start with automatic menu update check disabled")
 	var applied: Array = []
 	main._update_api_url = base_url + "/latest.json"
@@ -260,11 +271,17 @@ func _run() -> void:
 	_check(main._menu_update_button.tooltip_text.contains("disponible"), "highlighted update button explains the available update in its tooltip")
 
 	main._menu_update_button.pressed.emit()
-	var flow_done := await _wait_until(func() -> bool: return not main._update_busy and main._update_layer.visible and main._update_status_label.text.contains("preparada"), 15.0)
-	_check(flow_done, "ACTUALIZAR checks, downloads, verifies and applies the update")
-	_check(main._update_layer.visible and not main._update_close_button.disabled, "update overlay shows completion and enables close")
-	_check(main._update_notes_label.text.contains("Primera novedad de prueba") or main._update_status_label.text.contains("9.9.9"), "update overlay shows the new version or its notes")
-	_check(applied.size() == 1, "update apply callback runs once")
+	var flow_ready := await _wait_until(func() -> bool: return not main._update_busy and main._update_layer.visible and main._update_status_label.text.contains("Actualización lista"), 15.0)
+	_check(flow_ready, "ACTUALIZAR checks, downloads, verifies and prepares the update")
+	_check(main._update_layer.visible and not main._update_close_button.disabled, "update overlay stays open and enables close once download is ready")
+	_check(main._update_restart_button.visible and not main._update_restart_button.disabled and main._update_restart_button.text == "REINICIAR", "ready Windows update offers a REINICIAR button")
+	_check(main._update_status_label.text.contains("REINICIAR") and main._update_notes_label.text.contains("Décima novedad de prueba"), "ready update keeps the full changelog visible before restarting")
+	_check(applied.size() == 0, "update apply waits until the player presses REINICIAR")
+	_check(main._update_progress_bar.value >= 99.9, "progress bar reaches 100% when the update is ready")
+	main._update_restart_button.pressed.emit()
+	var flow_applied := await _wait_until(func() -> bool: return applied.size() == 1 and not main._update_busy and main._update_status_label.text.contains("preparada"), 10.0)
+	_check(flow_applied, "pressing REINICIAR applies the prepared update")
+	_check(not main._update_restart_button.visible and not main._update_close_button.disabled, "restart button hides and close stays available after applying")
 	if applied.size() == 1:
 		var payload: Dictionary = applied[0]
 		_check(payload.get("version", "") == "9.9.9" and bool(payload.get("ok", false)), "apply callback receives parsed release info")
@@ -274,6 +291,29 @@ func _run() -> void:
 	main._update_close_button.pressed.emit()
 	await process_frame
 	_check(not main._update_layer.visible, "CERRAR hides the update overlay")
+
+	# --- Android flow: INSTALAR waits for the player after download ---
+	applied.clear()
+	main._update_platform_override = "android"
+	main._update_api_url = base_url + "/latest_android.json"
+	main._update_current_version_override = "0.2.0"
+	main._menu_update_button.pressed.emit()
+	var android_ready := await _wait_until(func() -> bool: return not main._update_busy and main._update_layer.visible and main._update_status_label.text.contains("Actualización lista"), 15.0)
+	_check(android_ready, "Android update downloads and becomes ready")
+	_check(main._update_restart_button.visible and not main._update_restart_button.disabled and main._update_restart_button.text == "INSTALAR", "ready Android update offers an INSTALAR button")
+	_check(
+		main._update_notes_label.text.contains("Primera novedad de prueba") and main._update_status_label.text.contains("INSTALAR") and applied.size() == 0,
+		"Android update shows the changelog and waits before opening the installer"
+	)
+	main._update_restart_button.pressed.emit()
+	var android_done := await _wait_until(func() -> bool: return applied.size() == 1 and not main._update_busy and main._update_status_label.text.contains("preparada"), 10.0)
+	_check(android_done and str((applied[0] as Dictionary).get("platform", "")) == "android", "pressing INSTALAR opens the Android update once")
+	_check(not main._update_restart_button.visible, "Android install button hides after launching the installer")
+	main._update_close_button.pressed.emit()
+	await process_frame
+	main._update_platform_override = "windows"
+	main._update_api_url = base_url + "/latest.json"
+	main._update_current_version_override = "0.2.0"
 
 	# Automatic check when the game is up to date leaves the button normal.
 	main._update_current_version_override = "9.9.9"

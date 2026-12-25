@@ -2207,11 +2207,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.5.0", "project version is 0.5.0 for the updater")
+	_check(UpdateService.current_version() == "0.5.1", "project version is 0.5.1 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.5.0\"") and presets.contains("version/code=8"),
-		"Android export version matches project version 0.5.0 (code 8)"
+		presets.contains("version/name=\"0.5.1\"") and presets.contains("version/code=9"),
+		"Android export version matches project version 0.5.1 (code 9)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),

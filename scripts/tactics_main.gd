@@ -130,6 +130,9 @@ var _update_status_label: Label
 var _update_notes_label: Label
 var _update_progress_bar: ProgressBar
 var _update_close_button: Button
+var _update_restart_button: Button
+var _pending_update_payload: Dictionary = {}
+var _pending_update_platform: String = ""
 var _update_service: UpdateService
 var _update_busy: bool = false
 var _update_progress: float = 0.0
@@ -1311,10 +1314,16 @@ func _build_update_overlay() -> void:
 	_update_status_label.custom_minimum_size = Vector2(540.0, 48.0)
 	vbox.add_child(_update_status_label)
 
+	var notes_scroll := ScrollContainer.new()
+	notes_scroll.custom_minimum_size = Vector2(0.0, 190.0)
+	notes_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	notes_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(notes_scroll)
 	_update_notes_label = GameStyle.make_label("", 14, GameStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_LEFT)
 	_update_notes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_update_notes_label.custom_minimum_size = Vector2(540.0, 0.0)
-	vbox.add_child(_update_notes_label)
+	_update_notes_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_update_notes_label.custom_minimum_size = Vector2(520.0, 0.0)
+	notes_scroll.add_child(_update_notes_label)
 
 	_update_progress_bar = ProgressBar.new()
 	_update_progress_bar.min_value = 0.0
@@ -1338,20 +1347,37 @@ func _build_update_overlay() -> void:
 	_update_progress_bar.add_theme_font_size_override("font_size", 12)
 	vbox.add_child(_update_progress_bar)
 
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 10)
+	vbox.add_child(footer)
 	_update_close_button = GameStyle.make_button("CERRAR", false, 0.0, 17, 46.0)
+	_update_close_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_update_close_button.pressed.connect(_on_update_close_pressed)
-	vbox.add_child(_update_close_button)
+	footer.add_child(_update_close_button)
+	_update_restart_button = GameStyle.make_button("REINICIAR", true, 0.0, 17, 46.0)
+	_update_restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_update_restart_button.visible = false
+	_update_restart_button.disabled = true
+	_update_restart_button.tooltip_text = "Cerrar el juego, instalar la actualización y abrir la nueva versión."
+	_update_restart_button.pressed.connect(_on_update_restart_pressed)
+	footer.add_child(_update_restart_button)
 
 
 func _reset_update_overlay() -> void:
 	_update_busy = false
 	_update_progress = 0.0
 	_update_expected_size = 0
+	_pending_update_payload.clear()
+	_pending_update_platform = ""
 	if _update_layer != null:
 		_update_layer.visible = false
 	if _update_close_button != null:
 		_update_close_button.disabled = false
 		_update_close_button.text = "CERRAR"
+	if _update_restart_button != null:
+		_update_restart_button.visible = false
+		_update_restart_button.disabled = true
+		_update_restart_button.text = "REINICIAR"
 	if _menu_update_button != null:
 		_menu_update_button.disabled = false
 
@@ -1447,12 +1473,17 @@ func _open_update_overlay() -> void:
 	_update_busy = true
 	_update_progress = 0.0
 	_update_expected_size = 0
+	_pending_update_payload.clear()
+	_pending_update_platform = ""
 	_update_progress_bar.value = 0.0
 	_update_progress_bar.visible = true
 	_update_notes_label.text = ""
 	_update_status_label.text = "Buscando actualizaciones en GitHub..."
 	_update_close_button.disabled = true
 	_update_close_button.text = "CERRAR"
+	_update_restart_button.visible = false
+	_update_restart_button.disabled = true
+	_update_restart_button.text = "REINICIAR"
 	_menu_update_button.disabled = true
 	_update_layer.visible = true
 	_update_layer.move_to_front()
@@ -1469,6 +1500,8 @@ func _on_update_close_pressed() -> void:
 	if _update_busy:
 		return
 	_play_sfx(_ui_click_player, 0.02)
+	_pending_update_payload.clear()
+	_pending_update_platform = ""
 	_update_layer.visible = false
 	if screen == Screen.MENU:
 		if _menu_update_auto_check:
@@ -1510,7 +1543,7 @@ func _run_update_flow() -> void:
 	var latest_version := String(info.get("version", ""))
 	_update_expected_size = int(info.get("size", 0))
 	_update_notes_label.text = "v%s → v%s\n%s" % [
-		current_version, latest_version, UpdateService.summarize_notes(String(info.get("notes", "")))
+		current_version, latest_version, UpdateService.summarize_notes(String(info.get("notes", "")), 30)
 	]
 	_update_status_label.text = "Nueva versión v%s disponible. Iniciando descarga..." % latest_version
 	var download_path := ProjectSettings.globalize_path("user://updates/%s" % String(info.get("asset_name", "update.bin")))
@@ -1535,26 +1568,68 @@ func _run_update_flow() -> void:
 			_finish_update_flow("No se pudo preparar la actualización.\n%s" % String(extracted.get("error", "Error desconocido.")))
 			return
 		payload["stage_dir"] = stage_dir
+	_mark_update_ready(info, payload, platform)
+
+
+func _mark_update_ready(info: Dictionary, payload: Dictionary, platform: String) -> void:
+	_pending_update_payload = payload.duplicate(true)
+	_pending_update_platform = platform
+	_update_busy = false
+	_update_progress = 100.0
+	_update_progress_bar.visible = true
+	_update_progress_bar.value = 100.0
+	_update_close_button.disabled = false
+	_menu_update_button.disabled = false
+	var label := "REINICIAR" if platform == "windows" else "INSTALAR"
+	_update_restart_button.text = label
+	_update_restart_button.tooltip_text = (
+		"Cerrar el juego, instalar la actualización y abrir la nueva versión."
+		if platform == "windows"
+		else "Abrir el instalador de Android para confirmar la actualización."
+	)
+	_update_restart_button.visible = true
+	_update_restart_button.disabled = false
+	_update_status_label.text = "Actualización lista. Lee las novedades y pulsa %s." % label
+	_update_restart_button.call_deferred("grab_focus")
+
+
+func _on_update_restart_pressed() -> void:
+	if _update_busy or _pending_update_payload.is_empty():
+		return
+	_play_sfx(_ui_click_player, 0.02)
+	_update_busy = true
+	_update_restart_button.disabled = true
+	_update_close_button.disabled = true
+	var platform := _pending_update_platform
+	var payload := _pending_update_payload.duplicate(true)
+	_update_status_label.text = (
+		"Reiniciando para instalar la actualización..."
+		if platform == "windows"
+		else "Abriendo el instalador de Android..."
+	)
 	if _update_apply_override.is_valid():
 		var override_result: Dictionary = _update_apply_override.call(payload)
 		if bool(override_result.get("ok", false)):
+			_update_restart_button.visible = false
 			_finish_update_flow(String(override_result.get("message", "Actualización preparada.")))
 		else:
 			_update_progress_bar.visible = false
+			_update_restart_button.visible = false
 			_finish_update_flow("No se pudo aplicar la actualización.\n%s" % String(override_result.get("error", "Error desconocido.")))
 		return
 	if platform == "windows":
-		await _launch_windows_update(info, payload)
+		await _launch_windows_update(payload)
 	else:
-		_apply_android_downloaded_update(info, download_path)
+		_apply_android_downloaded_update(payload, String(payload.get("download_path", "")))
 
 
-func _launch_windows_update(info: Dictionary, payload: Dictionary) -> void:
+func _launch_windows_update(payload: Dictionary) -> void:
 	var stage_dir := String(payload.get("stage_dir", ""))
 	var script_path := ProjectSettings.globalize_path("user://updates/apply_update.ps1")
 	var written: Dictionary = UpdateService.write_windows_updater(script_path)
 	if not bool(written.get("ok", false)):
 		_update_progress_bar.visible = false
+		_update_restart_button.disabled = false
 		_finish_update_flow("No se pudo preparar el actualizador.\n%s" % String(written.get("error", "Error desconocido.")))
 		return
 	var install_dir := _update_install_dir_override if _update_install_dir_override != "" else OS.get_executable_path().get_base_dir()
@@ -1562,10 +1637,10 @@ func _launch_windows_update(info: Dictionary, payload: Dictionary) -> void:
 	var launched: Dictionary = UpdateService.launch_windows_updater(script_path, stage_dir, install_dir, OS.get_process_id(), log_path)
 	if not bool(launched.get("ok", false)):
 		_update_progress_bar.visible = false
+		_update_restart_button.disabled = false
 		_finish_update_flow("No se pudo iniciar el actualizador.\n%s" % String(launched.get("error", "Error desconocido.")))
 		return
-	_update_status_label.text = "Actualización lista. El juego se cerrará y se abrirá la nueva versión..."
-	_update_close_button.disabled = true
+	_update_status_label.text = "Reiniciando para instalar la actualización..."
 	await get_tree().create_timer(0.9).timeout
 	_quit_game()
 
@@ -1574,9 +1649,11 @@ func _apply_android_downloaded_update(info: Dictionary, download_path: String) -
 	var fallback_url := String(info.get("html_url", UpdateService.GITHUB_RELEASES_URL))
 	var opened: Dictionary = _update_service.open_android_installer(download_path, fallback_url)
 	if bool(opened.get("ok", false)):
+		_update_restart_button.visible = false
 		_finish_update_flow(String(opened.get("message", "Instalador abierto. Confirma la instalación para actualizar.")))
 	else:
 		_update_progress_bar.visible = false
+		_update_restart_button.disabled = false
 		_finish_update_flow("No se pudo abrir el instalador de Android.\n%s" % String(opened.get("error", "Error desconocido.")))
 
 

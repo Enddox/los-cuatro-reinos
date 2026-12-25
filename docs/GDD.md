@@ -1,6 +1,6 @@
 # Los Cuatro Reinos — Documento de Diseño (GDD)
 
-**Estado:** demo jugable v0.5.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
+**Estado:** demo jugable v0.5.1 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
 
 Este documento describe el diseño vigente de la demo. Las decisiones de diseño están en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/README.md). La guía para ejecutar, exportar y probar el proyecto está en el [README](../README.md).
 
@@ -10,7 +10,7 @@ Los Cuatro Reinos es un juego táctico medieval por turnos pensado para jugar en
 
 La partida se juega con turnos individuales ordenados por iniciativa. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
 
-Sigue siendo una **demo** (v0.5.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
+Sigue siendo una **demo** (v0.5.1). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
 ## Ficha del proyecto
 
@@ -51,7 +51,7 @@ Menú principal
 - **Sesión:** un encuentro local (1v1 por defecto; opcionalmente con bots aliados y enemigos extra) o en línea. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
 - **Entre sesiones:** no hay guardado persistente todavía. El menú muestra la versión instalada y ofrece actualizar cuando hay una release nueva.
 
-## Estado de la demo (v0.5.0)
+## Estado de la demo (v0.5.1)
 
 | Funcionalidad | Estado | Notas |
 |---|---|---|
@@ -69,6 +69,7 @@ Menú principal
 | Pausa, reconexión y continuar sin jugador | Implementado | Reconexión dentro de la misma sesión del cliente |
 | Prueba local PVP clásica | Implementado | Turnos por equipo, contrato separado de la aventura |
 | Actualización automática y versión visible | Implementado | Windows y Android; verificación SHA-256 |
+| Changelog y reinicio manual al actualizar | Implementado | El panel espera a `REINICIAR` (Windows) o `INSTALAR` (Android) con las novedades visibles |
 | Fuente del sistema en toda la interfaz | Implementado | `SystemFont`; archivos OFL conservados sin uso |
 | Game Master estilo D&D | Aplazado | Pendiente de diseño en el [roadmap](../todo.md) |
 | Reclutamiento fuera de batalla | Aplazado | El Mercenario sigue reservado en datos |
@@ -200,8 +201,10 @@ El juego se actualiza desde GitHub Releases, sin servidor propio. La versión pu
 
 - El menú muestra `VERSIÓN ACTUAL · vX.Y.Z` y el botón `ACTUALIZAR`. Al entrar al menú se consulta la última release en segundo plano; si hay novedad, el botón pulsa, cambia de estilo y muestra el aviso `ACTUALIZACIÓN DISPONIBLE · vX.Y.Z`.
 - La descarga tiene barra de progreso y se verifica con SHA-256. El hash sale del `digest` del archivo en la API de GitHub o, como respaldo, de las líneas `SHA-256  archivo` de las notas de la release.
-- **Windows:** descarga el ZIP, lo extrae en `user://updates/staged` y lanza un script de PowerShell que espera el cierre del juego, reemplaza `LosCuatroReinos.exe`, `.pck` y `LEEME.txt` con copia de seguridad y restauración, y reabre la nueva versión.
-- **Android:** descarga el APK arm64, verifica el hash y abre el instalador del sistema mediante el permiso `REQUEST_INSTALL_PACKAGES`. El usuario confirma el diálogo de Android.
+- **Espera tras la descarga:** al terminar la descarga (y la extracción en Windows), el panel permanece abierto con las novedades en un área desplazable de hasta 30 líneas y un botón primario: `REINICIAR` en Windows o `INSTALAR` en Android. No se instala nada ni se cierra el juego hasta pulsar ese botón; `CERRAR` vuelve al menú. Decisión en [ADR-0011](adr/0011-actualizacion-con-changelog-y-reinicio-manual.md).
+- **Windows:** descarga el ZIP, lo extrae en `user://updates/staged` y espera. Al pulsar `REINICIAR`, lanza un script de PowerShell que espera el cierre del juego, reemplaza `LosCuatroReinos.exe`, `.pck` y `LEEME.txt` con copia de seguridad y restauración, y reabre la nueva versión.
+- **Android:** descarga el APK arm64, verifica el hash y espera. Al pulsar `INSTALAR`, abre el instalador del sistema mediante el permiso `REQUEST_INSTALL_PACKAGES`. El usuario confirma el diálogo de Android.
+- Si el actualizador o el instalador fallan al pulsar el botón, el panel muestra el error y vuelve a habilitar el botón para reintentar.
 - **Archivos por release:** `LosCuatroReinos-X.Y.Z-windows-x64.zip` y `LosCuatroReinos-X.Y.Z-android-arm64-debug.apk`.
 - **Notas y changelogs:** cada release y cada changelog mencionan solo los cambios de esa versión; ver [ADR-0008](adr/0008-notas-de-release-solo-cambios-de-la-version.md).
 
@@ -287,6 +290,7 @@ Pendientes acordados en [`todo.md`](../todo.md):
 | [ADR-0008](adr/0008-notas-de-release-solo-cambios-de-la-version.md) | Notas de release y changelogs solo con los cambios de cada versión |
 | [ADR-0009](adr/0009-web-de-documentacion-en-github-pages.md) | Documentación publicada como web estática en GitHub Pages desde `docs/` |
 | [ADR-0010](adr/0010-escaramuza-local-1v1-y-extras.md) | Escaramuza local 1v1 por defecto con bots aliados y enemigos extra configurables |
+| [ADR-0011](adr/0011-actualizacion-con-changelog-y-reinicio-manual.md) | El panel de actualización espera a `REINICIAR`/`INSTALAR` con el changelog visible |
 
 ## Documentos relacionados
 
@@ -301,3 +305,4 @@ Pendientes acordados en [`todo.md`](../todo.md):
 
 - **2026-12-24:** primera versión alineada con la demo v0.4.0.
 - **2026-12-25:** v0.5.0: escaramuza local 1v1 por defecto con bots aliados y enemigos extra configurables.
+- **2026-12-25:** v0.5.1: el panel de actualización muestra el changelog y espera a `REINICIAR` o `INSTALAR`.
