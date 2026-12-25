@@ -1244,7 +1244,7 @@ def build_outputs() -> Tuple[Dict[str, str], Dict[str, object]]:
     outputs["assets/search-index.json"] = (
         json.dumps(search_entries, ensure_ascii=False, separators=(",", ":")) + "\n"
     )
-    outputs[".nojekyll"] = "\n"
+    outputs[".nojekyll"] = ""
 
     meta = {
         "version": version,

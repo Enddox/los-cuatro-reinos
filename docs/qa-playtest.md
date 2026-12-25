@@ -1,6 +1,6 @@
 # QA y playtest de la demo
 
-Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.4.0**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
+Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.5.0**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
 
 ## Cómo reportar un bug
 
@@ -23,7 +23,7 @@ Estado de las pruebas manuales, los reportes del equipo y la verificación autom
 
 Los reportes nuevos se añaden a esta tabla cuando se confirmen y se enlazan con su issue.
 
-## Checklist de prueba manual (v0.4.0)
+## Checklist de prueba manual (v0.5.0)
 
 Las casillas se marcan solo cuando se prueban en la versión publicada. Las pruebas automatizadas cubren la lógica; esta lista cubre lo que requiere ojos, ratón o un dispositivo real.
 
@@ -39,6 +39,15 @@ Las casillas se marcan solo cuando se prueban en la versión publicada. Las prue
 - [ ] La IA enemiga y el compañero rodean rocas o agua en lugar de quedarse esperando; el Arquero no se traba con enemigos pegados.
 - [ ] Victoria al caer todos los enemigos y derrota al caer todos los héroes (las invocaciones no cuentan como héroes).
 - [ ] PVP clásico: turnos por equipo, sin menú de acciones, sin puntos gastables ni iniciativa; cada unidad se mueve una vez y ataca una vez; `FIN TURNO`/`E` pasa el turno.
+
+### Escaramuza local
+
+- [ ] `AVENTURA LOCAL` con 1 jugador abre la sala con `JUGADORES LOCALES: 1`, `BOTS ALIADOS: 0`, `ENEMIGOS: 1` y subtítulo `1v1`; al iniciar hay 1 héroe y 1 enemigo, sin compañero IA.
+- [ ] Añadir bots aliados (0–3) actualiza las filas de la sala; el Bot 1 usa los selectores de raza y clase y los bots extra usan plantillas (Enano Guerrero, Humano Mago).
+- [ ] Cambiar `ENEMIGOS` entre 1 y 6 y comprobar que la partida respeta la cantidad y el subtítulo (por ejemplo, `3v3`).
+- [ ] Con 2 jugadores locales, la sala parte de 2v2; añadir un bot y un enemigo extra da 3v3.
+- [ ] `REINICIAR` conserva los bots y enemigos configurados; volver al menú y reabrir la sala en solo restablece 1v1.
+- [ ] `BOTS ALIADOS` en el máximo permitido vuelve a 0; `ENEMIGOS` en 6 vuelve a 1.
 
 ### En línea y desconexiones
 
@@ -62,17 +71,17 @@ Las casillas se marcan solo cuando se prueban en la versión publicada. Las prue
 
 ## Verificación automatizada vigente
 
-Ejecutada el 2026-12-24 sobre la v0.4.0:
+Ejecutada el 2026-12-25 sobre la v0.5.0:
 
 | Suite | Resultado |
 |---|---|
-| `tests/test_tactics.gd` | 870 comprobaciones, 0 fallos |
+| `tests/test_tactics.gd` | 907 comprobaciones, 0 fallos |
 | `tests/test_update.gd` + `tests/update_fixture_server.py` | 73 comprobaciones, 0 fallos |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | 36 + 52 comprobaciones, 0 fallos |
 | `tests/test_disconnect.gd` + `tests/net_reconnect_client.gd` | 42 + 14 comprobaciones, 0 fallos |
 | `--check-only` en scripts | Correcto en todos los scripts |
 
-Además se comprobó la release v0.4.0 contra la API real de GitHub: `UpdateService` detecta la versión 0.4.0 desde 0.3.2 con SHA-256 válido y descargas `HTTP 200`.
+Además, en cada publicación se comprueba la release contra la API real de GitHub: `UpdateService` detecta la versión nueva con SHA-256 válido y las descargas responden `HTTP 200`.
 
 ## Pendiente de prueba manual
 
@@ -81,3 +90,4 @@ Además se comprobó la release v0.4.0 contra la API real de GitHub: `UpdateServ
 - Partidas completas de PVP y aventura con ratón y teclado, escuchando música y efectos.
 - Valorar equilibrio de razas/clases, iniciativa, dificultad de la IA y escalado en pantalla completa.
 - Confirmar el arreglo de la IA con la semilla o partida reportada por Danilo.
+- Probar la escaramuza local con bots aliados y enemigos extra en Windows y Android.

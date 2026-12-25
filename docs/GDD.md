@@ -1,6 +1,6 @@
 # Los Cuatro Reinos — Documento de Diseño (GDD)
 
-**Estado:** demo jugable v0.4.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-24
+**Estado:** demo jugable v0.5.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
 
 Este documento describe el diseño vigente de la demo. Las decisiones cerradas están registradas en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/game/v0.4.0.md). La guía práctica de ejecución y la estructura del código están en el [README](../README.md).
 
@@ -10,7 +10,7 @@ Los Cuatro Reinos es un juego táctico medieval por turnos para jugar en coopera
 
 La partida se juega con turnos individuales ordenados por iniciativa. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Ganar significa derrotar a todos los enemigos; perder, que caigan todos los héroes.
 
-Sigue siendo una **demo** (v0.4.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
+Sigue siendo una **demo** (v0.5.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
 ## Ficha del proyecto
 
@@ -20,7 +20,7 @@ Sigue siendo una **demo** (v0.4.0). No hay versión 1.0 hasta que el responsable
 | Cámara y vista | Diorama isométrico 2:1 fijo, sprites pixel-art de perfil |
 | Plataformas | Windows 10/11 x64 y Android arm64 |
 | Entrada | Ratón y teclado en escritorio; táctil en Android |
-| Sesión | Un encuentro 2v2; en línea se admiten hasta 4 héroes |
+| Sesión | Encuentro local de 1v1 por defecto, ampliable a 4 héroes contra 6 enemigos; en línea hasta 4 héroes |
 | Motor | Godot 4.8, GDScript, renderer GL Compatibility |
 | Multijugador | ENet por IP y puerto UDP (7777 por defecto), anfitrión autoritativo |
 | Alcance | Demo pública con actualización automática; sin versión 1.0 |
@@ -48,14 +48,15 @@ Menú principal
 
 - **Segundos:** seleccionar la unidad activa, leer las casillas resaltadas, mover y elegir la acción. Cada golpe muestra daño flotante, partículas y sacudida breve.
 - **Minutos:** leer la cola de iniciativa, administrar los puntos de movimiento en tramos, decidir cuándo gastar la acción y coordinar al Mago con su Espíritu y al Arquero a distancia.
-- **Sesión:** un encuentro 2v2. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
+- **Sesión:** un encuentro local (1v1 por defecto; opcionalmente con bots aliados y enemigos extra) o en línea. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
 - **Entre sesiones:** no hay guardado persistente todavía. El menú muestra la versión instalada y ofrece actualizar cuando hay una release nueva.
 
-## Estado de la demo (v0.4.0)
+## Estado de la demo (v0.5.0)
 
 | Funcionalidad | Estado | Notas |
 |---|---|---|
-| Aventura cooperativa local y en línea | Implementado | 2v2; en línea hasta 4 héroes y compañero IA si el anfitrión inicia solo |
+| Aventura cooperativa local y en línea | Implementado | Local 1v1 por defecto con bots aliados y enemigos extra; en línea 2v2 y hasta 4 héroes |
+| Escaramuza local configurable | Implementado | Bots aliados 0–3 (hasta 4 héroes) y enemigos 1–6 desde la sala local |
 | Turnos individuales por iniciativa | Implementado | Orden determinista por `INIC`; invocaciones con turno propio |
 | Movimiento con puntos gastables y Chebyshev | Implementado | Ocho direcciones, diagonal a coste 1; [`MOVE_DIRECTIONS`](../scripts/tactics_game.gd) |
 | Arquero con alcance 1–3 | Implementado | Sin punto ciego; también en `Disparo certero` |
@@ -78,11 +79,13 @@ Menú principal
 ### Aventura cooperativa
 
 - **Objetivo:** el bando de héroes (azul) derrota a todos los enemigos (rojo). La partida se pierde si no queda ningún héroe vivo; las invocaciones no cuentan como héroes.
-- **Composición:** en el duelo estándar 2v2 hay dos héroes contra dos enemigos. Con más de dos héroes se genera un enemigo por héroe (`max(2, héroes)`). Los enemigos usan raza y clase aleatorias entre Guerrero y Arquero y los controla la IA.
-- **Compañero IA:** en `AVENTURA LOCAL` con un jugador, el segundo héroe es un compañero IA (por defecto Elfo Arquero). En línea, si el anfitrión inicia solo, se añade un compañero IA para mantener el 2v2.
-- **Dos jugadores locales:** en `AVENTURA LOCAL` con dos jugadores se comparte la PC; cada uno actúa solo cuando su héroe es la unidad activa.
-- **En línea:** cada jugador humano lleva un héroe y elige raza y clase en la sala. Cada héroe recibe su turno según su iniciativa.
+- **Local con 1 jugador:** por defecto es un **1v1**: un héroe humano contra un enemigo, sin compañero IA. En la sala se pueden añadir `BOTS ALIADOS` (0–3; máximo 4 héroes en total) y `ENEMIGOS` (1–6). El Bot 1 usa los selectores de raza y clase de la segunda fila (por defecto Elfo Arquero); los bots adicionales usan plantillas: Enano Guerrero y Humano Mago.
+- **Local con 2 jugadores:** ambos héroes se manejan en la misma PC; por defecto es 2v2 (0 bots y 2 enemigos). También admite bots aliados (hasta 2, con plantillas Elfo Arquero y Enano Guerrero) y enemigos extra (hasta 6).
+- **En línea:** cada jugador humano lleva un héroe y elige raza y clase en la sala. Con dos jugadores es 2v2; si el anfitrión inicia solo, se añade un compañero IA (Elfo Arquero) para el 2v2. Con tres o cuatro héroes se genera un enemigo por héroe (`max(2, héroes)`). Cada héroe recibe su turno según su iniciativa.
+- **Enemigos:** usan raza y clase aleatorias entre Guerrero y Arquero y los controla la IA. En local se respeta la cantidad configurada en la sala (1–6); el generador acepta una cantidad explícita de enemigos y amplía su mapa de respaldo hasta 6.
+- **Ciclo de la sala local:** al alternar `JUGADORES LOCALES`, si los enemigos seguían en el valor por defecto (1 en solo, 2 con dos jugadores) se actualizan al nuevo valor por defecto; si se personalizaron, se respetan. Reiniciar la aventura conserva los bots aliados y los enemigos configurados; volver a abrir la sala en solo restablece 1v1.
 - **Semilla:** cada partida usa una semilla que aparece en el registro (`Campo procedural · semilla N`). La misma semilla genera el mismo campo y los mismos enemigos.
+- La decisión de la escaramuza local está en [ADR-0010](adr/0010-escaramuza-local-1v1-y-extras.md).
 
 ### Prueba local PVP (modo clásico)
 
@@ -283,6 +286,7 @@ El [roadmap](../todo.md) se genera desde [`todo.md`](../todo.md). Resumen:
 | [ADR-0007](adr/0007-demo-sin-version-1-0.md) | El proyecto sigue siendo demo; no hay versión 1.0 sin decisión explícita |
 | [ADR-0008](adr/0008-notas-de-release-solo-cambios-de-la-version.md) | Notas de release y changelogs solo con los cambios de cada versión |
 | [ADR-0009](adr/0009-web-de-documentacion-en-github-pages.md) | Documentación publicada como web estática en GitHub Pages desde `docs/` |
+| [ADR-0010](adr/0010-escaramuza-local-1v1-y-extras.md) | Escaramuza local 1v1 por defecto con bots aliados y enemigos extra configurables |
 
 ## Documentos relacionados
 
@@ -296,3 +300,4 @@ El [roadmap](../todo.md) se genera desde [`todo.md`](../todo.md). Resumen:
 ## Historial de este documento
 
 - **2026-12-24:** primera versión alineada con la demo v0.4.0.
+- **2026-12-25:** v0.5.0: escaramuza local 1v1 por defecto con bots aliados y enemigos extra configurables.

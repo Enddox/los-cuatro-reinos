@@ -11,10 +11,10 @@ var turn_index: int = 0
 var inactive_owners: Array[int] = []
 
 
-func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary]) -> void:
+func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary], p_enemy_count: int = -1) -> void:
 	use_movement_points = true
 	map_seed = p_seed
-	var data := BattlefieldGenerator.generate(map_seed, maxi(1, heroes_spec.size()))
+	var data := BattlefieldGenerator.generate(map_seed, maxi(1, heroes_spec.size()), p_enemy_count)
 	terrain = data["terrain"]
 	units.clear()
 	turn_order.clear()
