@@ -73,6 +73,8 @@ const ATTACK_FILL := Color(0.62, 0.12, 0.12, 0.42)
 const ATTACK_EDGE := Color("d85a48")
 const SELECTED_FILL := Color(0.88, 0.66, 0.28, 0.36)
 const SELECTED_EDGE := Color("f0cd78")
+const ACTIVE_FILL := Color(0.95, 0.74, 0.36, 0.20)
+const ACTIVE_EDGE := Color("f3d78f")
 const HOVER_FILL := Color(0.85, 0.78, 0.62, 0.10)
 const HOVER_EDGE := Color("cdbf9f")
 
@@ -89,6 +91,14 @@ const POPUP_RISE := 36.0
 
 var game: TacticsGame = null
 var selected_square: int = -1
+var active_square: int = -1:
+	set(value):
+		if active_square == value:
+			return
+		active_square = value
+		if active_square >= 0:
+			set_process(true)
+		queue_redraw()
 var reachable_tiles: Array[int] = []
 var attack_targets: Dictionary = {}
 var summon_tiles: Array[int] = []
@@ -102,6 +112,7 @@ var _hit_square: int = -1
 var _hit_timer: float = 0.0
 var _trauma: float = 0.0
 var _shake_time: float = 0.0
+var _pulse_time: float = 0.0
 var _popups: Array[Dictionary] = []
 var _particles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
@@ -219,6 +230,10 @@ func _draw() -> void:
 
 func _process(delta: float) -> void:
 	var active := false
+	var highlight_active := active_square >= 0
+	if highlight_active:
+		_pulse_time += delta
+		active = true
 	var animating := not _move_anims.is_empty()
 	if animating:
 		for unit_id in _move_anims.keys():
@@ -254,9 +269,9 @@ func _process(delta: float) -> void:
 		particle["vel"] = velocity
 		particle["pos"] = (particle["pos"] as Vector2) + velocity * delta
 		active = true
-	if active or animating or _trauma > 0.0:
+	if active or animating or _trauma > 0.0 or highlight_active:
 		queue_redraw()
-	set_process(active)
+	set_process(active or highlight_active)
 
 
 func play_move_animation(unit: TacticsUnit, from_row: int, from_col: int, to_row: int, to_col: int) -> void:
@@ -320,7 +335,7 @@ func clear_effects() -> void:
 	_trauma = 0.0
 	_popups.clear()
 	_particles.clear()
-	set_process(false)
+	set_process(active_square >= 0)
 	queue_redraw()
 
 
@@ -560,6 +575,19 @@ func _draw_highlights() -> void:
 		draw_colored_polygon(_diamond(hover_center), HOVER_FILL)
 		draw_polyline(_closed(_diamond(hover_center, HALF_W - 2.0, HALF_H - 1.0)), HOVER_EDGE, 2.0, false)
 
+	if active_square >= 0:
+		var active_center := square_center(active_square)
+		var pulse := 0.5 if reduce_flash else 0.5 + 0.5 * sin(_pulse_time * 4.5)
+		var pulse_fill := Color(ACTIVE_FILL.r, ACTIVE_FILL.g, ACTIVE_FILL.b, ACTIVE_FILL.a * (0.65 + 0.35 * pulse))
+		draw_colored_polygon(_diamond(active_center), pulse_fill)
+		draw_polyline(_closed(_diamond(active_center, HALF_W - 2.0, HALF_H - 1.0)), ACTIVE_EDGE, 3.0, false)
+		var outer_half_w := HALF_W - 1.0 + pulse * 2.5
+		var outer_half_h := HALF_H - 0.5 + pulse * 1.5
+		draw_polyline(
+				_closed(_diamond(active_center, outer_half_w, outer_half_h)),
+				Color(ACTIVE_EDGE.r, ACTIVE_EDGE.g, ACTIVE_EDGE.b, 0.30 + 0.45 * pulse), 2.0, false
+		)
+
 	for square in reachable_tiles:
 		var reach_center := square_center(square)
 		draw_colored_polygon(_diamond(reach_center), REACHABLE_FILL)
@@ -614,6 +642,37 @@ func _draw_props_and_units() -> void:
 					ground_center = (anim["from"] as Vector2).lerp(anim["to"] as Vector2, eased)
 					hop = Vector2(0.0, -sin(PI * progress) * 10.0)
 				_draw_unit(unit, ground_center, hop)
+	_draw_active_marker()
+
+
+func _draw_active_marker() -> void:
+	if active_square < 0 or game == null:
+		return
+	var unit := game.unit_at(active_square >> 3, active_square & 7)
+	if unit == null or not unit.is_alive():
+		return
+	var center := square_center(active_square)
+	var pulse := 0.5 if reduce_flash else 0.5 + 0.5 * sin(_pulse_time * 4.5)
+	var bob := 0.0 if reduce_flash else roundf(sin(_pulse_time * 4.5) * 3.0)
+	var marker := Vector2(roundf(center.x), roundf(center.y - 94.0 + bob))
+	var outer := _diamond(marker, 10.0, 11.0)
+	draw_colored_polygon(outer, Color(0.03, 0.02, 0.04, 0.88))
+	draw_polyline(_closed(outer), ACTIVE_EDGE, 2.0, false)
+	draw_colored_polygon(_diamond(marker, 5.5, 6.5), Color(1.0, 0.89, 0.58, 0.82 + 0.18 * pulse))
+	var pointer := PackedVector2Array([
+		marker + Vector2(0.0, 20.0),
+		marker + Vector2(-5.0, 9.0),
+		marker + Vector2(5.0, 9.0),
+	])
+	draw_colored_polygon(pointer, Color(0.03, 0.02, 0.04, 0.88))
+	draw_colored_polygon(
+			PackedVector2Array([
+				marker + Vector2(0.0, 17.5),
+				marker + Vector2(-3.2, 9.0),
+				marker + Vector2(3.2, 9.0),
+			]),
+			Color(1.0, 0.89, 0.58, 0.90)
+	)
 
 
 func _draw_rock(center: Vector2, square: int) -> void:

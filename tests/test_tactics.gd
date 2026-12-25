@@ -47,6 +47,7 @@ func _run_tests() -> void:
 	await _test_auto_end_flow()
 	await _test_adventure_local_flow()
 	await _test_local_skirmish_lobby()
+	await _test_active_unit_highlight_flow()
 	await _test_adventure_local_modes_flow()
 	await _test_adventure_movement_points_flow()
 	await _test_manual_attack_ui()
@@ -1311,6 +1312,10 @@ func _test_adventure_local_flow() -> void:
 	# Faster AI units act first on their own initiative turns; wait for the player's hero turn.
 	var human_active := await _wait_for_human_active(main, 1, 8.0)
 	_check(human_active != null and human_active.id == hero.id, "initiative order reaches the human Mage turn")
+	_check(
+		main.selected_unit == null and main.board_view.active_square == hero.square_index(),
+		"board highlights the active hero tile before the unit is selected"
+	)
 	_check(main._turn_banner.text == "TURNO DE ELFO MAGO", "turn banner announces the active unit")
 	_check(main._status_label.text.contains("Tu turno") and main._status_label.text.contains("Elfo Mago"), "HUD says it is the player's hero turn")
 	_check(main._end_turn_button.text == "ESPERAR UNIDAD" and not main._end_turn_button.disabled, "adventure HUD offers per-unit Wait instead of team End Turn")
@@ -2207,11 +2212,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.5.1", "project version is 0.5.1 for the updater")
+	_check(UpdateService.current_version() == "0.5.2", "project version is 0.5.2 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.5.1\"") and presets.contains("version/code=9"),
-		"Android export version matches project version 0.5.1 (code 9)"
+		presets.contains("version/name=\"0.5.2\"") and presets.contains("version/code=10"),
+		"Android export version matches project version 0.5.2 (code 10)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
@@ -2819,6 +2824,84 @@ func _test_local_skirmish_lobby() -> void:
 	_check(adv.heroes().size() == 1 and adv.living_units(TM.RED).size() == 1, "starting solo again keeps the 1v1 default")
 	main._on_main_menu_pressed()
 	await process_frame
+
+	main.queue_free()
+	await create_timer(0.25).timeout
+	await process_frame
+	await process_frame
+	_cleanup_settings_files(test_settings_path)
+
+
+func _test_active_unit_highlight_flow() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main: TacticsMain = scene.instantiate()
+	var test_settings_path := "user://test_settings_reinos_active_highlight.json"
+	_cleanup_settings_files(test_settings_path)
+	main.settings_path = test_settings_path
+	main._adventure_seed_override = 5151
+	main._adventure_turn_delay = 0.02
+	main._adventure_step_delay = 0.01
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+
+	main._start_local_adventure([
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
+	], 5151, 1)
+	await process_frame
+	await process_frame
+	var adv := main.game as AdventureGame
+	_check(adv != null and adv.heroes().size() == 2 and adv.living_units(TM.RED).size() == 1, "highlight test starts with a human hero, an AI ally and an enemy")
+	if adv == null:
+		main.queue_free()
+		return
+	var human_hero: TacticsUnit = null
+	var ai_ally: TacticsUnit = null
+	for unit in adv.heroes():
+		if unit.owner_id == 1:
+			human_hero = unit
+		elif unit.owner_id == AdventureData.AI_OWNER_ID:
+			ai_ally = unit
+	var enemy := adv.living_units(TM.RED)[0]
+
+	# Active human hero: highlighted without being selected.
+	_prepare_local_adventure(main, human_hero)
+	_check(
+		main.selected_unit == null and main.board_view.active_square == human_hero.square_index(),
+		"active human hero tile is highlighted before selection"
+	)
+	_check(main.board_view.selected_square == -1 and main.board_view.is_processing(), "active highlight starts its pulse without a selection")
+	main._on_board_square_clicked(human_hero.square_index())
+	await process_frame
+	_check(
+		main.selected_unit == human_hero and main.board_view.selected_square == human_hero.square_index()
+		and main.board_view.active_square == human_hero.square_index(),
+		"active highlight stays on the hero when it is selected"
+	)
+
+	# Active AI ally and enemy units also get the highlight.
+	_prepare_local_adventure(main, ai_ally)
+	_check(
+		main.selected_unit == null and main.board_view.selected_square == -1
+		and main.board_view.active_square == ai_ally.square_index(),
+		"active AI ally tile is highlighted on its turn"
+	)
+	_prepare_local_adventure(main, enemy)
+	_check(
+		main.selected_unit == null and main.board_view.selected_square == -1
+		and main.board_view.active_square == enemy.square_index(),
+		"active enemy tile is highlighted on its turn"
+	)
+
+	# Victory clears the active highlight and stops the pulse timer.
+	adv.winner = TM.BLUE
+	main._sync_board()
+	await process_frame
+	await process_frame
+	_check(main.board_view.active_square == -1, "victory clears the active unit highlight")
+	_check(not main.board_view.is_processing(), "active highlight pulse stops when no unit is active")
 
 	main.queue_free()
 	await create_timer(0.25).timeout

@@ -3165,6 +3165,14 @@ func _clear_selection() -> void:
 func _sync_board() -> void:
 	board_view.game = game
 	board_view.flipped = _flipped
+	var active_square := -1
+	if mode != GameMode.LOCAL_PVP and screen == Screen.GAME and game != null:
+		var adventure := game as AdventureGame
+		if adventure != null and adventure.winner == -1:
+			var active := adventure.active_unit()
+			if active != null and active.is_alive():
+				active_square = active.square_index()
+	board_view.active_square = active_square
 	board_view.selected_square = selected_unit.square_index() if selected_unit != null and selected_unit.is_alive() else -1
 	board_view.reachable_tiles = reachable_tiles
 	board_view.attack_targets = attack_targets_by_square
