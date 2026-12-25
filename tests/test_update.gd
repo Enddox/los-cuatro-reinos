@@ -70,7 +70,7 @@ func _make_fixture_zip(zip_path: String, include_pck: bool = true) -> void:
 
 func _run() -> void:
 	# --- Pure version and release parsing logic ---
-	_check(UpdateService.current_version() == "0.6.0", "current game version is 0.6.0")
+	_check(UpdateService.current_version() == "0.5.2", "current game version is 0.5.2")
 	_check(UpdateService.parse_version("v9.9.9") == [9, 9, 9], "parse_version reads v-prefixed semantic versions")
 	_check(UpdateService.parse_version("1.2") == [1, 2, 0], "parse_version pads missing minor/patch parts")
 	_check(UpdateService.is_newer("0.3.0", "0.2.9"), "newer patch version is detected")
@@ -237,7 +237,7 @@ func _run() -> void:
 	await process_frame
 	_check(main._menu_update_button != null and main._menu_update_button.text == "ACTUALIZAR", "main menu has the ACTUALIZAR button")
 	_check(main._update_layer != null and not main._update_layer.visible, "update overlay starts hidden")
-	_check(main._menu_version_label != null and main._menu_version_label.text.contains("0.6.0"), "main menu shows the installed version v0.6.0")
+	_check(main._menu_version_label != null and main._menu_version_label.text.contains("0.5.2"), "main menu shows the installed version v0.5.2")
 	_check(not main._menu_update_auto_check and not main._menu_update_available, "headless tests start with automatic menu update check disabled")
 	var applied: Array = []
 	main._update_api_url = base_url + "/latest.json"
