@@ -1,6 +1,6 @@
 # QA y playtest de la demo
 
-Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.5.0**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
+Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.5.1**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
 
 ## Cómo reportar un bug
 
@@ -20,10 +20,11 @@ Estado de las pruebas manuales, los reportes del equipo y la verificación autom
 |---|---|---|---|---|
 | Aliado/IA atascado | Anterior a v0.4.0 | La IA y el compañero podían quedarse esperando detrás de rocas, agua o unidades; el Arquero tenía un punto ciego en casillas adyacentes | Corregido en v0.4.0 (issue #15, PR #16) | Pendiente de confirmar con la partida o semilla concreta de Danilo; si reaparece, abrir issue con esa semilla |
 | Notas de release con texto redundante | v0.1.0–v0.4.0 | Las notas repetían funcionalidades de versiones anteriores y frases de «sin cambios» | Corregido en las notas publicadas (issue #17, PR #18) | Regla escrita en `AGENTS.md` y ADR-0008 |
+| Actualizador se reiniciaba solo | v0.5.0 | Al terminar la descarga, el juego se cerraba para instalar sin dejar leer el changelog | Corregido en v0.5.1 (issue #29) | El panel espera a `REINICIAR`/`INSTALAR` con el changelog desplazable |
 
 Los reportes nuevos se añaden a esta tabla cuando se confirmen y se enlazan con su issue.
 
-## Checklist de prueba manual (v0.5.0)
+## Checklist de prueba manual (v0.5.1)
 
 Las casillas se marcan cuando se prueban en la versión publicada; hasta entonces quedan sin marcar. Las pruebas automatizadas cubren la lógica y esta lista cubre lo que pide ojos, ratón o un dispositivo real.
 
@@ -63,20 +64,21 @@ Las casillas se marcan cuando se prueban en la versión publicada; hasta entonce
 
 - [ ] Windows x64: descomprimir el ZIP de la release, abrir `LosCuatroReinos.exe` y jugar una aventura local completa.
 - [ ] Android arm64: instalar el APK, jugar en horizontal con controles táctiles y confirmar que se ve legible.
-- [ ] Menú: `VERSIÓN ACTUAL · v0.5.0` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
-- [ ] Actualización desde v0.4.0 a v0.5.0 con el botón `ACTUALIZAR` (Windows y Android).
+- [ ] Menú: `VERSIÓN ACTUAL · v0.5.1` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
+- [ ] Al terminar la descarga, el panel sigue abierto con el changelog desplazable y el botón `REINICIAR` (Windows) o `INSTALAR` (Android); el juego no se cierra ni instala hasta pulsarlo.
+- [ ] Actualización desde v0.5.0 a v0.5.1: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
 - [ ] Ajustes: cambios de audio, vídeo, sacudida/destellos y reasignación de teclas; se guardan al reabrir el juego y `RESTABLECER` los devuelve a fábrica.
 - [ ] Fuente del sistema legible en títulos, HUD, registro y ajustes; identidad Dark Gothic sin cian ni rejilla.
 - [ ] `GIRAR`/`F`, `M`, `F11`, `N`/`REINICIAR`, pausa con `Esc`.
 
 ## Verificación automatizada vigente
 
-Ejecutada el 2026-12-25 sobre la v0.5.0:
+Ejecutada el 2026-12-25 sobre la v0.5.1:
 
 | Suite | Resultado |
 |---|---|
 | `tests/test_tactics.gd` | 907 comprobaciones, 0 fallos |
-| `tests/test_update.gd` + `tests/update_fixture_server.py` | 73 comprobaciones, 0 fallos |
+| `tests/test_update.gd` + `tests/update_fixture_server.py` | 83 comprobaciones, 0 fallos |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | 36 + 52 comprobaciones, 0 fallos |
 | `tests/test_disconnect.gd` + `tests/net_reconnect_client.gd` | 42 + 14 comprobaciones, 0 fallos |
 | `--check-only` en scripts | Correcto en todos los scripts |

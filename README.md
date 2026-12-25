@@ -171,13 +171,20 @@ El menú principal muestra la versión instalada (`VERSIÓN ACTUAL · vX.Y.Z`) e
 - Si hay una versión nueva, descarga el archivo de la plataforma con barra de progreso y
   verifica su SHA-256 antes de instalar. El hash sale del `digest` del archivo en la API de
   GitHub o, como respaldo, de las líneas `SHA-256  archivo` de las notas de la release.
-- **Windows**: descarga el ZIP de la release, lo extrae en `user://updates/staged` y lanza un
-  actualizador de PowerShell que espera el cierre del juego, reemplaza
-  `LosCuatroReinos.exe`, `.pck` y `LEEME.txt` (con copia de seguridad y restauración si algo
-  falla) y vuelve a abrir la nueva versión. Los ajustes en `user://` se conservan.
-- **Android**: descarga el APK arm64, verifica el SHA-256 y abre el instalador del sistema
-  (FileProvider de Godot + permiso `REQUEST_INSTALL_PACKAGES`); el usuario confirma la
-  instalación en el diálogo de Android.
+- Al terminar la descarga (y la extracción en Windows), el panel sigue abierto con el
+  changelog en un área desplazable (hasta 30 líneas) y un botón primario: `REINICIAR` en
+  Windows o `INSTALAR` en Android. No se cierra el juego ni se instala nada hasta pulsarlo;
+  `CERRAR` vuelve al menú.
+- **Windows**: descarga el ZIP de la release, lo extrae en `user://updates/staged` y espera.
+  Al pulsar `REINICIAR`, lanza un actualizador de PowerShell que espera el cierre del juego,
+  reemplaza `LosCuatroReinos.exe`, `.pck` y `LEEME.txt` (con copia de seguridad y
+  restauración si algo falla) y vuelve a abrir la nueva versión. Los ajustes en `user://` se
+  conservan.
+- **Android**: descarga el APK arm64, verifica el SHA-256 y espera. Al pulsar `INSTALAR`,
+  abre el instalador del sistema (FileProvider de Godot + permiso `REQUEST_INSTALL_PACKAGES`);
+  el usuario confirma la instalación en el diálogo de Android.
+- Si el actualizador o el instalador fallan al pulsar el botón, el panel muestra el error y
+  vuelve a habilitar el botón para reintentar.
 - Si falla la red, el hash o la descarga, el panel muestra el error sin romper el juego.
 - La versión instalada se lee de `application/config/version` en `project.godot` y debe
   coincidir con `export_presets.cfg` (`version/name` y `version/code`).
@@ -317,7 +324,7 @@ listado estático si la API no responde. El buscador funciona en el navegador co
 - `tools/generate_audio.py`: generador local del tema y los SFX con Python estándar.
 - `docs/art-direction-brief.md` y `assets/asset-manifest.json`: dirección de arte y procedencia de assets.
 - `docs/GDD.md`: Game Design Document vigente de la demo.
-- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0010).
+- `docs/adr/*.md`: registro de decisiones de diseño (ADR-0001 a ADR-0011).
 - `docs/qa-playtest.md`: checklist de prueba manual, reportes del equipo y verificación vigente.
 - `docs/index.html`, `docs/gdd.html`, `docs/adr/`, `docs/changelogs/`, `docs/releases.html`, `docs/search.html`, `docs/assets/`: web estática generada para GitHub Pages.
 - `tools/build_docs.py`: generador y validador de la web de documentación (solo biblioteca estándar).
@@ -357,11 +364,11 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 - `test_tactics.gd`: 907 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con sala de bots aliados y enemigos extra, reinicio que conserva la configuración, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, sala local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea anfitrión + cliente headless (36 + 52 comprobaciones, 0 fallos): sala, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
-- `test_update.gd` + `update_fixture_server.py`: 73 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual del botón `ACTUALIZAR` con servidor local simulado.
+- `test_update.gd` + `update_fixture_server.py`: 83 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual de `ACTUALIZAR` en Windows y Android (espera al botón `REINICIAR`/`INSTALAR`, changelog visible y aplicación una sola vez).
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
-- `python tools/build_docs.py --check`: 26 páginas HTML, 10 ADR y 8 changelogs generados, versión 0.5.0 y 0 enlaces internos rotos.
+- `python tools/build_docs.py --check`: 28 páginas HTML, 11 ADR y 9 changelogs generados, versión 0.5.1 y 0 enlaces internos rotos.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
-- Revisión visual en ventana real del menú con `ACTUALIZAR`, panel de actualización, sala de espera, aventura local, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
+- Revisión visual en ventana real del menú con `ACTUALIZAR`, panel de actualización con changelog y botón `REINICIAR`, sala de espera, aventura local, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local.
 
 ## Pendiente de prueba manual
 

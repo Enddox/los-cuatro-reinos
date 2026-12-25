@@ -16,16 +16,19 @@ def main() -> None:
             super().__init__(*args, directory=str(root), **kwargs)
 
         def do_GET(self):
-            if self.path.split("?")[0] == "/latest.json":
-                text = (root / "latest.json").read_text(encoding="utf-8")
-                text = text.replace("__PORT__", str(self.server.server_address[1]))
-                data = text.encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-                return
+            request_path = self.path.split("?")[0]
+            if request_path.endswith(".json"):
+                json_path = root / request_path.lstrip("/")
+                if json_path.is_file():
+                    text = json_path.read_text(encoding="utf-8")
+                    text = text.replace("__PORT__", str(self.server.server_address[1]))
+                    data = text.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
             super().do_GET()
 
         def log_message(self, *args):

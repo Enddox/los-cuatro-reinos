@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0011: Actualización con changelog visible y reinicio manual · Los Cuatro Reinos</title>
+<meta name="description" content="Hasta la v0.5.0, en Windows el actualizador se lanzaba en cuanto terminaba la descarga y el juego se cerraba solo para instalar la versión nueva. En Android ocurría algo parecido: el…">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0011-actualizacion-con-changelog-y-reinicio-manual.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.5.1</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.5.1</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.5.1</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0011 · Decisión de diseño</p>
+    <h1>ADR-0011: Actualización con changelog visible y reinicio manual</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0011-actualizacion-con-changelog-y-reinicio-manual.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-25</li><li>Estado: Aceptada</li><li>Versión: 0.5.1 (issue #29)</li><li>Relacionado: <a href="../gdd.html#actualización-automática-y-versiones">GDD</a> · <a href="0004-actualizacion-automatica.html">ADR-0004</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>Hasta la v0.5.0, en Windows el actualizador se lanzaba en cuanto terminaba la descarga y el juego se cerraba solo para instalar la versión nueva. En Android ocurría algo parecido: el instalador del sistema se abría al terminar la descarga. El jugador no tenía tiempo de leer el changelog en el panel de actualización.</p>
+<h2 id="decisión">Decisión</h2>
+<ul><li>Después de descargar, verificar con SHA-256 y preparar la actualización (extraer el ZIP en Windows), el panel <strong>no aplica nada ni cierra el juego</strong>.</li><li>El panel sigue abierto con el resumen de novedades en un área desplazable (hasta 30 líneas del changelog de la release) y un botón primario:<ul><li><code>REINICIAR</code> en Windows: lanza el actualizador de PowerShell, espera el cierre del juego, reemplaza los archivos y abre la versión nueva.</li><li><code>INSTALAR</code> en Android: abre el instalador del sistema para que el usuario confirme.</li></ul></li><li><code>CERRAR</code> sigue disponible tras terminar la descarga y devuelve al menú sin instalar nada.</li><li>Si el actualizador o el instalador fallan al pulsar el botón, el panel muestra el error y vuelve a habilitar el botón para reintentar.</li><li>Los tests usan el mismo punto de entrada del botón: el override de aplicación se ejecuta al pulsar <code>REINICIAR</code>/<code>INSTALAR</code>, no al terminar la descarga.</li></ul>
+<p>Esta decisión sustituye el momento de aplicar la actualización descrito en <a href="0004-actualizacion-automatica.html">ADR-0004</a>. El resto de ADR-0004 (fuente GitHub Releases, SHA-256, script de Windows, instalador de Android y política de versiones) sigue vigente.</p>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Mantener el reinicio automático con una espera mayor:</strong> seguía cerrando el juego sin que el jugador decidiera cuándo.</li><li><strong>Abrir el changelog en el navegador:</strong> sacaba al jugador del panel y dependía de tener navegador; el panel ya mostraba las novedades.</li><li><strong>Mostrar solo 6 líneas de novedades:</strong> se quedaba corto para releases con varios cambios; se amplió a 30 líneas con desplazamiento.</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li>El jugador decide cuándo reiniciar o instalar después de leer las novedades.</li><li>El archivo descargado y, en Windows, la carpeta <code>user://updates/staged</code> permanecen preparados hasta que se pulsa el botón o se cierra el panel.</li><li><code>tests/test_update.gd</code> cubre los flujos de Windows y Android: la actualización espera al botón, el changelog completo es visible y pulsar aplica una sola vez.</li><li>El panel de actualización tiene ahora un área de novedades con scroll y dos botones (<code>CERRAR</code> y <code>REINICIAR</code>/<code>INSTALAR</code>).</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0011-actualizacion-con-changelog-y-reinicio-manual.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0011-actualizacion-con-changelog-y-reinicio-manual.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.5.1. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

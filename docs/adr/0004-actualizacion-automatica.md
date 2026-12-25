@@ -3,6 +3,7 @@
 - Fecha: 2026-12-24
 - Estado: Aceptada
 - Versión: 0.3.0 (issue #8); aviso en menú en 0.3.2 (issue #13)
+- Actualizada por: [ADR-0011](0011-actualizacion-con-changelog-y-reinicio-manual.md) (v0.5.1: el reinicio o instalador espera al botón del jugador)
 - Relacionado: [GDD](../GDD.md#actualización-automática-y-versiones)
 
 ## Contexto

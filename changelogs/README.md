@@ -21,5 +21,6 @@ Aquí se guarda un archivo por versión publicada de Los Cuatro Reinos.
 | 2026-12-24 | Juego (Windows x64 / Android arm64) | 0.3.2 | [`game/v0.3.2.md`](game/v0.3.2.md) |
 | 2026-12-24 | Juego (Windows x64 / Android arm64) | 0.4.0 | [`game/v0.4.0.md`](game/v0.4.0.md) |
 | 2026-12-25 | Juego (Windows x64 / Android arm64) | 0.5.0 | [`game/v0.5.0.md`](game/v0.5.0.md) |
+| 2026-12-25 | Juego (Windows x64 / Android arm64) | 0.5.1 | [`game/v0.5.1.md`](game/v0.5.1.md) |
 
-Versión actual: 0.5.0.
+Versión actual: 0.5.1.
