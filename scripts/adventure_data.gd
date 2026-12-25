@@ -29,8 +29,8 @@ const CLASS_STATS: Dictionary = {
 		"desc": "Cuerpo a cuerpo (alcance 1).",
 	},
 	TacticsGame.UnitClass.ARCHER: {
-		"hp": 18, "atk": 8, "def": 1, "move": 4, "min": 2, "max": 2, "init": 14,
-		"desc": "A distancia (alcance 2, no adyacente).",
+		"hp": 18, "atk": 8, "def": 1, "move": 4, "min": 1, "max": 3, "init": 14,
+		"desc": "A distancia (alcance 3, también adyacente).",
 	},
 	TacticsGame.UnitClass.MAGE: {
 		"hp": 14, "atk": 7, "def": 0, "move": 4, "min": 1, "max": 2, "init": 12,
@@ -53,7 +53,7 @@ const ABILITIES: Dictionary = {
 	TacticsGame.UnitClass.ARCHER: [
 		{
 			"id": "precise_shot", "name": "Disparo certero",
-			"desc": "Ataca a un enemigo en alcance 2 con +2 de daño e ignora DEF. Gasta la acción.",
+			"desc": "Ataca a un enemigo en alcance 3 con +2 de daño e ignora DEF. Gasta la acción.",
 			"target": "enemy", "bonus": 2, "ignore_def": true,
 		},
 	],

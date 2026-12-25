@@ -574,7 +574,7 @@ func _build_action_menu() -> void:
 
 	_action_menu_move_button = _make_action_menu_button("MOVER", "Elegir casilla azul para moverse", _on_action_menu_move_pressed)
 	box.add_child(_action_menu_move_button)
-	_action_menu_attack_button = _make_action_menu_button("ATACAR", "Elegir enemigo rojo al alcance", _on_action_menu_attack_pressed)
+	_action_menu_attack_button = _make_action_menu_button("ATACAR", "Elegir una casilla roja al alcance (enemigo, aliado o vacía)", _on_action_menu_attack_pressed)
 	box.add_child(_action_menu_attack_button)
 	_action_menu_abilities_button = _make_action_menu_button("HABILIDADES", "Abrir las habilidades de la clase", _on_action_menu_abilities_pressed)
 	box.add_child(_action_menu_abilities_button)
@@ -2465,8 +2465,11 @@ func _on_adventure_square_clicked(square: int) -> void:
 				_cancel_action_focus()
 			return
 		"attack":
-			if clicked != null and _is_attack_target(clicked):
-				_submit_adventure_action({"type": "attack", "unit_id": selected_unit.id, "target_id": clicked.id})
+			if attack_targets_by_square.has(square):
+				_submit_adventure_action({
+					"type": "attack", "unit_id": selected_unit.id,
+					"row": square >> 3, "col": square & 7,
+				})
 			else:
 				_cancel_action_focus()
 			return
@@ -2555,18 +2558,33 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 						adv.finish_unit(unit)
 		"attack":
 			var attacker := adv.unit_by_id(int(action.get("unit_id", -1)))
-			var defender := adv.unit_by_id(int(action.get("target_id", -1)))
-			if _adventure_unit_owned_by(attacker, peer_id) and adv.is_active_unit(attacker) and not attacker.done and adv.can_attack(attacker, defender):
-				var result := adv.perform_attack(attacker, defender)
+			var target_row := int(action.get("row", -1))
+			var target_col := int(action.get("col", -1))
+			if target_row < 0 or target_col < 0:
+				var target_by_id := adv.unit_by_id(int(action.get("target_id", -1)))
+				if target_by_id != null:
+					target_row = target_by_id.row
+					target_col = target_by_id.col
+			if _adventure_unit_owned_by(attacker, peer_id) and adv.is_active_unit(attacker) and not attacker.done and not attacker.attacked and adv.in_attack_range(attacker, target_row, target_col):
+				var result := adv.perform_manual_attack(attacker, target_row, target_col)
 				if bool(result["ok"]):
 					ok = true
 					acted_unit = attacker
+					var result_kind := str(result.get("kind", ""))
+					var target_id := int(result.get("target_id", -1))
 					event = {
-						"kind": "attack", "unit_id": attacker.id, "target_id": defender.id,
-						"square": defender.square_index(), "damage": int(result["damage"]),
-						"defeated": bool(result["defeated"]),
+						"kind": "attack", "unit_id": attacker.id, "target_id": target_id,
+						"square": int(result["square"]), "damage": int(result["damage"]),
+						"defeated": bool(result["defeated"]), "empty": result_kind == "empty",
+						"ally": result_kind == "ally",
 					}
-					_log_attack_adventure(attacker, defender, int(result["damage"]), bool(result["defeated"]))
+					if result_kind == "empty":
+						_append_log("%s ataca una casilla vacía" % _adventure_unit_title(attacker))
+					else:
+						var target_unit := adv.unit_by_id(target_id)
+						_log_attack_adventure(
+								attacker, target_unit, int(result["damage"]), bool(result["defeated"]), result_kind == "ally"
+						)
 		"ability":
 			var user := adv.unit_by_id(int(action.get("unit_id", -1)))
 			var ability_id := str(action.get("ability", ""))
@@ -2656,10 +2674,17 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 	return true
 
 
-func _log_attack_adventure(attacker: TacticsUnit, defender: TacticsUnit, damage: int, defeated: bool) -> void:
-	var text := "%s ataca a %s (-%d PV)" % [_adventure_unit_title(attacker), _adventure_unit_title(defender), damage]
+func _log_attack_adventure(attacker: TacticsUnit, defender: TacticsUnit, damage: int, defeated: bool, ally: bool = false) -> void:
+	var target_text := _adventure_unit_title(defender)
+	if ally:
+		var text := "%s ataca a su aliado %s (-%d PV)" % [_adventure_unit_title(attacker), target_text, damage]
+		if defeated:
+			text = "%s derrota a su aliado %s (-%d PV)" % [_adventure_unit_title(attacker), target_text, damage]
+		_append_log(text)
+		return
+	var text := "%s ataca a %s (-%d PV)" % [_adventure_unit_title(attacker), target_text, damage]
 	if defeated:
-		text = "%s derrota a %s (-%d PV)" % [_adventure_unit_title(attacker), _adventure_unit_title(defender), damage]
+		text = "%s derrota a %s (-%d PV)" % [_adventure_unit_title(attacker), target_text, damage]
 	_append_log(text)
 
 
@@ -2709,10 +2734,15 @@ func _play_adventure_event(event: Dictionary) -> void:
 			var attacker := game.unit_by_id(int(event.get("unit_id", -1)))
 			if attacker != null and attacker.unit_class == TacticsGame.UnitClass.ARCHER:
 				_play_sfx(_arrow_player, 0.05)
-			_play_sfx(_hit_player, 0.04)
-			if bool(event.get("defeated", false)):
-				_play_sfx(_defeat_player, 0.02)
-			board_view.play_attack_feedback(int(event.get("square", -1)), int(event.get("damage", 0)), bool(event.get("defeated", false)))
+			if bool(event.get("empty", false)):
+				if attacker == null or attacker.unit_class != TacticsGame.UnitClass.ARCHER:
+					_play_sfx(_select_player, 0.03)
+				board_view.play_text_popup(int(event.get("square", -1)), "FALLO", Color("b3a596"))
+			else:
+				_play_sfx(_hit_player, 0.04)
+				if bool(event.get("defeated", false)):
+					_play_sfx(_defeat_player, 0.02)
+				board_view.play_attack_feedback(int(event.get("square", -1)), int(event.get("damage", 0)), bool(event.get("defeated", false)))
 		"ability":
 			if event.has("damage"):
 				var user := game.unit_by_id(int(event.get("unit_id", -1)))
@@ -2989,6 +3019,11 @@ func _sync_board() -> void:
 			board_view.reachable_tiles = []
 		if not show_attack:
 			board_view.attack_targets = {}
+		elif _action_focus == "ability":
+			var enemy_targets: Dictionary = {}
+			for target in game.attack_targets(selected_unit):
+				enemy_targets[target.square_index()] = target
+			board_view.attack_targets = enemy_targets
 		if not show_summon:
 			board_view.summon_tiles = []
 	board_view.queue_redraw()
@@ -3035,7 +3070,7 @@ func _update_ui() -> void:
 			if _action_focus == "move":
 				status = "Elige casilla azul"
 			elif _action_focus == "attack":
-				status = "Elige enemigo rojo"
+				status = "Elige casilla roja"
 			elif _action_focus == "ability":
 				var ability_kind := _selected_ability_target_kind()
 				if ability_kind == "enemy":
@@ -3175,7 +3210,8 @@ func _update_adventure_info_panel() -> void:
 		if _action_focus == "move":
 			lines.append("Elige una casilla azul. Esc: volver.")
 		elif _action_focus == "attack":
-			lines.append("Elige un enemigo rojo. Esc: volver.")
+			lines.append("Elige una casilla roja al alcance (enemigo, aliado o vacía).")
+			lines.append("Esc: volver.")
 		elif _action_focus == "ability":
 			lines.append("Habilidad: %s." % AdventureData.ability_name(selected_unit.unit_class, _selected_ability))
 			lines.append("Elige el objetivo marcado. Esc: volver.")
@@ -3286,6 +3322,17 @@ func _piece_label(unit: TacticsUnit) -> String:
 func _compute_attack_targets(unit: TacticsUnit) -> void:
 	attack_targets_by_square.clear()
 	attack_targets.clear()
+	if unit == null or not unit.is_alive():
+		return
+	if mode != GameMode.LOCAL_PVP and game is AdventureGame:
+		if unit.done or unit.attacked:
+			return
+		for square in game.attack_range_tiles(unit):
+			var target := game.unit_at_square(square)
+			attack_targets_by_square[square] = target
+			if target != null:
+				attack_targets.append(target)
+		return
 	for target in game.attack_targets(unit):
 		attack_targets_by_square[target.square_index()] = target
 		attack_targets.append(target)
@@ -3361,7 +3408,11 @@ func _adventure_unit_owned_by(unit: TacticsUnit, peer_id: int) -> bool:
 
 
 func _is_attack_target(unit: TacticsUnit) -> bool:
-	return unit != null and attack_targets_by_square.get(unit.square_index(), null) == unit
+	if unit == null or selected_unit == null:
+		return false
+	if attack_targets_by_square.get(unit.square_index(), null) != unit:
+		return false
+	return game.can_attack(selected_unit, unit)
 
 
 func _on_board_square_clicked(square: int) -> void:

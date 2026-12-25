@@ -31,12 +31,16 @@ const SPAWN_DATA: Array = [
 ]
 
 const WARRIOR_STATS := {"hp": 24, "atk": 9, "defense": 3, "move": 4, "min_range": 1, "max_range": 1}
-const ARCHER_STATS := {"hp": 18, "atk": 8, "defense": 1, "move": 4, "min_range": 2, "max_range": 2}
+const ARCHER_STATS := {"hp": 18, "atk": 8, "defense": 1, "move": 4, "min_range": 1, "max_range": 3}
 
 const TEAM_NAMES: Array[String] = ["Azul", "Rojo"]
 const CLASS_NAMES: Array[String] = ["Guerrero", "Arquero", "Mago"]
 const DIRECTIONS: Array[Vector2i] = [
 	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)
+]
+const MOVE_DIRECTIONS: Array[Vector2i] = [
+	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+	Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1)
 ]
 
 var terrain: PackedInt32Array = PackedInt32Array()
@@ -193,7 +197,7 @@ func _build_move_distances(unit: TacticsUnit, ignore_turn: bool = false) -> Pack
 			continue
 		var row := current >> 3
 		var col := current & 7
-		for direction in DIRECTIONS:
+		for direction in MOVE_DIRECTIONS:
 			var nr := row + direction.x
 			var nc := col + direction.y
 			if not in_bounds(nr, nc):
@@ -250,7 +254,27 @@ func move_unit(unit: TacticsUnit, target_row: int, target_col: int) -> bool:
 
 
 func distance_between(first: TacticsUnit, second: TacticsUnit) -> int:
-	return absi(first.row - second.row) + absi(first.col - second.col)
+	return maxi(absi(first.row - second.row), absi(first.col - second.col))
+
+
+func in_attack_range(attacker: TacticsUnit, target_row: int, target_col: int) -> bool:
+	if attacker == null or not attacker.is_alive():
+		return false
+	if not in_bounds(target_row, target_col):
+		return false
+	var distance := maxi(absi(attacker.row - target_row), absi(attacker.col - target_col))
+	return distance >= attacker.min_range and distance <= attacker.max_range
+
+
+func attack_range_tiles(unit: TacticsUnit) -> Array[int]:
+	var result: Array[int] = []
+	if unit == null or not unit.is_alive():
+		return result
+	for row in GRID_SIZE:
+		for col in GRID_SIZE:
+			if in_attack_range(unit, row, col):
+				result.append(row * GRID_SIZE + col)
+	return result
 
 
 func can_attack(attacker: TacticsUnit, defender: TacticsUnit) -> bool:
@@ -260,8 +284,7 @@ func can_attack(attacker: TacticsUnit, defender: TacticsUnit) -> bool:
 		return false
 	if attacker.team == defender.team:
 		return false
-	var distance := distance_between(attacker, defender)
-	return distance >= attacker.min_range and distance <= attacker.max_range
+	return in_attack_range(attacker, defender.row, defender.col)
 
 
 func attack_targets(unit: TacticsUnit, ignore_done: bool = false) -> Array[TacticsUnit]:
