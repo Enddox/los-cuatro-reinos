@@ -69,6 +69,7 @@ var _adventure_wait_confirmed: bool = false
 var _paused_display_names: Array[String] = []
 var _adventure_generation: int = 0
 var _adventure_hero_specs: Array[Dictionary] = []
+var _adventure_enemy_count: int = -1
 var _adventure_turn_delay: float = ADVENTURE_TURN_DELAY
 var _adventure_step_delay: float = ADVENTURE_AI_STEP_DELAY
 var _adventure_seed_override: int = -1
@@ -152,9 +153,13 @@ var _lobby_local: bool = false
 var _lobby_self_race: int = 0
 var _lobby_self_class_index: int = 0
 var _lobby_local_players: int = 1
+var _lobby_local_bots: int = 0
+var _lobby_local_enemies: int = 1
 var _lobby_p2_race: int = 1
 var _lobby_p2_class_index: int = 1
 var _lobby_players_toggle_button: Button
+var _lobby_bots_button: Button
+var _lobby_enemies_button: Button
 var _lobby_p2_race_button: Button
 var _lobby_p2_class_button: Button
 var _last_port_text: String = "7777"
@@ -1101,8 +1106,9 @@ func _build_menu_overlay() -> void:
 	var rules := GameStyle.make_label(
 			"•  En línea: uno crea la partida y los demás se unen con su IP y puerto (hasta 4 héroes).\n" +
 			"•  Cada jugador elige raza y clase para su héroe. El campo y los enemigos son procedurales.\n" +
-			"•  Duelo 2v2: tu héroe y un compañero (IA en 1 jugador, jugador 2 en local) contra 2 enemigos.\n" +
-			"•  El Mago puede invocar Espíritus aliados. Los enemigos y el compañero IA usan IA simple.\n" +
+			"•  Local 1 jugador: 1v1 por defecto; en la sala puedes añadir bots aliados y hasta 6 enemigos.\n" +
+			"•  En línea o 2 jugadores locales: 2v2; si el anfitrión inicia solo se añade un compañero IA.\n" +
+			"•  El Mago puede invocar Espíritus aliados. Los enemigos y aliados IA usan IA simple.\n" +
 			"•  Prueba local PVP: Azul y Rojo se alternan en el mismo equipo con 3 unidades cada uno.",
 			14,
 			GameStyle.TEXT_MUTED
@@ -1160,13 +1166,23 @@ func _build_lobby_overlay() -> void:
 	second_row.add_child(_lobby_p2_class_button)
 
 	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 10)
+	mode_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(mode_row)
-	_lobby_players_toggle_button = GameStyle.make_button("JUGADORES LOCALES: 1", false, 0.0, 14, 38.0)
+	_lobby_players_toggle_button = GameStyle.make_button("JUGADORES LOCALES: 1", false, 0.0, 13, 38.0)
 	_lobby_players_toggle_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lobby_players_toggle_button.tooltip_text = "Con 1 jugador el segundo héroe lo controla la IA; con 2 se controla en la misma PC"
+	_lobby_players_toggle_button.tooltip_text = "1 jugador juega solo (1v1 por defecto); con 2 se comparte la PC."
 	_lobby_players_toggle_button.pressed.connect(_on_lobby_cycle_local_players)
 	mode_row.add_child(_lobby_players_toggle_button)
+	_lobby_bots_button = GameStyle.make_button("BOTS ALIADOS: 0", false, 0.0, 13, 38.0)
+	_lobby_bots_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_bots_button.tooltip_text = "Añade héroes aliados controlados por la IA (hasta 4 héroes en total)."
+	_lobby_bots_button.pressed.connect(_on_lobby_cycle_local_bots)
+	mode_row.add_child(_lobby_bots_button)
+	_lobby_enemies_button = GameStyle.make_button("ENEMIGOS: 1", false, 0.0, 13, 38.0)
+	_lobby_enemies_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_enemies_button.tooltip_text = "Cantidad de enemigos (1–6). Por defecto 1 en solo (1v1)."
+	_lobby_enemies_button.pressed.connect(_on_lobby_cycle_local_enemies)
+	mode_row.add_child(_lobby_enemies_button)
 
 	_lobby_desc_label = GameStyle.make_label("", 14, GameStyle.TEXT_MUTED)
 	_lobby_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1940,10 +1956,12 @@ func _on_menu_adventure_pressed() -> void:
 	_play_sfx(_ui_click_player, 0.02)
 	_lobby_local = true
 	_lobby_local_players = 1
+	_lobby_local_bots = 0
+	_lobby_local_enemies = 1
 	_lobby_self_race = 0
 	_lobby_self_class_index = 0
-	_lobby_p2_race = 1
-	_lobby_p2_class_index = 1
+	_lobby_p2_race = AdventureData.DEFAULT_COMPANION_RACE
+	_lobby_p2_class_index = AdventureData.DEFAULT_COMPANION_CLASS
 	_open_lobby()
 
 
@@ -1973,13 +1991,17 @@ func _refresh_lobby() -> void:
 		_lobby_players_box.remove_child(child)
 		child.free()
 	if _lobby_local:
+		_lobby_local_players = 2 if _lobby_local_players >= 2 else 1
+		_lobby_local_bots = clampi(_lobby_local_bots, 0, maxi(0, AdventureData.MAX_PLAYERS - _lobby_local_players))
+		_lobby_local_enemies = clampi(_lobby_local_enemies, 1, BattlefieldGenerator.MAX_ENEMIES)
 		var class1: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
 		var class2: int = int(AdventureData.CLASS_ORDER[_lobby_p2_class_index])
+		var heroes := _local_lobby_heroes()
 		_lobby_title.text = "SALA DE HÉROES"
-		if _lobby_local_players >= 2:
-			_lobby_subtitle.text = "AVENTURA LOCAL · 2 JUGADORES EN LA MISMA PC · 2v2"
-		else:
-			_lobby_subtitle.text = "AVENTURA LOCAL · 1 JUGADOR + COMPAÑERO IA · 2v2"
+		var side_text := "1 JUGADOR" if _lobby_local_players <= 1 else "2 JUGADORES EN LA MISMA PC"
+		if _lobby_local_bots > 0:
+			side_text += " + %d BOT%s" % [_lobby_local_bots, "" if _lobby_local_bots == 1 else "S"]
+		_lobby_subtitle.text = "AVENTURA LOCAL · %s · %dv%d" % [side_text, heroes.size(), _lobby_local_enemies]
 		_lobby_players_box.add_child(_make_lobby_row(
 				{"name": "Jugador 1", "race": _lobby_self_race, "unit_class": class1, "tag": "TÚ"},
 				false
@@ -1989,27 +2011,35 @@ func _refresh_lobby() -> void:
 					{"name": "Jugador 2", "race": _lobby_p2_race, "unit_class": class2, "tag": "MISMA PC"},
 					false
 			))
-		else:
+		for index in _lobby_local_bots:
+			var bot := _local_lobby_bot_spec(index)
 			_lobby_players_box.add_child(_make_lobby_row(
-					{"name": "Compañero", "race": _lobby_p2_race, "unit_class": class2, "tag": "IA"},
+					{"name": "Bot %d" % (index + 1), "race": int(bot["race"]), "unit_class": int(bot["unit_class"]), "tag": "IA"},
 					false
 			))
 		_lobby_self_race_button.text = "RAZA: %s" % AdventureData.race_name(_lobby_self_race)
 		_lobby_self_class_button.text = "CLASE: %s" % TacticsGame.class_name_for(class1)
-		_lobby_p2_race_button.visible = true
-		_lobby_p2_class_button.visible = true
-		var second_prefix := "P2" if _lobby_local_players >= 2 else "COMPAÑERO IA"
+		var show_second_selectors := _lobby_local_players >= 2 or _lobby_local_bots >= 1
+		_lobby_p2_race_button.visible = show_second_selectors
+		_lobby_p2_class_button.visible = show_second_selectors
+		var second_prefix := "P2" if _lobby_local_players >= 2 else "BOT 1"
 		_lobby_p2_race_button.text = "%s · RAZA: %s" % [second_prefix, AdventureData.race_name(_lobby_p2_race)]
 		_lobby_p2_class_button.text = "%s · CLASE: %s" % [second_prefix, TacticsGame.class_name_for(class2)]
 		_lobby_players_toggle_button.visible = true
-		_lobby_players_toggle_button.text = "JUGADORES LOCALES: %d" % (2 if _lobby_local_players >= 2 else 1)
+		_lobby_players_toggle_button.text = "JUGADORES LOCALES: %d" % _lobby_local_players
+		_lobby_bots_button.visible = true
+		_lobby_bots_button.text = "BOTS ALIADOS: %d" % _lobby_local_bots
+		_lobby_bots_button.tooltip_text = "Bots aliados controlados por la IA (0–%d). El Bot 1 usa la fila de abajo." % maxi(0, AdventureData.MAX_PLAYERS - _lobby_local_players)
+		_lobby_enemies_button.visible = true
+		_lobby_enemies_button.text = "ENEMIGOS: %d" % _lobby_local_enemies
+		_lobby_enemies_button.tooltip_text = "Enemigos (1–%d). Por defecto %d." % [BattlefieldGenerator.MAX_ENEMIES, maxi(1, _lobby_local_players)]
 		_lobby_desc_label.text = "%s  ·  %s: %s\n%s" % [
 			AdventureData.race_desc(_lobby_self_race),
 			TacticsGame.class_name_for(class1),
 			AdventureData.class_desc(class1),
-			"Mago: casillas violetas para invocar Espíritus (máx. 2). Con 1 jugador el segundo héroe lo controla la IA; con 2 se maneja en esta PC.",
+			"Mago: casillas violetas para invocar Espíritus (máx. 2). Solo: 1v1 por defecto; añade bots aliados o enemigos con los botones. El Bot 1 usa la fila de abajo; los demás, plantillas.",
 		]
-		_lobby_status_label.text = "Elige raza y clase de ambos héroes y pulsa INICIAR AVENTURA."
+		_lobby_status_label.text = "Enfrentamiento %dv%d · pulsa INICIAR AVENTURA." % [heroes.size(), _lobby_local_enemies]
 		_lobby_start_button.visible = true
 		_lobby_start_button.disabled = false
 		_lobby_start_button.text = "INICIAR AVENTURA"
@@ -2017,6 +2047,8 @@ func _refresh_lobby() -> void:
 	_lobby_p2_race_button.visible = false
 	_lobby_p2_class_button.visible = false
 	_lobby_players_toggle_button.visible = false
+	_lobby_bots_button.visible = false
+	_lobby_enemies_button.visible = false
 	var players: Array = _online.lobby_payload()["players"]
 	var my_entry: Dictionary = {}
 	for entry_variant in players:
@@ -2113,11 +2145,65 @@ func _on_lobby_cycle_p2_class() -> void:
 	_refresh_lobby()
 
 
+func _local_lobby_bot_spec(index: int) -> Dictionary:
+	if _lobby_local_players <= 1 and index == 0:
+		return {
+			"race": _lobby_p2_race,
+			"unit_class": int(AdventureData.CLASS_ORDER[_lobby_p2_class_index]),
+		}
+	var loadouts: Array[Dictionary] = AdventureData.BOT_LOADOUTS
+	var loadout: Dictionary = loadouts[clampi(index, 0, loadouts.size() - 1)]
+	return {"race": int(loadout["race"]), "unit_class": int(loadout["unit_class"])}
+
+
+func _local_lobby_heroes() -> Array[Dictionary]:
+	var heroes: Array[Dictionary] = [{
+		"owner_id": 1,
+		"race": _lobby_self_race,
+		"unit_class": int(AdventureData.CLASS_ORDER[_lobby_self_class_index]),
+	}]
+	if _lobby_local_players >= 2:
+		heroes.append({
+			"owner_id": 2,
+			"race": _lobby_p2_race,
+			"unit_class": int(AdventureData.CLASS_ORDER[_lobby_p2_class_index]),
+		})
+	for index in _lobby_local_bots:
+		var bot := _local_lobby_bot_spec(index)
+		heroes.append({
+			"owner_id": AdventureData.AI_OWNER_ID,
+			"race": int(bot["race"]),
+			"unit_class": int(bot["unit_class"]),
+		})
+	return heroes
+
+
 func _on_lobby_cycle_local_players() -> void:
 	_play_sfx(_ui_click_player, 0.02)
 	if not _lobby_local:
 		return
+	var enemies_were_default := _lobby_local_enemies == maxi(1, _lobby_local_players)
 	_lobby_local_players = 2 if _lobby_local_players <= 1 else 1
+	_lobby_local_bots = mini(_lobby_local_bots, maxi(0, AdventureData.MAX_PLAYERS - _lobby_local_players))
+	if enemies_were_default:
+		_lobby_local_enemies = maxi(1, _lobby_local_players)
+	_refresh_lobby()
+
+
+func _on_lobby_cycle_local_bots() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	if not _lobby_local:
+		return
+	var max_bots := maxi(0, AdventureData.MAX_PLAYERS - _lobby_local_players)
+	_lobby_local_bots = 0 if _lobby_local_bots >= max_bots else _lobby_local_bots + 1
+	_refresh_lobby()
+
+
+func _on_lobby_cycle_local_enemies() -> void:
+	_play_sfx(_ui_click_player, 0.02)
+	if not _lobby_local:
+		return
+	_lobby_local_enemies = 1 if _lobby_local_enemies >= BattlefieldGenerator.MAX_ENEMIES else _lobby_local_enemies + 1
 	_refresh_lobby()
 
 
@@ -2132,14 +2218,8 @@ func _on_lobby_leave_pressed() -> void:
 func _on_lobby_start_pressed() -> void:
 	if _lobby_local:
 		_play_sfx(_ui_click_player, 0.02)
-		var class1: int = int(AdventureData.CLASS_ORDER[_lobby_self_class_index])
-		var class2: int = int(AdventureData.CLASS_ORDER[_lobby_p2_class_index])
-		var second_owner := 2 if _lobby_local_players >= 2 else AdventureData.AI_OWNER_ID
-		var heroes: Array[Dictionary] = [
-			{"owner_id": 1, "race": _lobby_self_race, "unit_class": class1},
-			{"owner_id": second_owner, "race": _lobby_p2_race, "unit_class": class2},
-		]
-		_start_local_adventure(heroes, _pick_adventure_seed())
+		var heroes := _local_lobby_heroes()
+		_start_local_adventure(heroes, _pick_adventure_seed(), _lobby_local_enemies)
 		return
 	if _online.is_host:
 		_play_sfx(_ui_click_player, 0.02)
@@ -2171,10 +2251,14 @@ func _initial_adventure_log(adv: AdventureGame) -> Array[String]:
 			order_text.append("%s (INIC %d)" % [_adventure_unit_title(unit), unit.initiative])
 	if not order_text.is_empty():
 		lines.append("Orden: %s." % ", ".join(order_text))
+	var ai_allies: Array[String] = []
 	for unit in adv.units:
 		if unit.is_alive() and unit.kind == TacticsUnit.Kind.HERO and unit.owner_id == AdventureData.AI_OWNER_ID:
-			lines.append("Compañero controlado por la IA: %s." % unit.label)
-			break
+			ai_allies.append(unit.label)
+	if ai_allies.size() == 1:
+		lines.append("Compañero controlado por la IA: %s." % ai_allies[0])
+	elif ai_allies.size() > 1:
+		lines.append("Bots aliados controlados por la IA: %s." % ", ".join(ai_allies))
 	return lines
 
 
@@ -2226,12 +2310,13 @@ func _prepare_adventure_screen() -> void:
 	_play_music()
 
 
-func _start_local_adventure(heroes: Array[Dictionary], adv_seed: int) -> void:
+func _start_local_adventure(heroes: Array[Dictionary], adv_seed: int, p_enemy_count: int = -1) -> void:
 	_cancel_adventure_flow()
 	_reset_disconnect_pause()
 	_adventure_hero_specs = heroes.duplicate(true)
+	_adventure_enemy_count = p_enemy_count
 	var adv := AdventureGame.new()
-	adv.reset_adventure(adv_seed, heroes)
+	adv.reset_adventure(adv_seed, heroes, p_enemy_count)
 	game = adv
 	mode = GameMode.LOCAL_ADVENTURE
 	_my_player_id = 1
@@ -3228,13 +3313,13 @@ func _update_adventure_info_panel() -> void:
 	_info_title.add_theme_color_override("font_color", GameStyle.ACCENT if notice != "" else GameStyle.ACCENT_GOLD)
 	var adv := game as AdventureGame
 	var own_hero: TacticsUnit = null
-	var companion: TacticsUnit = null
+	var companions: Array[String] = []
 	if adv != null:
 		for unit in adv.heroes():
 			if _is_my_adventure_unit(unit) and own_hero == null:
 				own_hero = unit
-			if unit.owner_id == AdventureData.AI_OWNER_ID and companion == null:
-				companion = unit
+			if unit.owner_id == AdventureData.AI_OWNER_ID:
+				companions.append(_adventure_unit_title(unit))
 	var body_lines: Array[String] = []
 	if notice != "":
 		body_lines.append(notice)
@@ -3248,8 +3333,10 @@ func _update_adventure_info_panel() -> void:
 		])
 		body_lines.append("Unidad activa: %s" % active_text)
 		body_lines.append("Tus unidades: %s" % _adventure_owned_summary(adv))
-		if companion != null:
-			body_lines.append("Compañero IA: %s" % _adventure_unit_title(companion))
+		if companions.size() == 1:
+			body_lines.append("Compañero IA: %s" % companions[0])
+		elif companions.size() > 1:
+			body_lines.append("Bots aliados IA: %s" % ", ".join(companions))
 		body_lines.append("")
 		if notice != "":
 			body_lines.append("Selecciona la unidad activa cuando sea tu turno.")
@@ -3593,7 +3680,7 @@ func _on_restart_pressed() -> void:
 		if _adventure_busy or _adventure_enemy_running:
 			return
 		_play_sfx(_ui_click_player, 0.02)
-		_start_local_adventure(_adventure_hero_specs.duplicate(true), _pick_adventure_seed())
+		_start_local_adventure(_adventure_hero_specs.duplicate(true), _pick_adventure_seed(), _adventure_enemy_count)
 		return
 	if mode == GameMode.ONLINE_ADVENTURE:
 		if not _online.is_host or _adventure_busy or _adventure_enemy_running:

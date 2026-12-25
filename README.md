@@ -3,11 +3,12 @@
 Aventura táctica cooperativa en línea por rondas con orden de **iniciativa por unidad**, hecha
 en Godot 4.8, con identidad **medieval Dark Gothic**. Un jugador hospeda la partida y los demás se unen por IP y puerto:
 cada jugador elige **raza** y **clase** para su héroe, el campo de batalla y los enemigos se
-generan proceduralmente y los enemigos usan una IA simple. La demo es un duelo **2v2**: tu
-héroe y un compañero contra dos enemigos; con 1 jugador local el compañero lo controla la IA,
-con 2 jugadores locales se maneja en la misma PC, y en línea cada jugador humano lleva su
-héroe (si el anfitrión inicia solo, se añade un compañero IA). También conserva una **Prueba
-local PVP** de dos jugadores en el mismo equipo (Azul contra Rojo, 3 unidades por bando).
+generan proceduralmente y los enemigos usan una IA simple. En local con 1 jugador la aventura
+empieza como un **1v1** (un héroe contra un enemigo) y permite añadir bots aliados y enemigos
+extra en la sala; con 2 jugadores locales se comparte la PC y el 2v2 es el valor por defecto.
+En línea cada jugador humano lleva su héroe (si el anfitrión inicia solo, se añade un
+compañero IA para el 2v2). También conserva una **Prueba local PVP** de dos jugadores en el
+mismo equipo (Azul contra Rojo, 3 unidades por bando).
 
 El **Game Master** estilo D&D queda aplazado y anotado en `todo.md`.
 
@@ -20,14 +21,23 @@ revisan por issue, rama y pull request; ver [Documentación y web del proyecto](
 
 ## Aventura cooperativa (en línea o local)
 
-- **Objetivo (2v2)**: el equipo de héroes (tu héroe + tu compañero) derrota a los 2 enemigos
-  generados. Si caen todos los héroes (incluido el compañero IA), el equipo pierde.
-- **Compañero**: en `AVENTURA LOCAL` con `JUGADORES LOCALES: 1` el segundo héroe es un
-  **compañero IA** (por defecto Elfo Arquero, configurable en la sala); actúa solo en su
-  propio turno cuando le toca por iniciativa con la misma IA simple. Con
-  `JUGADORES LOCALES: 2` ambos héroes se manejan en la misma PC, pero cada uno actúa solo
-  cuando su unidad es la activa por iniciativa. En línea con un solo anfitrión se añade un
-  compañero IA (Elfo Arquero) para mantener el 2v2.
+- **Objetivo**: el equipo de héroes (azul) derrota a todos los enemigos generados. La partida
+  se pierde si no queda ningún héroe vivo (incluidos los bots aliados); las invocaciones no
+  cuentan como héroes.
+- **Local con 1 jugador (1v1 por defecto)**: `AVENTURA LOCAL` con `JUGADORES LOCALES: 1`
+  empieza con tu héroe contra 1 enemigo y sin compañero IA. En la sala puedes subir
+  `BOTS ALIADOS` de 0 a 3 (hasta 4 héroes en total) y `ENEMIGOS` de 1 a 6. El **Bot 1** usa
+  los selectores de raza y clase de la segunda fila (por defecto Elfo Arquero); los bots
+  adicionales usan plantillas: Enano Guerrero y Humano Mago. Los bots aliados actúan solos en
+  su turno de iniciativa con la misma IA simple.
+- **Local con 2 jugadores**: ambos héroes se manejan en la misma PC y cada uno actúa solo
+  cuando su unidad es la activa por iniciativa. Por defecto es 2v2 (0 bots y 2 enemigos);
+  también admite bots aliados (hasta 2, plantillas Elfo Arquero y Enano Guerrero) y enemigos
+  extra (hasta 6). Al alternar `JUGADORES LOCALES`, si los enemigos seguían en el valor por
+  defecto se actualizan al nuevo valor (1 en solo, 2 con dos jugadores).
+- **Reinicio y sala local**: `REINICIAR` conserva los bots aliados y la cantidad de enemigos
+  configurados; volver al menú y reabrir la sala en solo restablece el 1v1. En línea con un
+  solo anfitrión se añade un compañero IA (Elfo Arquero) para mantener el 2v2.
 - **Un héroe por jugador**: cada jugador controla únicamente a su héroe (y a sus propias
   invocaciones cuando les toca) y solo cuando su unidad es la activa; no puede seleccionar ni
   mover unidades de otro jugador ni enemigas. Los enemigos son del bando enemigo con IA.
@@ -39,13 +49,13 @@ revisan por issue, rama y pull request; ver [Documentación y web del proyecto](
   jugador). Las habilidades se eligen en `HABILIDADES` dentro del menú de la unidad; las que
   necesitan objetivo resaltan enemigos (rojo) o casillas (violeta). No hay reclutamiento en
   batalla: queda para fuera de combate (ver `todo.md`).
-- **Iniciativa y turnos por unidad**: cada unidad (héroes, enemigos, compañero IA e
+- **Iniciativa y turnos por unidad**: cada unidad (héroes, bots aliados, enemigos e
   invocaciones) tiene una estadística `INIC` y actúa en su propio turno individual. Al empezar
   cada ronda el orden se ordena por `INIC` de mayor a menor (empates: héroes/azul antes que
   rojo y luego id de unidad) y cada unidad viva actúa una vez; al terminar su turno pasa
   exactamente a la siguiente unidad de la cola, nunca a todo el equipo. Pulsar `ESPERAR` o
   `ESPERAR UNIDAD`/`E` termina solo el turno de la unidad activa. Las unidades de la IA
-  (compañero y enemigos) resuelven su turno automáticamente con pausa; cuando todas las
+  (aliados y enemigos) resuelven su turno automáticamente con pausa; cuando todas las
   unidades han actuado empieza la siguiente ronda y se refrescan `MOV` y la acción de cada
   unidad viva. En una partida de 3 o más jugadores, cada héroe recibe su propio turno según su
   iniciativa. Las invocaciones se insertan en el orden con su propia `INIC` y actúan por
@@ -71,10 +81,12 @@ revisan por issue, rama y pull request; ver [Documentación y web del proyecto](
   se reabre para seguir en su mismo turno.
 - **Terreno procedural**: cada partida usa una semilla; el generador coloca estanque,
   adoquines, rocas y zonas de salida (héroes abajo, enemigos arriba), y garantiza por BFS que
-  todos los puntos estén conectados. Los enemigos (2 en el 2v2; uno por héroe si hay más de
-  2) se generan con raza y clase aleatorias (Guerrero o Arquero) y usan IA simple con
-  pathfinding BFS alrededor de rocas/agua: atacan si pueden; si no, se mueven a una casilla
-  desde la que atacar; si no, se acercan por la ruta más corta en vez de quedarse bloqueados.
+  todos los puntos estén conectados. En local se generan los enemigos configurados en la sala
+  (1–6; por defecto 1 en solo y 2 con dos jugadores locales); en línea se mantiene
+  `max(2, héroes)`. Se generan con raza y clase aleatorias (Guerrero o Arquero) y usan IA
+  simple con pathfinding BFS alrededor de rocas/agua: atacan si pueden; si no, se mueven a una
+  casilla desde la que atacar; si no, se acercan por la ruta más corta en vez de quedarse
+  bloqueados.
 - **Fin del turno automático**: una unidad se termina sola cuando gasta todos sus puntos y su
   acción, o al pulsar `ESPERAR`; la cola de iniciativa avanza sola hasta la siguiente unidad.
   La Prueba local PVP conserva además su auto-pase clásico por equipo.
@@ -141,7 +153,8 @@ de iniciativa, `INIC`, puntos de movimiento y estado de la acción; cada cliente
 seleccionar y ordenar su propia unidad cuando es la activa, y el anfitrión rechaza cualquier
 intento de otro jugador o fuera de turno. Cada jugador recibe su propio turno según la
 iniciativa de su héroe (también con 3 o 4 jugadores) y las invocaciones tienen turnos aparte.
-`AVENTURA LOCAL · 1 JUGADOR` permite probar la aventura sin red con un solo héroe.
+`AVENTURA LOCAL · 1 JUGADOR` permite probar la aventura sin red con un solo héroe (1v1 por
+defecto, con bots aliados y enemigos extra opcionales en la sala).
 
 ## Actualización automática
 
@@ -268,7 +281,7 @@ estático si la API no responde. El buscador es del lado del cliente sobre
 - `scripts/adventure_data.gd`: razas, clases, iniciativa por raza/clase, habilidades de clase
   (Segundo aliento, Disparo certero, Invocar Espíritu), Espíritu y Mercenario con sus
   estadísticas (incluida `INIC`).
-- `scripts/battlefield_generator.gd`: generador procedural determinista con conectividad BFS.
+- `scripts/battlefield_generator.gd`: generador procedural determinista con conectividad BFS y cantidad explícita de enemigos (1–6).
 - `scripts/adventure_game.gd`: reglas de aventura (`AdventureGame extends TacticsGame`):
   héroes (jugadores y compañero IA), enemigos, orden de turnos por iniciativa, inserción de
   invocaciones en la cola, puntos de movimiento gastables, ataque manual a cualquier casilla
@@ -288,7 +301,7 @@ estático si la API no responde. El buscador es del lado del cliente sobre
   parseo de assets/SHA-256, descarga con progreso, extracción ZIP, script de reemplazo para
   Windows y apertura del instalador en Android.
 - `scripts/tactics_main.gd`: menú (con botón `ACTUALIZAR` y panel de progreso), sala de espera
-  (1 o 2 jugadores locales, compañero IA), menú contextual de acciones junto a la unidad y
+  (1 o 2 jugadores locales, bots aliados y enemigos configurables), menú contextual de acciones junto a la unidad y
   submenú de habilidades de clase, flujo PVP clásico por equipo, flujo de aventura por turnos
   individuales de iniciativa (local y en línea), resolución automática de turnos de IA
   aliada/enemiga, pausa por desconexión, audio, pausa, resultado, ajustes y HUD con unidad
@@ -340,7 +353,7 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 870 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1–3, ataque manual a casillas vacías y aliados, generador procedural 2v2 con conectividad, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
+- `test_tactics.gd`: 907 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con lobby de bots aliados y enemigos extra, reinicio que conserva la configuración, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (36 + 52 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `test_update.gd` + `update_fixture_server.py`: 73 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual del botón `ACTUALIZAR` con servidor local simulado.
@@ -355,3 +368,4 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 - Partida en línea con 3 o 4 jugadores reales para confirmar la rotación de turnos por iniciativa con personas distintas y las decisiones de pausa con varios desconectados.
 - Partidas completas PVP y de aventura con ratón y teclado, escuchando música y efectos.
 - Valorar equilibrio de razas/clases, iniciativa, dificultad de la IA y escalado en pantalla completa.
+- Probar la escaramuza local con bots aliados y enemigos extra en Windows y Android.

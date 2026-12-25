@@ -9,6 +9,12 @@ const MAX_PLAYERS := 4
 const AI_OWNER_ID := 0
 const DEFAULT_COMPANION_RACE := Race.ELFO
 const DEFAULT_COMPANION_CLASS := 1 # Arquero
+# Extra local ally bots beyond the first configurable one (preset loadouts).
+const BOT_LOADOUTS: Array[Dictionary] = [
+	{"race": Race.ELFO, "unit_class": TacticsGame.UnitClass.ARCHER},
+	{"race": Race.ENANO, "unit_class": TacticsGame.UnitClass.WARRIOR},
+	{"race": Race.HUMANO, "unit_class": TacticsGame.UnitClass.MAGE},
+]
 
 const RACES: Array[Dictionary] = [
 	{"name": "Humano", "desc": "Equilibrado: +2 PV, +1 ATQ, +1 INIC.", "hp": 2, "atk": 1, "def": 0, "move": 0, "init": 1},

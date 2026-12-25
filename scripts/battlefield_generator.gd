@@ -5,14 +5,15 @@ extends RefCounted
 
 const GRID := 8
 const MAX_ATTEMPTS := 60
+const MAX_ENEMIES := 6
 
 
-static func generate(map_seed: int, hero_count: int) -> Dictionary:
+static func generate(map_seed: int, hero_count: int, p_enemy_count: int = -1) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = map_seed
 	var count := clampi(hero_count, 1, AdventureData.MAX_PLAYERS)
-	# Demo encounters are 2v2 at minimum; bigger parties get one enemy per hero.
-	var enemy_count := maxi(2, count)
+	# Legacy calls keep 2v2 as the minimum; explicit counts allow 1v1 and larger skirmishes.
+	var enemy_count := maxi(2, count) if p_enemy_count <= 0 else clampi(p_enemy_count, 1, MAX_ENEMIES)
 	for _attempt in MAX_ATTEMPTS:
 		var terrain := PackedInt32Array()
 		terrain.resize(GRID * GRID)
@@ -62,7 +63,7 @@ static func generate(map_seed: int, hero_count: int) -> Dictionary:
 			"enemy_spawns": enemy_spawns,
 			"enemy_specs": enemy_specs,
 		}
-	return _fallback(map_seed, count)
+	return _fallback(map_seed, count, enemy_count)
 
 
 static func _blocks(terrain_id: int) -> bool:
@@ -161,14 +162,21 @@ static func _connected(terrain: PackedInt32Array, start: Vector2i, goals: Array[
 	return true
 
 
-static func _fallback(map_seed: int, count: int) -> Dictionary:
+static func _fallback(map_seed: int, count: int, p_enemy_count: int = -1) -> Dictionary:
 	var terrain := PackedInt32Array()
 	terrain.resize(GRID * GRID)
 	terrain.fill(TacticsGame.Terrain.GRASS)
-	var enemy_count := maxi(2, count)
-	var party_spawns: Array[Vector2i] = [Vector2i(7, 0), Vector2i(7, 2), Vector2i(7, 4), Vector2i(7, 6)]
-	party_spawns.resize(count)
-	var enemy_spawns: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 2), Vector2i(0, 4), Vector2i(0, 6)]
+	var party_count := clampi(count, 1, AdventureData.MAX_PLAYERS)
+	var enemy_count := maxi(2, party_count) if p_enemy_count <= 0 else clampi(p_enemy_count, 1, MAX_ENEMIES)
+	var party_spawns: Array[Vector2i] = [
+		Vector2i(7, 0), Vector2i(7, 2), Vector2i(7, 4), Vector2i(7, 6),
+		Vector2i(6, 1), Vector2i(6, 3), Vector2i(6, 5), Vector2i(6, 7),
+	]
+	party_spawns.resize(party_count)
+	var enemy_spawns: Array[Vector2i] = [
+		Vector2i(0, 0), Vector2i(0, 2), Vector2i(0, 4), Vector2i(0, 6),
+		Vector2i(1, 1), Vector2i(1, 3), Vector2i(1, 5), Vector2i(1, 7),
+	]
 	enemy_spawns.resize(enemy_count)
 	var enemy_specs: Array[Dictionary] = []
 	for index in enemy_count:

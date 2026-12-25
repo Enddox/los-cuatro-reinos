@@ -46,6 +46,7 @@ func _run_tests() -> void:
 	await _test_scene_flow()
 	await _test_auto_end_flow()
 	await _test_adventure_local_flow()
+	await _test_local_skirmish_lobby()
 	await _test_adventure_local_modes_flow()
 	await _test_adventure_movement_points_flow()
 	await _test_manual_attack_ui()
@@ -472,6 +473,28 @@ func _test_procedural_generation() -> void:
 		if not all_ok:
 			break
 	_check(all_ok, "generated 2v2 battlefields connect all spawns, respect zones and contain no recruitable mercenary")
+	# Explicit enemy count independent from hero count, including large skirmishes.
+	var explicit_ok := true
+	for enemy_count in range(1, 7):
+		var one_hero := BattlefieldGenerator.generate(3050 + enemy_count, 1, enemy_count)
+		var party: Array = one_hero["party_spawns"]
+		var enemies: Array = one_hero["enemy_spawns"]
+		var specs: Array = one_hero["enemy_specs"]
+		if party.size() != 1 or enemies.size() != enemy_count or specs.size() != enemy_count:
+			explicit_ok = false
+			break
+		if not _terrain_is_connected(one_hero["terrain"], party[0], enemies):
+			explicit_ok = false
+			break
+	_check(explicit_ok, "generator accepts explicit enemy counts from 1 to 6 with one hero")
+	var full_skirmish := BattlefieldGenerator.generate(9999, 4, 6)
+	_check(
+		full_skirmish["party_spawns"].size() == 4 and full_skirmish["enemy_spawns"].size() == 6
+		and full_skirmish["enemy_specs"].size() == 6,
+		"generator supports a 4-hero vs 6-enemy skirmish"
+	)
+	_check(BattlefieldGenerator.MAX_ENEMIES == 6, "generator exposes a maximum of 6 enemies")
+	_check(BattlefieldGenerator.generate(12345, 1)["enemy_specs"].size() == 2, "legacy generator calls keep the minimum 2v2 enemy roster")
 
 
 func _test_adventure_rules() -> void:
@@ -495,6 +518,20 @@ func _test_adventure_rules() -> void:
 	_check(elf_mage != null and elf_mage.owner_id == 7 and elf_mage.max_hp == 12 and elf_mage.atk == 9 and elf_mage.label == "Elfo Mago", "Elf Mage hero gets fragile glass-cannon stats")
 	var enemies := adv.living_units(TM.RED)
 	_check(enemies.size() == 2, "the two-hero demo is 2v2")
+	var solo_adv := AdventureGame.new()
+	solo_adv.reset_adventure(4242, [
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+	], 1)
+	_check(solo_adv.heroes().size() == 1 and solo_adv.living_units(TM.RED).size() == 1, "explicit enemy count 1 creates a 1v1 encounter")
+	_check(not solo_adv.ai_ally_has_actions(), "1v1 encounter has no AI ally")
+	var skirmish_adv := AdventureGame.new()
+	skirmish_adv.reset_adventure(4243, [
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
+		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.ENANO, "unit_class": CS.WARRIOR},
+	], 4)
+	_check(skirmish_adv.heroes().size() == 3 and skirmish_adv.living_units(TM.RED).size() == 4, "explicit enemy count works with multiple AI allies")
+	_check(skirmish_adv.ai_ally_has_actions(), "multiple AI allies have actions")
 	var enemy_ok := true
 	for enemy in enemies:
 		if enemy.team != TM.RED or enemy.owner_id != -1 or enemy.kind != TacticsUnit.Kind.ENEMY or enemy.label.is_empty():
@@ -1227,14 +1264,16 @@ func _test_adventure_local_flow() -> void:
 	_check(not main._lobby_layer.visible, "lobby overlay starts hidden")
 	_check(main._action_menu != null and not main._action_menu.visible, "action menu exists and starts hidden")
 
-	# Local lobby: 2v2 demo with an AI companion by default; pick Elf Mage for player 1.
+	# Local lobby: solo defaults to 1v1 without an AI companion; pick Elf Mage for player 1.
 	main._menu_adventure_button.pressed.emit()
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.LOBBY and main._lobby_layer.visible, "local adventure opens the hero lobby")
-	_check(main._lobby_players_box.get_child_count() == 2, "local lobby lists player 1 and the AI companion")
+	_check(main._lobby_players_box.get_child_count() == 1, "local lobby lists only player 1 by default")
 	_check(main._lobby_players_toggle_button.text == "JUGADORES LOCALES: 1", "local lobby starts with one local player")
-	_check(main._lobby_p2_race_button.visible and main._lobby_p2_class_button.visible, "local lobby shows the second hero selectors")
-	_check(main._lobby_p2_race_button.text == "COMPAÑERO IA · RAZA: Elfo" and main._lobby_p2_class_button.text.contains("Arquero"), "second hero defaults to AI Elf Archer")
+	_check(main._lobby_bots_button.visible and main._lobby_bots_button.text == "BOTS ALIADOS: 0", "local lobby starts with zero AI bot allies")
+	_check(main._lobby_enemies_button.visible and main._lobby_enemies_button.text == "ENEMIGOS: 1", "local lobby starts with one enemy")
+	_check(main._lobby_subtitle.text.contains("1v1"), "local lobby announces the default 1v1 matchup")
+	_check(not main._lobby_p2_race_button.visible and not main._lobby_p2_class_button.visible, "local lobby hides second hero selectors with no companion")
 	main._lobby_self_race_button.pressed.emit()
 	main._lobby_self_class_button.pressed.emit()
 	main._lobby_self_class_button.pressed.emit()
@@ -1250,32 +1289,32 @@ func _test_adventure_local_flow() -> void:
 	var adv := main.game as AdventureGame
 	_check(adv.map_seed == 20261223, "local adventure uses the configured procedural seed")
 	_check(main.log_lines.has("Ronda 1 · Por iniciativa") and main.log_lines.has("Campo procedural · semilla 20261223"), "adventure log announces round and seed")
-	_check(main.log_lines.has("Compañero controlado por la IA: Elfo Arquero."), "adventure log announces the AI companion")
+	_check(adv.heroes().size() == 1 and adv.living_units(TM.RED).size() == 1, "local 1-player default is a 1v1 encounter")
+	_check(not main.log_lines.has("Compañero controlado por la IA: Elfo Arquero.") and not adv.ai_ally_has_actions(), "default 1-player adventure has no AI companion")
 	var order_logged := false
 	for line in main.log_lines:
 		if line.begins_with("Orden: ") and line.contains("INIC "):
 			order_logged = true
 	_check(order_logged, "adventure log lists the initiative order")
 	_check(main._mode_label.text.contains("RONDA 1") and main._mode_label.text.contains("AVENTURA LOCAL"), "HUD shows local adventure round")
-	_check(adv.heroes().size() == 2 and adv.living_units(TM.RED).size() == 2, "local 1-player demo is a 2v2 encounter")
 	var hero: TacticsUnit = null
-	var companion: TacticsUnit = null
+	var ai_heroes := 0
 	for unit in adv.heroes():
 		if unit.owner_id == 1:
 			hero = unit
 		elif unit.owner_id == AdventureData.AI_OWNER_ID:
-			companion = unit
+			ai_heroes += 1
 	_check(hero != null and hero.label == "Elfo Mago" and hero.kind == TacticsUnit.Kind.HERO, "Elf Mage hero is created for the local player")
 	_check(hero.max_hp == 12 and hero.atk == 9 and hero.def == 0 and hero.max_range == 2, "Elf Mage hero carries race and class stats")
 	_check(hero.move_left == 4 and not hero.attacked, "hero starts with full movement points and attack available")
-	_check(companion != null and companion.label == "Elfo Arquero", "AI companion hero is created as the second party member")
+	_check(ai_heroes == 0, "default 1v1 has no AI-controlled ally")
 	# Faster AI units act first on their own initiative turns; wait for the player's hero turn.
 	var human_active := await _wait_for_human_active(main, 1, 8.0)
 	_check(human_active != null and human_active.id == hero.id, "initiative order reaches the human Mage turn")
 	_check(main._turn_banner.text == "TURNO DE ELFO MAGO", "turn banner announces the active unit")
 	_check(main._status_label.text.contains("Tu turno") and main._status_label.text.contains("Elfo Mago"), "HUD says it is the player's hero turn")
 	_check(main._end_turn_button.text == "ESPERAR UNIDAD" and not main._end_turn_button.disabled, "adventure HUD offers per-unit Wait instead of team End Turn")
-	_check(main._info_title.text == "TU HÉROE" and main._info_body.text.contains("Elfo Mago") and main._info_body.text.contains("Compañero IA: Elfo Arquero"), "info panel summarises the hero and the AI companion")
+	_check(main._info_title.text == "TU HÉROE" and main._info_body.text.contains("Elfo Mago") and not main._info_body.text.contains("Compañero IA"), "info panel summarises the solo hero without a companion")
 	_check(main._info_body.text.contains("Unidad activa: Elfo Mago"), "info panel shows the active unit")
 
 	# Select the mage: the action menu opens near the unit and highlights wait for a choice.
@@ -1362,17 +1401,12 @@ func _test_adventure_local_flow() -> void:
 	for enemy in adv.living_units(TM.RED):
 		enemy_labels.append(_unit_label_for_log(enemy))
 	var round_two_human := await _wait_for_round_human(main, 2, 12.0)
-	_check(round_two_human != null, "AI companion and enemies resolve their own initiative turns into round 2")
+	_check(round_two_human != null, "enemy resolves its own initiative turn into round 2")
 	_check(adv.round_number() >= 2 and main.log_lines.has("Ronda 2 · Por iniciativa"), "round 2 is reached and announced in the log")
 	_check(main._mode_label.text.contains("RONDA 2"), "HUD advances to round 2")
 	_check(not hero.done and hero.move_left == hero.move_range and not hero.attacked, "hero is ready again on round 2 with restored movement points")
 	if spirit != null and spirit.is_alive():
 		_check(not spirit.done and spirit.move_left == spirit.move_range and not spirit.attacked, "summoned spirit is reset for round 2")
-	var companion_acted := false
-	for line in main.log_lines:
-		if line.begins_with("Elfo Arquero"):
-			companion_acted = true
-	_check(companion_acted, "AI companion took its own action on its initiative turn")
 	var enemies_acted := false
 	for label in enemy_labels:
 		for line in main.log_lines:
@@ -1396,7 +1430,10 @@ func _test_adventure_local_flow() -> void:
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE, "restart stays in local adventure")
 	_check(main.game is AdventureGame and (main.game as AdventureGame).turn_number == 1 and main.log_lines.has("Ronda 1 · Por iniciativa"), "restart creates a fresh adventure round")
-	_check((main.game as AdventureGame).heroes().size() == 2, "restart keeps both the hero and the AI companion")
+	_check(
+		(main.game as AdventureGame).heroes().size() == 1 and (main.game as AdventureGame).living_units(TM.RED).size() == 1,
+		"restart keeps the 1v1 configuration"
+	)
 
 	# Return to menu restores the PVP game object and closes overlays.
 	main._on_main_menu_pressed()
@@ -1411,7 +1448,11 @@ func _test_adventure_local_flow() -> void:
 	_check(main.screen == TacticsMain.Screen.LOBBY and main._online.is_host and main._online.in_lobby, "host button opens an online lobby")
 	_check(main._lobby_subtitle.text.contains("ANFITRIÓN") and main._lobby_start_button.visible, "host lobby shows host controls")
 	_check(main._lobby_status_label.text.contains("17891"), "host lobby shows the listening port")
-	_check(not main._lobby_p2_race_button.visible and not main._lobby_players_toggle_button.visible, "online lobby hides local-only hero controls")
+	_check(
+		not main._lobby_p2_race_button.visible and not main._lobby_players_toggle_button.visible
+		and not main._lobby_bots_button.visible and not main._lobby_enemies_button.visible,
+		"online lobby hides local-only hero controls"
+	)
 	main._lobby_self_class_button.pressed.emit()
 	await process_frame
 	_check(int(main._online.lobby_players[1]["unit_class"]) == CS.ARCHER, "host class pick updates the online lobby")
@@ -1440,13 +1481,25 @@ func _test_adventure_local_modes_flow() -> void:
 	await process_frame
 	await process_frame
 
-	# --- One local player: the second hero is an AI companion ---
+	# --- One local player: defaults to 1v1; adding one bot and one extra enemy makes 2v2 ---
 	main._menu_adventure_button.pressed.emit()
 	await process_frame
+	_check(
+		main._lobby_bots_button.text == "BOTS ALIADOS: 0" and main._lobby_enemies_button.text == "ENEMIGOS: 1"
+		and main._lobby_subtitle.text.contains("1v1"),
+		"1-player lobby defaults to 1v1 without bots"
+	)
+	main._lobby_bots_button.pressed.emit()
+	main._lobby_enemies_button.pressed.emit()
+	await process_frame
+	_check(
+		main._lobby_bots_button.text == "BOTS ALIADOS: 1" and main._lobby_enemies_button.text == "ENEMIGOS: 2",
+		"lobby adds one ally bot and a second enemy"
+	)
 	main._lobby_start_button.pressed.emit()
 	await process_frame
 	await process_frame
-	_check(main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE and main.game is AdventureGame, "1-player local adventure starts with an AI companion")
+	_check(main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE and main.game is AdventureGame, "1-player local adventure starts with configured bots")
 	var adv := main.game as AdventureGame
 	_check(adv.heroes().size() == 2 and adv.living_units(TM.RED).size() == 2, "1-player local demo is 2 heroes vs 2 enemies")
 	var human_hero: TacticsUnit = null
@@ -1511,6 +1564,11 @@ func _test_adventure_local_modes_flow() -> void:
 	main._lobby_players_toggle_button.pressed.emit()
 	await process_frame
 	_check(main._lobby_players_toggle_button.text == "JUGADORES LOCALES: 2", "lobby toggles to two local players")
+	_check(
+		main._lobby_bots_button.text == "BOTS ALIADOS: 0" and main._lobby_enemies_button.text == "ENEMIGOS: 2"
+		and main._lobby_subtitle.text.contains("2v2"),
+		"2 local players default to 2v2 without bots"
+	)
 	_check(main._lobby_players_box.get_child_count() == 2, "local 2-player lobby lists player 1 and player 2")
 	_check(main._lobby_p2_race_button.text.begins_with("P2") and main._lobby_p2_class_button.text.begins_with("P2"), "second hero selector labels switch to player 2")
 	main._lobby_p2_class_button.pressed.emit()
@@ -2149,11 +2207,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.4.0", "project version is 0.4.0 for the updater")
+	_check(UpdateService.current_version() == "0.5.0", "project version is 0.5.0 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.4.0\"") and presets.contains("version/code=7"),
-		"Android export version matches project version 0.4.0 (code 7)"
+		presets.contains("version/name=\"0.5.0\"") and presets.contains("version/code=8"),
+		"Android export version matches project version 0.5.0 (code 8)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
@@ -2641,6 +2699,126 @@ func _test_auto_end_flow() -> void:
 		main.game.active_team == TM.RED and main.game.turn_number == 2 and not main._auto_end_pending,
 		"stalemate manual end turn switches once without chaining"
 	)
+
+	main.queue_free()
+	await create_timer(0.25).timeout
+	await process_frame
+	await process_frame
+	_cleanup_settings_files(test_settings_path)
+
+
+func _test_local_skirmish_lobby() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main: TacticsMain = scene.instantiate()
+	var test_settings_path := "user://test_settings_reinos_skirmish.json"
+	_cleanup_settings_files(test_settings_path)
+	main.settings_path = test_settings_path
+	main._adventure_seed_override = 8080
+	main._adventure_turn_delay = 0.02
+	main._adventure_step_delay = 0.01
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+
+	# Default solo lobby: 1v1, no bots.
+	main._menu_adventure_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_players_box.get_child_count() == 1, "solo local lobby starts with only the human hero")
+	_check(main._lobby_bots_button.visible and main._lobby_bots_button.text == "BOTS ALIADOS: 0", "solo local lobby starts with 0 bot allies")
+	_check(main._lobby_enemies_button.visible and main._lobby_enemies_button.text == "ENEMIGOS: 1", "solo local lobby starts with 1 enemy")
+	_check(main._lobby_subtitle.text.contains("1v1"), "solo local lobby subtitle shows 1v1")
+	_check(not main._lobby_p2_race_button.visible and not main._lobby_p2_class_button.visible, "second hero selectors stay hidden with zero bots")
+	main._lobby_bots_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_bots_button.text == "BOTS ALIADOS: 1" and main._lobby_players_box.get_child_count() == 2, "adding one bot lists bot 1")
+	_check(main._lobby_p2_race_button.visible and main._lobby_p2_class_button.visible, "bot 1 selectors become visible")
+	_check(
+		main._lobby_p2_race_button.text.begins_with("BOT 1 · RAZA") and main._lobby_p2_class_button.text.contains("Arquero"),
+		"bot 1 defaults to Elf Archer and uses the second selector row"
+	)
+	main._lobby_bots_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_bots_button.text == "BOTS ALIADOS: 2" and main._lobby_players_box.get_child_count() == 3, "two bots add a second bot row")
+	main._lobby_bots_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_bots_button.text == "BOTS ALIADOS: 3" and main._lobby_players_box.get_child_count() == 4, "three bots fill the four-hero party")
+	main._lobby_bots_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_bots_button.text == "BOTS ALIADOS: 0", "bot counter wraps back to zero")
+
+	# Two ally bots and three enemies: 3v3 skirmish.
+	main._lobby_bots_button.pressed.emit()
+	main._lobby_bots_button.pressed.emit()
+	main._lobby_enemies_button.pressed.emit()
+	main._lobby_enemies_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_enemies_button.text == "ENEMIGOS: 3" and main._lobby_subtitle.text.contains("3v3"), "lobby subtitle reflects 3 heroes vs 3 enemies")
+	main._lobby_start_button.pressed.emit()
+	await process_frame
+	await process_frame
+	var adv := main.game as AdventureGame
+	_check(adv != null and adv.heroes().size() == 3 and adv.living_units(TM.RED).size() == 3, "local skirmish starts with 3 heroes vs 3 enemies")
+	var hero_labels: Array[String] = []
+	var bot_count := 0
+	for unit in adv.heroes():
+		hero_labels.append(unit.label)
+		if unit.owner_id == AdventureData.AI_OWNER_ID:
+			bot_count += 1
+	_check(bot_count == 2, "two AI-controlled ally bots are created")
+	_check(
+		hero_labels.has("Humano Guerrero") and hero_labels.has("Elfo Arquero") and hero_labels.has("Enano Guerrero"),
+		"ally bots use bot 1 config plus preset loadouts"
+	)
+	_check(main.log_lines.has("Bots aliados controlados por la IA: Elfo Arquero, Enano Guerrero."), "log lists all AI-controlled allies")
+	var human_active := await _wait_for_human_active(main, 1, 8.0)
+	_check(human_active != null and human_active.owner_id == 1, "AI allies and enemies resolve their turns until the human hero acts")
+	main._on_main_menu_pressed()
+	await process_frame
+
+	# Two local players: default 2v2, plus one bot and one extra enemy, kept on restart.
+	main._menu_adventure_button.pressed.emit()
+	await process_frame
+	main._lobby_players_toggle_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_subtitle.text.contains("2v2") and main._lobby_players_box.get_child_count() == 2, "two local players default to 2v2")
+	_check(main._lobby_bots_button.text == "BOTS ALIADOS: 0" and main._lobby_enemies_button.text == "ENEMIGOS: 2", "two local players start with no bots and two enemies")
+	main._lobby_bots_button.pressed.emit()
+	main._lobby_enemies_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_bots_button.text == "BOTS ALIADOS: 1" and main._lobby_enemies_button.text == "ENEMIGOS: 3", "local 2-player lobby adds one bot and a third enemy")
+	main._lobby_start_button.pressed.emit()
+	await process_frame
+	await process_frame
+	adv = main.game as AdventureGame
+	_check(adv.heroes().size() == 3 and adv.living_units(TM.RED).size() == 3, "two local players plus one bot face three enemies")
+	var human_owned := 0
+	var ai_owned := 0
+	for unit in adv.heroes():
+		if unit.owner_id > 0:
+			human_owned += 1
+		elif unit.owner_id == AdventureData.AI_OWNER_ID:
+			ai_owned += 1
+	_check(human_owned == 2 and ai_owned == 1, "two human-owned heroes and one AI bot are spawned")
+	main._restart_button.pressed.emit()
+	await process_frame
+	await process_frame
+	adv = main.game as AdventureGame
+	_check(adv.heroes().size() == 3 and adv.living_units(TM.RED).size() == 3, "restart keeps bots and enemy count")
+	main._on_main_menu_pressed()
+	await process_frame
+
+	# Reopening the lobby resets solo defaults to 1v1.
+	main._menu_adventure_button.pressed.emit()
+	await process_frame
+	_check(main._lobby_local_players == 1 and main._lobby_local_bots == 0 and main._lobby_local_enemies == 1, "reopening the lobby resets solo defaults to 1v1")
+	main._lobby_start_button.pressed.emit()
+	await process_frame
+	await process_frame
+	adv = main.game as AdventureGame
+	_check(adv.heroes().size() == 1 and adv.living_units(TM.RED).size() == 1, "starting solo again keeps the 1v1 default")
+	main._on_main_menu_pressed()
+	await process_frame
 
 	main.queue_free()
 	await create_timer(0.25).timeout
