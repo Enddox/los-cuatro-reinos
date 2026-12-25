@@ -35,6 +35,7 @@ func _run_tests() -> void:
 	_test_adventure_data()
 	_test_procedural_generation()
 	_test_adventure_rules()
+	_test_manual_targeting_rules()
 	_test_movement_points_rules()
 	_test_initiative_turns()
 	_test_disconnect_rules()
@@ -47,6 +48,7 @@ func _run_tests() -> void:
 	await _test_adventure_local_flow()
 	await _test_adventure_local_modes_flow()
 	await _test_adventure_movement_points_flow()
+	await _test_manual_attack_ui()
 	await _test_ability_flows()
 	print("TESTS: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -79,7 +81,7 @@ func _test_initial_state() -> void:
 			elif unit.unit_class == CS.ARCHER:
 				archers += 1
 				_check(unit.max_hp == 18 and unit.atk == 8 and unit.def == 1, "archer stats are 18/8/1")
-				_check(unit.move_range == 4 and unit.min_range == 2 and unit.max_range == 2, "archer moves 4 and attacks at range 2")
+				_check(unit.move_range == 4 and unit.min_range == 1 and unit.max_range == 3, "archer moves 4 and attacks at range 1-3")
 		_check(warriors == 2 and archers == 1, "team has two warriors and one archer")
 
 	_check(_find_unit(game, TM.BLUE, CS.WARRIOR, 0).row == 6 and _find_unit(game, TM.BLUE, CS.WARRIOR, 0).col == 2, "blue warrior A spawns at row 6 col 2")
@@ -123,6 +125,7 @@ func _test_movement() -> void:
 		_check(game.unit_at(row, col) == null, "reachable tile is unoccupied")
 	_check(tiles.has((5 * 8) + 2), "warrior can step up from spawn")
 	_check(tiles.has((6 * 8) + 1), "warrior can step sideways from spawn")
+	_check(tiles.has((5 * 8) + 1) and game.move_cost_to(warrior, 5, 1) == 1, "warrior can step diagonally with Chebyshev cost 1")
 	_check(not tiles.has((4 * 8) + 2), "warrior cannot enter river water")
 	_check(not tiles.has((5 * 8) + 4), "warrior cannot enter ally archer tile")
 	_check(not tiles.has((0 * 8) + 0), "warrior cannot move beyond its move range")
@@ -142,7 +145,7 @@ func _test_movement() -> void:
 	_check(not game.move_unit(warrior, 4, 2), "move into water rejected")
 	_check(not game.move_unit(warrior, 6, 5), "move onto occupied tile rejected")
 	_check(not game.move_unit(warrior, 99, 99), "out of bounds move rejected")
-	_check(not game.move_unit(warrior, 2, 2), "move beyond range rejected")
+	_check(not game.move_unit(warrior, 0, 0), "move beyond range rejected")
 	_check(game.move_unit(warrior, 5, 1), "second valid move accepted by pure rule")
 
 	warrior.done = true
@@ -171,15 +174,24 @@ func _test_combat_rules() -> void:
 	blue_archer.col = 0
 	red_archer.row = 4
 	red_archer.col = 1
-	_check(not game.can_attack(blue_archer, red_archer), "archer cannot attack adjacent enemy")
+	_check(game.can_attack(blue_archer, red_archer), "archer attacks adjacent enemy")
 	red_archer.col = 2
 	_check(game.can_attack(blue_archer, red_archer), "archer attacks at distance 2")
 	red_archer.row = 5
 	red_archer.col = 1
-	_check(game.can_attack(blue_archer, red_archer), "archer attacks diagonally at Manhattan distance 2")
+	_check(game.can_attack(blue_archer, red_archer), "archer attacks diagonally with Chebyshev distance 1")
 	red_archer.row = 4
 	red_archer.col = 3
-	_check(not game.can_attack(blue_archer, red_archer), "archer cannot attack at distance 3")
+	_check(game.can_attack(blue_archer, red_archer), "archer attacks at distance 3")
+	red_archer.row = 4
+	red_archer.col = 4
+	_check(not game.can_attack(blue_archer, red_archer), "archer cannot attack at distance 4")
+	red_archer.row = 4
+	red_archer.col = 2
+	blue_warrior.row = 5
+	blue_warrior.col = 1
+	_check(game.distance_between(blue_warrior, red_warrior) == 1, "Chebyshev distance treats diagonal neighbors as distance 1")
+	_check(game.can_attack(blue_warrior, red_warrior), "warrior attacks diagonally with Chebyshev adjacency")
 	red_archer.row = 4
 	red_archer.col = 2
 	_check(not game.can_attack(blue_archer, blue_warrior), "units cannot attack allies")
@@ -303,18 +315,33 @@ func _test_auto_end_rules() -> void:
 			blocked.finish_unit(unit)
 	archer.row = 0
 	archer.col = 0
-	var blocker := _find_unit(blocked, TM.RED, CS.WARRIOR, 0)
-	blocker.row = 1
-	blocker.col = 0
-	_check(not blocked.unit_has_action(archer), "boxed-in archer with no target has no action")
+	blocked.terrain[0 * 8 + 1] = TacticsGame.Terrain.ROCK
+	blocked.terrain[1 * 8 + 0] = TacticsGame.Terrain.ROCK
+	blocked.terrain[1 * 8 + 1] = TacticsGame.Terrain.ROCK
+	var red_units := blocked.living_units(TM.RED)
+	red_units[0].row = 7
+	red_units[0].col = 7
+	red_units[1].row = 7
+	red_units[1].col = 6
+	red_units[2].row = 6
+	red_units[2].col = 7
+	_check(not blocked.unit_has_action(archer), "boxed-in archer with no target in range has no action")
 	_check(not blocked.team_has_actions(TM.BLUE), "team whose last unit is boxed in has no actions")
-	_check(blocked.team_has_actions(TM.RED), "enemy next to the boxed unit still has actions")
+	_check(blocked.team_has_actions(TM.RED), "far enemy team still has actions")
 
 	var stalemate := TacticsGame.new()
 	stalemate.terrain.fill(TacticsGame.Terrain.ROCK)
+	var stale_blue := stalemate.living_units(TM.BLUE)
+	var stale_red := stalemate.living_units(TM.RED)
+	for index in stale_blue.size():
+		stale_blue[index].row = 7
+		stale_blue[index].col = index
+	for index in stale_red.size():
+		stale_red[index].row = 0
+		stale_red[index].col = 7 - index
 	_check(
 		not stalemate.team_has_actions(TM.BLUE) and not stalemate.team_has_actions(TM.RED),
-		"two fully blocked teams have no actions for either side"
+		"two fully blocked teams far apart have no actions for either side"
 	)
 
 	var stale := TacticsGame.new()
@@ -604,9 +631,12 @@ func _test_adventure_rules() -> void:
 	_check(arc_hero.attacked and not arc_adv.can_use_ability(arc_hero, "precise_shot"), "damage ability spends the action")
 	arc_hero.attacked = false
 	arc_enemy.row = 4
-	arc_enemy.col = 2
-	_check(not arc_adv.can_use_ability(arc_hero, "precise_shot"), "precise shot requires a target at range 2")
-	_check(not bool(arc_adv.use_ability(arc_hero, "precise_shot", arc_enemy.id)["ok"]), "precise shot rejects targets outside range")
+	arc_enemy.col = 4
+	_check(arc_adv.can_use_ability(arc_hero, "precise_shot"), "precise shot is available at Chebyshev distance 3")
+	arc_enemy.row = 4
+	arc_enemy.col = 5
+	_check(not arc_adv.can_use_ability(arc_hero, "precise_shot"), "precise shot requires a target within range 3")
+	_check(not bool(arc_adv.use_ability(arc_hero, "precise_shot", arc_enemy.id)["ok"]), "precise shot rejects targets at distance 4")
 
 	var mage_adv := AdventureGame.new()
 	mage_adv.reset_adventure(602, [{"owner_id": 1, "race": AdventureData.Race.ELFO, "unit_class": TacticsGame.UnitClass.MAGE}])
@@ -671,6 +701,91 @@ func _test_adventure_rules() -> void:
 	killer.done = false
 	var lose_result := lose.perform_attack(killer, lose_hero)
 	_check(bool(lose_result["ok"]) and lose.winner == TM.RED, "losing every hero loses the adventure")
+
+
+func _test_manual_targeting_rules() -> void:
+	var adv := AdventureGame.new()
+	adv.reset_adventure(4242, [
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.ARCHER},
+		{"owner_id": 2, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+	])
+	adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var hero: TacticsUnit = null
+	var ally: TacticsUnit = null
+	for unit in adv.heroes():
+		if unit.owner_id == 1:
+			hero = unit
+		elif unit.owner_id == 2:
+			ally = unit
+	var enemies := adv.living_units(TM.RED)
+	for index in enemies.size():
+		enemies[index].hp = 0
+	var enemy := enemies[0]
+	enemy.hp = 24
+	enemy.max_hp = 24
+	enemy.def = 3
+	enemy.done = false
+	enemy.attacked = false
+	enemy.row = 0
+	enemy.col = 0
+	hero.row = 4
+	hero.col = 4
+	hero.move_left = hero.move_range
+	hero.attacked = false
+	hero.done = false
+	ally.row = 4
+	ally.col = 5
+	ally.hp = ally.max_hp
+	ally.done = false
+	ally.attacked = false
+	_check(hero.min_range == 1 and hero.max_range == 3, "archer has no minimum dead zone and reaches 3 tiles")
+	_check(adv.in_attack_range(hero, 4, 6), "archer can attack an empty tile in range")
+	_check(adv.in_attack_range(hero, 5, 5), "archer can attack diagonally in range")
+	_check(adv.in_attack_range(hero, 7, 7), "archer can attack at Chebyshev distance 3")
+	_check(not adv.in_attack_range(hero, 4, 4), "a unit cannot target its own tile")
+	_check(not adv.in_attack_range(hero, 0, 4), "archer cannot attack at Chebyshev distance 4")
+	_check(adv.attack_range_tiles(hero).size() == 48, "archer attack range covers every tile within Chebyshev radius 3 except itself")
+	var warrior_range := adv.attack_range_tiles(ally)
+	_check(warrior_range.size() == 8 and warrior_range.has((5 * 8) + 6), "warrior attack range covers all 8 surrounding tiles including diagonals")
+	_check(adv.unit_has_action(hero) and not adv.attack_targets(hero).has(enemy), "unit can still act with only empty/ally tiles in attack range")
+	hero.move_left = 0
+	adv.settle_unit(hero)
+	_check(not hero.done, "unit with manual attack available is not auto-finished")
+	hero.move_left = hero.move_range
+
+	var empty_result: Dictionary = adv.perform_manual_attack(hero, 4, 6)
+	_check(bool(empty_result["ok"]) and str(empty_result["kind"]) == "empty" and int(empty_result["square"]) == 4 * 8 + 6, "basic attack accepts an empty tile in range")
+	_check(hero.attacked and not hero.done and enemy.hp == 24, "attacking empty ground spends the action and damages nobody")
+	_check(not bool(adv.perform_manual_attack(hero, 4, 7)["ok"]), "a spent attack action cannot attack again")
+	hero.attacked = false
+	hero.done = false
+	_check(not bool(adv.perform_manual_attack(hero, 0, 4)["ok"]), "manual attack rejects tiles out of range")
+	_check(not hero.attacked, "rejected attack does not consume the action")
+
+	hero.attacked = false
+	hero.done = false
+	var ally_hp_before := ally.hp
+	var ally_result: Dictionary = adv.perform_manual_attack(hero, ally.row, ally.col)
+	_check(
+		bool(ally_result["ok"]) and str(ally_result["kind"]) == "ally"
+		and int(ally_result["damage"]) == maxi(1, hero.atk - ally.def) and ally.hp < ally_hp_before,
+		"basic attack can hit an ally (friendly fire)"
+	)
+	_check(hero.attacked and adv.winner == -1, "friendly fire spends the action without ending the battle")
+	hero.attacked = false
+	hero.done = false
+	ally.hp = 1
+	var ally_kill: Dictionary = adv.perform_manual_attack(hero, ally.row, ally.col)
+	_check(bool(ally_kill["ok"]) and bool(ally_kill["defeated"]) and not ally.is_alive() and adv.winner == -1, "friendly fire can defeat an ally without declaring blue victory")
+	ally.hp = ally.max_hp
+	ally.done = false
+	hero.attacked = false
+	hero.done = false
+	enemy.hp = 1
+	enemy.row = 4
+	enemy.col = 7
+	var kill: Dictionary = adv.perform_manual_attack(hero, 4, 7)
+	_check(bool(kill["ok"]) and str(kill["kind"]) == "enemy" and bool(kill["defeated"]) and adv.winner == TM.BLUE, "manual attack still wins when defeating the last enemy")
 
 
 func _test_movement_points_rules() -> void:
@@ -990,8 +1105,8 @@ func _test_enemy_ai() -> void:
 	hero.row = 4
 	hero.col = 4
 	mover.row = 5
-	mover.col = 5
-	# Keep the board clear around them, with the target two cells away (out of range 1, inside move range).
+	mover.col = 6
+	# Keep the board clear around them, with the target two Chebyshev cells away (out of range 1, inside move range).
 	attacker.row = 0
 	attacker.col = 0
 	attacker.hp = 0
@@ -1009,7 +1124,7 @@ func _test_enemy_ai() -> void:
 	var hero_hp_before := hero.hp
 	var move_event := game.execute_enemy_plan(mover, move_plan)
 	_check(str(move_event["kind"]) == "move_attack" and mover.done, "AI move-attack moves and spends the enemy action")
-	_check(mover.row == hero.row and absi(mover.col - hero.col) == 1, "AI move-attack ends adjacent to the target")
+	_check(game.distance_between(mover, hero) == 1, "AI move-attack ends adjacent to the target")
 	_check(hero.hp == hero_hp_before - (mover.atk - hero.def), "AI move-attack applies damage after moving")
 
 	var walker := enemies[2]
@@ -1047,6 +1162,47 @@ func _test_enemy_ai() -> void:
 	_check(str(wait_plan["type"]) == "wait", "boxed-in AI waits")
 	var wait_event := game.execute_enemy_plan(blocked, wait_plan)
 	_check(str(wait_event["kind"]) == "wait" and blocked.done, "waiting enemy still ends its action")
+
+	# AI must path around walls instead of waiting because greedy Manhattan line is blocked.
+	var maze := TacticsGame.new()
+	maze.terrain.fill(TacticsGame.Terrain.ROCK)
+	for row in range(8):
+		maze.terrain[row * 8 + 0] = TacticsGame.Terrain.GRASS
+		maze.terrain[row * 8 + 4] = TacticsGame.Terrain.GRASS
+	for col in range(0, 5):
+		maze.terrain[7 * 8 + col] = TacticsGame.Terrain.GRASS
+	var maze_ally := _find_unit(maze, TM.BLUE, CS.ARCHER)
+	var maze_prey := _find_unit(maze, TM.RED, CS.WARRIOR, 0)
+	for unit in maze.units:
+		if unit != maze_ally and unit != maze_prey:
+			unit.hp = 0
+	maze_ally.row = 4
+	maze_ally.col = 0
+	maze_ally.done = false
+	maze_ally.attacked = false
+	maze_ally.move_left = maze_ally.move_range
+	maze_prey.row = 4
+	maze_prey.col = 4
+	maze_prey.hp = 24
+	maze_prey.max_hp = 24
+	maze_prey.done = false
+	_check(maze.distance_between(maze_ally, maze_prey) == 4, "maze target is out of the archer's Chebyshev range")
+	var maze_plan := EnemyAI.plan_action(maze, maze_ally)
+	var maze_plan_type := str(maze_plan.get("type", ""))
+	_check(
+		(maze_plan_type == "move" or maze_plan_type == "move_attack")
+		and int(maze_plan.get("row", -1)) >= 6,
+		"AI moves toward the wall opening instead of waiting behind it"
+	)
+	maze_ally.row = 7
+	maze_ally.col = 0
+	maze_prey.row = 7
+	maze_prey.col = 1
+	var adjacent_archer_plan := EnemyAI.plan_action(maze, maze_ally)
+	_check(
+		str(adjacent_archer_plan["type"]) == "attack" and int(adjacent_archer_plan["target_id"]) == maze_prey.id,
+		"archer AI attacks an adjacent enemy without a dead zone"
+	)
 
 
 func _test_adventure_local_flow() -> void:
@@ -1502,7 +1658,7 @@ func _test_adventure_movement_points_flow() -> void:
 	main._action_menu_move_button.pressed.emit()
 	_check(main._action_focus == "move", "pressing Move enters movement mode")
 	_check(main.reachable_tiles.has(4 * 8 + 1), "two tiles away is reachable with four movement points")
-	_check(not main.reachable_tiles.has(4 * 8 + 4), "five tiles away is out of range for four movement points")
+	_check(not main.reachable_tiles.has(0 * 8 + 7), "six tiles away is out of range for four movement points")
 	# Move two tiles: from (6,1) to (4,1). Two movement points are spent.
 	main._on_adventure_square_clicked(4 * 8 + 1)
 	_check(hero.row == 4 and hero.col == 1, "hero moved two tiles")
@@ -1536,6 +1692,103 @@ func _test_adventure_movement_points_flow() -> void:
 	_check(main.selected_unit == null, "a finished unit cannot be selected again this turn")
 	_check(main._adventure_busy, "next initiative unit (enemy AI) gets its own turn once the hero is spent")
 
+	main.queue_free()
+	await create_timer(0.25).timeout
+	await process_frame
+	await process_frame
+	_cleanup_settings_files(test_settings_path)
+
+
+func _test_manual_attack_ui() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main: TacticsMain = scene.instantiate()
+	var test_settings_path := "user://test_settings_reinos_manual_attack.json"
+	_cleanup_settings_files(test_settings_path)
+	main.settings_path = test_settings_path
+	main._adventure_turn_delay = 0.4
+	main._adventure_step_delay = 0.05
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+	main._start_local_adventure([
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.ARCHER},
+		{"owner_id": AdventureData.AI_OWNER_ID, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+	], 889)
+	main._cancel_adventure_flow()
+	var adv := main.game as AdventureGame
+	adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var hero: TacticsUnit = null
+	var ally: TacticsUnit = null
+	for unit in adv.heroes():
+		if unit.owner_id == 1:
+			hero = unit
+		else:
+			ally = unit
+	var reds := adv.living_units(TM.RED)
+	for index in reds.size():
+		reds[index].hp = 0
+	var far_enemy := reds[0]
+	far_enemy.hp = 24
+	far_enemy.max_hp = 24
+	far_enemy.def = 3
+	far_enemy.done = false
+	far_enemy.attacked = false
+	far_enemy.row = 0
+	far_enemy.col = 0
+	hero.row = 4
+	hero.col = 4
+	hero.move_left = hero.move_range
+	hero.attacked = false
+	hero.done = false
+	hero.hp = hero.max_hp
+	ally.row = 4
+	ally.col = 5
+	ally.hp = ally.max_hp
+	ally.done = false
+	ally.attacked = false
+	_prepare_local_adventure(main, hero, [hero.id])
+	main._on_adventure_square_clicked(hero.square_index())
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "archer selection opens the action menu for manual targeting")
+	_check(not main._action_menu_attack_button.disabled, "Attack is enabled even when only empty or ally tiles are in range")
+	main._action_menu_attack_button.pressed.emit()
+	_check(main._action_focus == "attack" and main._status_label.text == "Elige casilla roja", "Attack mode asks for a red tile instead of only an enemy")
+	_check(
+		main.attack_targets_by_square.has((5 * 8) + 5) and main.board_view.attack_targets.has((5 * 8) + 5),
+		"empty diagonal tile is highlighted as an attack target"
+	)
+	_check(
+		main.attack_targets_by_square.has(ally.square_index()) and main.board_view.attack_targets.has(ally.square_index()),
+		"ally tile is highlighted as an attack target"
+	)
+	_check(main.attack_targets_by_square.has((4 * 8) + 7), "empty tile at Chebyshev distance 3 is highlighted")
+	_check(not main.attack_targets_by_square.has(hero.square_index()), "own tile is not highlighted as an attack target")
+	_check(not main.attack_targets_by_square.has(far_enemy.square_index()), "enemy beyond Chebyshev range 3 is not highlighted")
+	main._on_adventure_square_clicked(4 * 8 + 7)
+	await process_frame
+	_check(hero.attacked and not hero.done, "clicking an empty red tile spends the attack action and keeps remaining movement")
+	_check(main.log_lines.has("%s ataca una casilla vacía" % hero.label), "attack on an empty tile is logged")
+	_check(far_enemy.hp == 24 and ally.hp == ally.max_hp, "attack on an empty tile damages nobody")
+	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "unit stays selected with menu after empty attack")
+	_check(main._action_menu_attack_button.disabled, "Attack is disabled after spending the action on an empty tile")
+
+	hero.attacked = false
+	hero.done = false
+	hero.move_left = hero.move_range
+	ally.hp = ally.max_hp
+	main._clear_selection()
+	main._on_adventure_square_clicked(hero.square_index())
+	_check(not main._action_menu_attack_button.disabled, "Attack is available again after resetting the action for the ally test")
+	main._action_menu_attack_button.pressed.emit()
+	_check(main.attack_targets_by_square.has(ally.square_index()), "ally tile is targetable on the second attack selection")
+	var ally_hp_before := ally.hp
+	main._on_adventure_square_clicked(ally.square_index())
+	await process_frame
+	_check(hero.attacked and ally.hp < ally_hp_before, "clicking an ally tile attacks the ally (friendly fire)")
+	_check(
+		main.log_lines.has("%s ataca a su aliado %s (-%d PV)" % [hero.label, ally.label, ally_hp_before - ally.hp]),
+		"friendly fire damage is logged explicitly"
+	)
 	main.queue_free()
 	await create_timer(0.25).timeout
 	await process_frame
@@ -1896,11 +2149,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.3.2", "project version is 0.3.2 for the updater")
+	_check(UpdateService.current_version() == "0.4.0", "project version is 0.4.0 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.3.2\"") and presets.contains("version/code=6"),
-		"Android export version matches project version 0.3.2 (code 6)"
+		presets.contains("version/name=\"0.4.0\"") and presets.contains("version/code=7"),
+		"Android export version matches project version 0.4.0 (code 7)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
@@ -2143,18 +2396,18 @@ func _test_scene_flow() -> void:
 	await process_frame
 	blue_warrior = _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
 	red_warrior = _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
-	red_warrior.row = 5
+	red_warrior.row = 4
 	red_warrior.col = 1
 	main._sync_board()
 	main._update_ui()
 	await _click_board_view(main, 6, 2)
-	_check(not main.attack_targets_by_square.has(red_warrior.square_index()), "enemy at distance 2 is not targetable before moving")
+	_check(not main.attack_targets_by_square.has(red_warrior.square_index()), "enemy at Chebyshev distance 2 is not targetable by a warrior before moving")
 	await _click_board_view(main, 5, 2)
 	_check(blue_warrior.row == 5 and blue_warrior.col == 2, "warrior moved next to enemy")
 	_check(main.phase == TacticsMain.Phase.TARGETING and main.selected_unit == blue_warrior, "unit stays selected for attack after moving")
 	_check(main._status_label.text == "Ataca o espera", "status asks to attack or wait")
 	_check(main.attack_targets_by_square.has(red_warrior.square_index()), "enemy becomes targetable after moving")
-	await _click_board_view(main, 5, 1)
+	await _click_board_view(main, 4, 1)
 	_check(red_warrior.hp == 18 and blue_warrior.done and main.phase == TacticsMain.Phase.NONE, "clicking red target after moving attacks")
 	_check(main.log_lines.has("Guerrero Azul ataca a Guerrero Rojo (-6 PV)"), "move-then-attack logged")
 
@@ -2347,11 +2600,15 @@ func _test_auto_end_flow() -> void:
 	# Ending a turn by hand still skips a team that is structurally unable to act.
 	main._restart_button.pressed.emit()
 	await process_frame
-	for cell in [
-		Vector2i(0, 2), Vector2i(1, 1), Vector2i(1, 3), Vector2i(2, 2),
-		Vector2i(0, 5), Vector2i(1, 4), Vector2i(1, 6), Vector2i(2, 5), Vector2i(2, 4),
-	]:
-		main.game.terrain[cell.x * TacticsGame.GRID_SIZE + cell.y] = TacticsGame.Terrain.ROCK
+	main.game.terrain.fill(TacticsGame.Terrain.ROCK)
+	for row in range(4, 8):
+		for col in range(8):
+			main.game.terrain[row * TacticsGame.GRID_SIZE + col] = TacticsGame.Terrain.GRASS
+	var walled_reds := main.game.living_units(TM.RED)
+	var red_cells: Array[Vector2i] = [Vector2i(0, 7), Vector2i(0, 6), Vector2i(1, 7)]
+	for index in walled_reds.size():
+		walled_reds[index].row = red_cells[index].x
+		walled_reds[index].col = red_cells[index].y
 	_check(main.game.team_has_actions(TM.BLUE) and not main.game.team_has_actions(TM.RED), "red is walled in while blue keeps moves")
 	main._end_turn_button.pressed.emit()
 	await process_frame
@@ -2366,6 +2623,14 @@ func _test_auto_end_flow() -> void:
 	main._restart_button.pressed.emit()
 	await process_frame
 	main.game.terrain.fill(TacticsGame.Terrain.ROCK)
+	var stale_blue_units := main.game.living_units(TM.BLUE)
+	var stale_red_units := main.game.living_units(TM.RED)
+	for index in stale_blue_units.size():
+		stale_blue_units[index].row = 7
+		stale_blue_units[index].col = index
+	for index in stale_red_units.size():
+		stale_red_units[index].row = 0
+		stale_red_units[index].col = 7 - index
 	main._check_auto_end_turn()
 	main._update_ui()
 	_check(not main._auto_end_pending, "two fully blocked teams do not auto-switch in a loop")

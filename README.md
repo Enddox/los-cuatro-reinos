@@ -29,7 +29,7 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
   mover unidades de otro jugador ni enemigas. Los enemigos son del bando enemigo con IA.
 - **Habilidades de clase**: cada clase tiene una habilidad propia que gasta la acción del
   turno (igual que atacar; una acción por turno): **Guerrero — Segundo aliento** (recupera
-  6 PV; no disponible a PV completo), **Arquero — Disparo certero** (ataque a alcance 2 con
+  6 PV; no disponible a PV completo), **Arquero — Disparo certero** (ataque a alcance 3 con
   +2 de daño que ignora DEF) y **Mago — Invocar Espíritu** (invoca un Espíritu en casilla
   adyacente libre; máx. 2 por dueño; 10 PV, 5 ATQ, 1 DEF, 4 MOV, alcance 1, unidad propia del
   jugador). Las habilidades se eligen en `HABILIDADES` dentro del menú de la unidad; las que
@@ -47,25 +47,30 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
   iniciativa. Las invocaciones se insertan en el orden con su propia `INIC` y actúan por
   separado en un turno posterior (nunca durante el turno de quien las invocó).
 - **Puntos de movimiento gastables**: cada unidad tiene `MOV` puntos de movimiento por turno
-  (cada casilla recorrida cuesta 1). Puedes moverte en varios tramos: por ejemplo, con 4
-  puntos puedes moverte 2 casillas, atacar y luego usar los 2 puntos restantes para seguir
-  moviéndote; también puedes moverte, atacar y volver a moverte en el mismo turno. La unidad
-  solo se agota cuando gasta todos sus puntos y no le queda acción, o al pulsar `ESPERAR`.
+  (cada casilla recorrida cuesta 1, también en diagonal: el movimiento y todas las distancias
+  usan **Chebyshev**). Puedes moverte en varios tramos: por ejemplo, con 4 puntos puedes
+  moverte 2 casillas, atacar y luego usar los 2 puntos restantes para seguir moviéndote;
+  también puedes moverte, atacar y volver a moverte en el mismo turno. La unidad solo se agota
+  cuando gasta todos sus puntos y no le queda acción, o al pulsar `ESPERAR`.
   Atacar o usar una habilidad es una acción aparte que se puede usar una vez por turno; no
   consume puntos de movimiento, solo marca la acción como usada.
 - **Menú de acciones**: solo la unidad activa (cuando pertenece a un jugador humano) es
   seleccionable; al hacer clic en ella se abre un menú pequeño junto a la unidad con
-  `MOVER (n)` (muestra los puntos restantes), `ATACAR` (si hay enemigos al alcance),
-  `HABILIDADES` (abre la lista de habilidades de la clase con su descripción; se desactiva si
-  ya usaste la acción), `ESPERAR` y `CANCELAR`. Al elegir una acción se resaltan las casillas
-  válidas (azul mover, rojo atacar, violeta invocar); `Esc` vuelve al menú y `Esc` de nuevo o
-  `CANCELAR` cierra la selección. Tras moverte, atacar o usar una habilidad, si a la unidad le
-  quedan puntos o acción, el menú se reabre para seguir en su mismo turno.
+  `MOVER (n)` (muestra los puntos restantes), `ATACAR` (objetivo manual: resalta todas las
+  casillas dentro del alcance, con o sin enemigos), `HABILIDADES` (abre la lista de
+  habilidades de la clase con su descripción; se desactiva si ya usaste la acción), `ESPERAR`
+  y `CANCELAR`. `ATACAR` permite golpear a un enemigo, a un aliado (fuego amistoso) o a una
+  casilla vacía; atacar una casilla vacía o a un aliado gasta la acción igual que un ataque
+  normal. Al elegir una acción se resaltan las casillas válidas (azul mover, rojo atacar,
+  violeta invocar); `Esc` vuelve al menú y `Esc` de nuevo o `CANCELAR` cierra la selección.
+  Tras moverte, atacar o usar una habilidad, si a la unidad le quedan puntos o acción, el menú
+  se reabre para seguir en su mismo turno.
 - **Terreno procedural**: cada partida usa una semilla; el generador coloca estanque,
   adoquines, rocas y zonas de salida (héroes abajo, enemigos arriba), y garantiza por BFS que
   todos los puntos estén conectados. Los enemigos (2 en el 2v2; uno por héroe si hay más de
-  2) se generan con raza y clase aleatorias (Guerrero o Arquero) y usan IA simple: atacan si
-  pueden; si no, se mueven a una casilla desde la que atacar; si no, se acercan.
+  2) se generan con raza y clase aleatorias (Guerrero o Arquero) y usan IA simple con
+  pathfinding BFS alrededor de rocas/agua: atacan si pueden; si no, se mueven a una casilla
+  desde la que atacar; si no, se acercan por la ruta más corta en vez de quedarse bloqueados.
 - **Fin del turno automático**: una unidad se termina sola cuando gasta todos sus puntos y su
   acción, o al pulsar `ESPERAR`; la cola de iniciativa avanza sola hasta la siguiente unidad.
   La Prueba local PVP conserva además su auto-pase clásico por equipo.
@@ -84,7 +89,7 @@ hierro forjado, oro viejo, carmesí y ventanas góticas.
 | Clase | PV | ATQ | DEF | MOV | INIC | Alcance | Habilidad (gasta la acción) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | Guerrero | 24 | 9 | 3 | 4 | 10 | 1 (cuerpo a cuerpo) | Segundo aliento: recupera 6 PV |
-| Arquero | 18 | 8 | 1 | 4 | 14 | 2 (no adyacente) | Disparo certero: ataque a alcance 2 con +2 de daño e ignora DEF |
+| Arquero | 18 | 8 | 1 | 4 | 14 | 1–3 (sin punto ciego) | Disparo certero: ataque a alcance 3 con +2 de daño e ignora DEF |
 | Mago | 14 | 7 | 0 | 4 | 12 | 1–2 (magia) | Invocar Espíritu (10 PV, 5 ATQ, 1 DEF, 4 MOV, INIC 13, alcance 1; máx. 2) |
 
 Los modificadores de raza se suman a la clase; la `INIC` resultante es
@@ -99,7 +104,9 @@ para reclutamiento fuera de batalla (ver `todo.md`), no aparece en el campo.
   y 1 Arquero (sin IA).
 - Mantiene la regla clásica: cada unidad puede moverse una vez (hasta su MOV) y luego atacar,
   o atacar sin moverse, una vez por turno. No usa menú de acciones, puntos gastables,
-  habilidades ni iniciativa por unidad: el turno es por equipo como siempre.
+  habilidades ni iniciativa por unidad: el turno es por equipo como siempre. La distancia de
+  movimiento y ataque es Chebyshev (diagonales incluidas) y el Arquero tiene alcance 1–3; el
+  ataque manual a casillas vacías/aliados es solo de la aventura.
 - El turno pasa solo cuando el equipo activo no tiene ninguna acción posible; `FIN TURNO` o
   `E` permite pasar antes. Si ningún bando puede actuar se pide pulsar `FIN TURNO`.
 
@@ -217,8 +224,9 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 
 ## Estructura
 
-- `scripts/tactics_game.gd`: reglas puras tácticas: mapa, movimiento BFS, combate, turnos,
-  victoria y consultas de acciones (`team_has_actions`, `unit_has_action`).
+- `scripts/tactics_game.gd`: reglas puras tácticas: mapa, movimiento BFS en 8 direcciones,
+  distancia Chebyshev, combate, turnos, victoria y consultas de acciones (`team_has_actions`,
+  `unit_has_action`).
 - `scripts/tactics_unit.gd`: datos de una unidad (clase, raza, dueño, tipo, etiqueta, `initiative`).
 - `scripts/adventure_data.gd`: razas, clases, iniciativa por raza/clase, habilidades de clase
   (Segundo aliento, Disparo certero, Invocar Espíritu), Espíritu y Mercenario con sus
@@ -226,9 +234,11 @@ Los presets de exportación están en `export_presets.cfg`. Las compilaciones pu
 - `scripts/battlefield_generator.gd`: generador procedural determinista con conectividad BFS.
 - `scripts/adventure_game.gd`: reglas de aventura (`AdventureGame extends TacticsGame`):
   héroes (jugadores y compañero IA), enemigos, orden de turnos por iniciativa, inserción de
-  invocaciones en la cola, puntos de movimiento gastables, habilidades de clase, victoria/derrota
-  y snapshot/apply_snapshot con unidad activa, cola e iniciativa.
-- `scripts/enemy_ai.gd`: IA enemiga simple.
+  invocaciones en la cola, puntos de movimiento gastables, ataque manual a cualquier casilla
+  dentro del alcance (enemigo, aliado o vacía), habilidades de clase, victoria/derrota y
+  snapshot/apply_snapshot con unidad activa, cola e iniciativa.
+- `scripts/enemy_ai.gd`: IA enemiga/aliada simple con distancia Chebyshev y pathfinding BFS
+  alrededor de obstáculos.
 - `scripts/online_session.gd`: sesión ENet host/cliente con RPC de lobby, intenciones y snapshots.
 - `scripts/unit_art.gd`: carga de sprites pixel-art de unidades.
 - `scripts/board_view.gd`: diorama isométrico 2:1 Dark Gothic (ventanas lancetadas de fondo,
@@ -287,7 +297,7 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 810 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, generador procedural 2v2 con conectividad, IA simple, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
+- `test_tactics.gd`: 870 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con iniciativa, distancia Chebyshev y movimiento diagonal, arquero alcance 1–3, ataque manual a casillas vacías y aliados, generador procedural 2v2 con conectividad, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con iniciativa y orden determinista, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con iniciativa/unidad activa/cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local con Mago, compañero IA y ronda, modo local de 2 jugadores en la misma PC con selección solo en el turno activo, 2v2 sin reclutamiento en batalla, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, lobby local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea host + cliente headless (36 + 52 comprobaciones, 0 fallos): lobby, elección de raza/clase por RPC, inicio con cola de iniciativa sincronizada, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `test_update.gd` + `update_fixture_server.py`: 73 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual del botón `ACTUALIZAR` con servidor local simulado.

@@ -300,8 +300,10 @@ func _run() -> void:
 	var ready_hero := _find_owned_hero(main)
 	_check(ready_hero != null and ready_hero.id == hero_id and not ready_hero.done and not ready_hero.attacked and ready_hero.move_left == ready_hero.move_range, "client hero is refreshed on round 2 with full movement and action")
 	var ready_spirit := _find_owned_spirit(main)
-	if ready_spirit != null and ready_spirit.is_alive():
-		_check(not ready_spirit.done and not ready_spirit.attacked and ready_spirit.move_left == ready_spirit.move_range, "client summoned spirit is refreshed on round 2")
+	_check(
+		ready_spirit == null or (not ready_spirit.done and not ready_spirit.attacked and ready_spirit.move_left == ready_spirit.move_range),
+		"client summoned spirit is refreshed on round 2 (or was defeated)"
+	)
 	var round2_marker := FileAccess.open(_result_path + ".round2", FileAccess.WRITE)
 	if round2_marker != null:
 		round2_marker.store_string("ok")

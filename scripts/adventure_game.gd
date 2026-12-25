@@ -308,7 +308,7 @@ func summon_tiles(unit: TacticsUnit, ignore_turn: bool = false) -> Array[int]:
 		return result
 	if _summon_count(unit.owner_id) >= AdventureData.MAX_SUMMONS_PER_OWNER:
 		return result
-	for direction in DIRECTIONS:
+	for direction in MOVE_DIRECTIONS:
 		var nr := unit.row + direction.x
 		var nc := unit.col + direction.y
 		if in_bounds(nr, nc) and is_passable(nr, nc) and unit_at(nr, nc) == null:
@@ -418,12 +418,48 @@ func use_ability(unit: TacticsUnit, ability_id: String, target_id: int = -1, row
 	return {"ok": false}
 
 
+func perform_manual_attack(attacker: TacticsUnit, target_row: int, target_col: int) -> Dictionary:
+	if attacker == null or not attacker.is_alive() or attacker.done:
+		return {"ok": false, "kind": "", "damage": 0, "defeated": false, "winner": winner}
+	if use_movement_points and attacker.attacked:
+		return {"ok": false, "kind": "", "damage": 0, "defeated": false, "winner": winner}
+	if not in_attack_range(attacker, target_row, target_col):
+		return {"ok": false, "kind": "", "damage": 0, "defeated": false, "winner": winner}
+	var square := target_row * GRID_SIZE + target_col
+	var target := unit_at(target_row, target_col)
+	attacker.attacked = true
+	if use_movement_points:
+		attacker.done = attacker.move_left <= 0
+	else:
+		attacker.done = true
+	if target == null:
+		return {
+			"ok": true, "kind": "empty", "target_id": -1, "damage": 0, "defeated": false,
+			"winner": winner, "square": square,
+		}
+	var damage := compute_damage(attacker, target)
+	target.hp = maxi(0, target.hp - damage)
+	var defeated := target.hp <= 0
+	if defeated:
+		target.done = true
+	var relation := "ally" if target.team == attacker.team else "enemy"
+	if winner == -1:
+		if defeated and target.team != attacker.team and not has_living_units(target.team):
+			winner = attacker.team
+		elif defeated and _heroes_alive_count() == 0:
+			winner = Team.RED
+	return {
+		"ok": true, "kind": relation, "target_id": target.id, "damage": damage,
+		"defeated": defeated, "winner": winner, "square": square,
+	}
+
+
 func settle_unit(unit: TacticsUnit) -> void:
 	if unit == null or not unit.is_alive() or unit.done:
 		return
 	if unit.move_left > 0 and not reachable_tiles(unit).is_empty():
 		return
-	if not unit.attacked and (not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty()):
+	if not unit.attacked and not attack_range_tiles(unit).is_empty():
 		return
 	unit.done = true
 
@@ -433,7 +469,7 @@ func unit_has_followup(unit: TacticsUnit) -> bool:
 		return false
 	if unit.move_left > 0 and not reachable_tiles(unit).is_empty():
 		return true
-	return not unit.attacked and (not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty())
+	return not unit.attacked and not attack_range_tiles(unit).is_empty()
 
 
 func unit_has_action(unit: TacticsUnit, ignore_done: bool = false) -> bool:
@@ -442,12 +478,12 @@ func unit_has_action(unit: TacticsUnit, ignore_done: bool = false) -> bool:
 	if is_unowned_recruit(unit):
 		return false
 	if ignore_done:
-		return not reachable_tiles(unit, true).is_empty() or not attack_targets(unit, true).is_empty()
+		return not reachable_tiles(unit, true).is_empty() or not attack_range_tiles(unit).is_empty()
 	if unit.done:
 		return false
 	if unit.move_left > 0 and not reachable_tiles(unit).is_empty():
 		return true
-	return not unit.attacked and (not attack_targets(unit).is_empty() or not summon_tiles(unit).is_empty())
+	return not unit.attacked and not attack_range_tiles(unit).is_empty()
 
 
 func human_side_has_actions() -> bool:
