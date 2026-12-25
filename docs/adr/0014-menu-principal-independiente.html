@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0014: Menú principal independiente del gameplay · Los Cuatro Reinos</title>
+<meta name="description" content="El menú principal y la sala de espera se dibujaban encima del tablero y del HUD de combate. Detrás de los botones se veía el campo procedural, los paneles laterales, el banner de turno y…">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0014-menu-principal-independiente.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.5.3</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.5.3</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.5.3</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0014 · Decisión de diseño</p>
+    <h1>ADR-0014: Menú principal independiente del gameplay</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0014-menu-principal-independiente.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-25</li><li>Estado: Aceptada</li><li>Versión: 0.5.3 (issue #39)</li><li>Relacionado: <a href="../gdd.html#experiencia-interfaz-y-arte">GDD</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>El menú principal y la sala de espera se dibujaban encima del tablero y del HUD de combate. Detrás de los botones se veía el campo procedural, los paneles laterales, el banner de turno y el registro, como si la partida ya estuviera en marcha. El menú debe ser una pantalla propia, como en la mayoría de los juegos, y el gameplay solo debe verse durante la partida.</p>
+<h2 id="decisión">Decisión</h2>
+<ul><li><code>MenuBackdrop</code> (<code>scripts/menu_backdrop.gd</code>) dibuja un fondo gótico estático con degradado oscuro, ventanas lancetadas, halos cálidos, ascuas y ceniza. No incluye tablero ni HUD.</li><li><code>TacticsMain._apply_screen_visibility()</code> oculta <code>BoardView</code>, los cinco paneles del HUD, el banner de turno y los menús de acciones cuando la pantalla no es <code>Screen.GAME</code>. Solo los muestra durante la partida.</li><li>El menú principal y la sala de espera usan fondos semitransparentes sobre <code>MenuBackdrop</code>, de modo que se leen como pantallas propias.</li><li>El pie del menú muestra solo controles del menú (<code>F11: pantalla completa · Esc en el menú cierra el juego</code>). Los controles de combate siguen en el HUD de la partida.</li><li>La pausa, el resultado y el panel de actualización se mantienen como superposiciones del combate.</li></ul>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Tapar el tablero con un rectángulo opaco:</strong> el HUD seguía existiendo por debajo y sus botones podían recibir foco o clics. Se oculta todo el árbol de gameplay.</li><li><strong>Reutilizar el fondo de <code>BoardView</code> sin dibujar el tablero:</strong> arrastraba la geometría del diorama. <code>MenuBackdrop</code> conserva la identidad Dark Gothic sin elementos de juego.</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li>El menú principal y la sala muestran solo su contenido y un fondo decorativo.</li><li><code>tests/test_tactics.gd</code> comprueba la visibilidad en el menú, el paso por la sala, el inicio de partida y la vuelta al menú.</li><li>La revisión visual en ventana real confirma el menú, la sala y el combate.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0014-menu-principal-independiente.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0014-menu-principal-independiente.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.5.3. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

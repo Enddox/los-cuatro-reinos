@@ -1,7 +1,8 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/tactics_main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/board_view.gd" id="2_board"]
+[ext_resource type="Script" path="res://scripts/menu_backdrop.gd" id="3_menu_backdrop"]
 
 [node name="TacticsMain" type="Control"]
 layout_mode = 3
@@ -21,6 +22,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(0.027, 0.024, 0.039, 1)
+
+[node name="MenuBackdrop" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_menu_backdrop")
 
 [node name="BoardView" type="Control" parent="."]
 layout_mode = 1
