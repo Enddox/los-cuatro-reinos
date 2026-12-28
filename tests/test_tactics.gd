@@ -2523,16 +2523,23 @@ func _test_gothic_identity() -> void:
 		TacticsBoardView.TEAM_COLORS[0] == GameStyle.TEAM_BLUE and TacticsBoardView.TEAM_COLORS[1] == GameStyle.TEAM_RED,
 		"board team colors match game palette"
 	)
+	for team_index in 2:
+		for class_value in AdventureData.CLASS_ORDER:
+			var unit_texture := UnitArt.get_texture(team_index, class_value)
+			_check(
+				unit_texture != null and unit_texture.get_width() == 24 and unit_texture.get_height() == 24,
+				"sprite exists for team %d class %d" % [team_index, class_value]
+			)
 	var icon := FileAccess.get_file_as_string("res://icon.svg")
 	_check(icon.contains("#c9a24a") and not icon.contains("#63c6dc"), "app icon uses the old-gold gothic palette")
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.7.0", "project version is 0.7.0 for the updater")
+	_check(UpdateService.current_version() == "0.7.1", "project version is 0.7.1 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.7.0\"") and presets.contains("version/code=13"),
-		"Android export version matches project version 0.7.0 (code 13)"
+		presets.contains("version/name=\"0.7.1\"") and presets.contains("version/code=14"),
+		"Android export version matches project version 0.7.1 (code 14)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
