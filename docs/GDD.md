@@ -1,6 +1,6 @@
 # Los Cuatro Reinos — Documento de Diseño (GDD)
 
-**Estado:** demo jugable v0.5.3 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-25
+**Estado:** demo jugable v0.6.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-28
 
 Este documento describe el diseño vigente de la demo. Las decisiones de diseño están en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/README.md). La guía para ejecutar, exportar y probar el proyecto está en el [README](../README.md).
 
@@ -8,9 +8,9 @@ Este documento describe el diseño vigente de la demo. Las decisiones de diseño
 
 Los Cuatro Reinos es un juego táctico medieval por turnos pensado para jugar en cooperativo. Dos reinos, el Alba y el Ocaso, se disputan campos de batalla de piedra al anochecer. En la aventura, un grupo de héroes con raza y clase propias se enfrenta a enemigos generados por el juego en un tablero procedural; en la Prueba local PVP, dos jugadores en la misma PC se reparten los bandos para un duelo clásico.
 
-La partida se juega con turnos individuales ordenados por iniciativa. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
+La partida se juega con turnos individuales ordenados por una tirada de d20 + Destreza al inicio del combate. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
 
-Sigue siendo una **demo** (v0.5.3). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
+Sigue siendo una **demo** (v0.6.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
 ## Ficha del proyecto
 
@@ -28,7 +28,7 @@ Sigue siendo una **demo** (v0.5.3). No hay versión 1.0 hasta que el responsable
 ## Pilares de diseño
 
 1. **Táctica legible en una pantalla.** Las reglas caben en el tablero: alcance de Chebyshev en ocho direcciones, casillas de colores para mover, atacar e invocar, una acción por turno y ninguna tirada oculta.
-2. **Cooperación con autoridad clara.** Cada jugador controla únicamente a su héroe y actúa cuando le toca en la cola de iniciativa. El anfitrión valida todas las acciones y una desconexión pausa la partida en lugar de trabarla.
+2. **Cooperación con autoridad clara.** Cada jugador controla únicamente a su héroe y actúa cuando le toca en la cola de turno. El anfitrión valida todas las acciones y una desconexión pausa la partida en lugar de trabarla.
 3. **Libertad de acción en la aventura.** Dentro del alcance se puede atacar a un enemigo, a un aliado o a una casilla vacía. El PvP clásico conserva objetivos solo enemigos.
 4. **Identidad medieval Dark Gothic.** Piedra oscura, oro viejo, carmesí y hueso; fuente del sistema legible, sprites y audio propios, sin cian ni estética sci-fi.
 5. **Demo viva y acotada.** Se publica con actualización automática y se corrige con versiones nuevas. El Game Master y el reclutamiento fuera de batalla están aplazados, y el proyecto no se declara 1.0.
@@ -38,7 +38,7 @@ Sigue siendo una **demo** (v0.5.3). No hay versión 1.0 hasta que el responsable
 ```text
 Menú principal
   → Aventura local / Sala en línea / Prueba local PVP
-  → Ronda por iniciativa
+  → Ronda por Destreza (tirada d20 al inicio)
   → Seleccionar la unidad activa
   → Mover (gastar MOV) y Atacar / Habilidad / Esperar
   → Siguiente unidad de la cola
@@ -47,17 +47,17 @@ Menú principal
 ```
 
 - **Segundos:** seleccionar la unidad activa, leer las casillas resaltadas, mover y elegir la acción. Cada golpe muestra daño flotante, partículas y sacudida breve.
-- **Minutos:** leer la cola de iniciativa, administrar los puntos de movimiento en tramos, decidir cuándo gastar la acción y coordinar al Mago con su Espíritu y al Arquero a distancia.
+- **Minutos:** leer la cola de turno, administrar los puntos de movimiento en tramos, decidir cuándo gastar la acción y coordinar al Mago con su Espíritu y al Arquero a distancia.
 - **Sesión:** un encuentro local (1v1 por defecto; opcionalmente con bots aliados y enemigos extra) o en línea. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
 - **Entre sesiones:** no hay guardado persistente todavía. El menú muestra la versión instalada y ofrece actualizar cuando hay una release nueva.
 
-## Estado de la demo (v0.5.3)
+## Estado de la demo (v0.6.0)
 
 | Funcionalidad | Estado | Notas |
 |---|---|---|
 | Aventura cooperativa local y en línea | Implementado | Local 1v1 por defecto con bots aliados y enemigos extra; en línea 2v2 y hasta 4 héroes |
 | Escaramuza local configurable | Implementado | Bots aliados 0–3 (hasta 4 héroes) y enemigos 1–6 desde la sala local |
-| Turnos individuales por iniciativa | Implementado | Orden determinista por `INIC`; invocaciones con turno propio |
+| Orden de turno por Destreza | Implementado | Tirada única de `d20 + Destreza` al inicio; empates con repetición; invocaciones con turno propio |
 | Movimiento con puntos gastables y Chebyshev | Implementado | Ocho direcciones, diagonal a coste 1; [`MOVE_DIRECTIONS`](../scripts/tactics_game.gd) |
 | Arquero con alcance 1–3 | Implementado | Sin punto ciego; también en `Disparo certero` |
 | Ataque manual a cualquier casilla | Implementado | Solo aventura; enemigo, aliado o vacío |
@@ -72,6 +72,8 @@ Menú principal
 | Changelog y reinicio manual al actualizar | Implementado | El panel espera a `REINICIAR` (Windows) o `INSTALAR` (Android) con las novedades visibles |
 | Resaltado de la unidad activa | Implementado | Casilla dorada pulsante y marcador sobre la unidad activa (héroe, bot o enemigo) |
 | Menú principal independiente | Implementado | Fondo gótico propio (`MenuBackdrop`); tablero y HUD ocultos fuera de la partida |
+| Atributos, nivel y d20 | Implementado | Fuerza, Destreza, Inteligencia y Suerte; stats derivadas; orden por `d20 + Destreza` con empates y dado visual |
+| Decisiones de tiradas con el equipo | Pendiente | Momentos de tiradas activas, 1/20 natural, ataque con d20 y XP de enemigos (ver más abajo) |
 | Fuente del sistema en toda la interfaz | Implementado | `SystemFont`; archivos OFL conservados sin uso |
 | Game Master estilo D&D | Aplazado | Pendiente de diseño en el [roadmap](../todo.md) |
 | Reclutamiento fuera de batalla | Aplazado | El Mercenario sigue reservado en datos |
@@ -84,7 +86,7 @@ Menú principal
 - **Objetivo:** el equipo de héroes (azul) gana cuando caen todos los enemigos (rojo). Pierde si no queda ningún héroe vivo; las invocaciones no cuentan como héroes.
 - **Local con 1 jugador:** por defecto es un **1v1**: un héroe humano contra un enemigo, sin compañero IA. En la sala se añaden `BOTS ALIADOS` (0–3, hasta 4 héroes en total) y `ENEMIGOS` (1–6). El Bot 1 usa los selectores de raza y clase de la segunda fila (por defecto Elfo Arquero); los demás usan plantillas: Enano Guerrero y Humano Mago.
 - **Local con 2 jugadores:** ambos héroes se manejan en la misma PC; por defecto juegan un 2v2 (0 bots y 2 enemigos). También admiten bots aliados (hasta 2, con plantillas Elfo Arquero y Enano Guerrero) y enemigos extra (hasta 6).
-- **En línea:** cada jugador humano lleva un héroe y elige raza y clase en la sala. Con dos jugadores es 2v2; si el anfitrión inicia solo, se añade un compañero IA (Elfo Arquero) para el 2v2. Con tres o cuatro héroes se genera un enemigo por héroe (`max(2, héroes)`). Cada héroe recibe su turno según su iniciativa.
+- **En línea:** cada jugador humano lleva un héroe y elige raza y clase en la sala. Con dos jugadores es 2v2; si el anfitrión inicia solo, se añade un compañero IA (Elfo Arquero) para el 2v2. Con tres o cuatro héroes se genera un enemigo por héroe (`max(2, héroes)`). Cada héroe recibe su turno según la tirada de Destreza del inicio del combate.
 - **Enemigos:** usan raza y clase aleatorias (Guerrero o Arquero) y los controla la IA. En local se respeta la cantidad elegida en la sala (1–6); el generador acepta una cantidad explícita de enemigos y su mapa de respaldo llega a 6.
 - **Ciclo de la sala local:** al alternar `JUGADORES LOCALES`, los enemigos que seguían en el valor por defecto (1 en solo, 2 con dos jugadores) cambian al nuevo valor; si se personalizaron, se respetan. Reiniciar la aventura conserva los bots aliados y los enemigos configurados; volver a abrir la sala en solo restablece el 1v1.
 - **Semilla:** cada partida usa una semilla que aparece en el registro (`Campo procedural · semilla N`). La misma semilla genera el mismo campo y los mismos enemigos.
@@ -93,19 +95,20 @@ Menú principal
 ### Prueba local PVP (modo clásico)
 
 - **Equipos:** Azul (Reino del Alba) contra Rojo (Reino del Ocaso), dos jugadores en la misma PC. Cada bando empieza con 2 Guerreros y 1 Arquero, sin IA.
-- **Turnos por equipo:** mantiene la regla clásica. Cada unidad puede moverse una vez hasta su MOV y luego atacar, o atacar sin moverse, una vez por turno. No hay menú de acciones, puntos de movimiento gastables, habilidades ni iniciativa por unidad.
+- **Turnos individuales intercalados:** cada unidad tira `d20 + Destreza` al inicio y actúa en su propio turno; el orden puede ser azul, rojo, azul. El equipo sigue ganando o perdiendo junto. La decisión está en [ADR-0015](adr/0015-dado-d20-atributos-y-orden-de-turno.md).
+- **Acciones clásicas:** cada unidad puede moverse una vez hasta su MOV y luego atacar, o atacar sin moverse, una vez por turno. No hay menú de acciones, puntos de movimiento gastables ni habilidades.
 - **Reglas compartidas:** la distancia y el movimiento son Chebyshev (8 direcciones, diagonal a coste 1) y el Arquero tiene alcance 1–3. El ataque manual a casillas vacías o aliados es exclusivo de la aventura; en PVP solo se ataca a enemigos.
-- **Fin de turno:** el turno pasa solo cuando el equipo activo no tiene ninguna acción posible; `FIN TURNO` o `E` permite pasar antes.
+- **Fin de turno:** al terminar las acciones de la unidad activa se pasa sola a la siguiente; `FIN TURNO` o `E` permite pasar antes. Si ninguna unidad puede actuar, el botón sigue disponible.
 
 ## Reglas de combate de la aventura
 
-### Turnos e iniciativa
+### Turnos y orden por Destreza
 
-Cada unidad tiene una estadística `INIC` (héroes, aliados IA, enemigos e invocaciones). Al empezar cada ronda la cola se ordena por `INIC` descendente. Los empates se resuelven a favor del bando azul y después por id de unidad.
+No existe `INIC`. Al iniciar el combate cada unidad (héroes, aliados IA, enemigos e invocaciones presentes) tira `d20 + Destreza` con tope 20. El orden va de mayor a menor y se conserva para todas las rondas. Si dos o más unidades empatan, repiten la tirada solo las empatadas hasta que el orden quede definido. La decisión está en [ADR-0015](adr/0015-dado-d20-atributos-y-orden-de-turno.md).
 
-Cada unidad viva actúa una vez por ronda en su propio turno. Terminar una unidad avanza exactamente a la siguiente de la cola, nunca a todo el equipo. Al cerrar la ronda empieza la siguiente y se restauran los puntos de movimiento y la acción de cada unidad viva. Pulsar `ESPERAR` o `ESPERAR UNIDAD`/`E` termina solo el turno de la unidad activa. Las unidades de la IA resuelven su turno automáticamente con una pausa.
+Cada unidad viva actúa una vez por ronda en su propio turno, sin separar por equipos: el orden puede intercalar azul y rojo. Terminar una unidad avanza exactamente a la siguiente de la cola. Al cerrar la ronda empieza la siguiente con el mismo orden y se restauran los puntos de movimiento y la acción de cada unidad viva. Pulsar `ESPERAR` o `ESPERAR UNIDAD`/`E` termina solo el turno de la unidad activa. Las unidades de la IA resuelven su turno automáticamente con una pausa.
 
-Las invocaciones se insertan en la cola con su propia `INIC` y actúan en un turno separado, nunca durante el turno de quien las invocó. La [ADR-0002](adr/0002-iniciativa-por-unidad.md) recoge la decisión.
+Cuando se invoca una unidad, tira `d20 + Destreza` en ese momento y se coloca en la cola según su resultado (repite si empata), sin robar el turno actual. En línea, el anfitrión hace las tiradas y envía el resultado, el registro de tiradas y la cola en el snapshot.
 
 ### Distancia y movimiento
 
@@ -141,37 +144,40 @@ Cada clase tiene una habilidad que gasta la acción del turno. Se eligen desde `
 
 Las casillas de invocación válidas son las 8 adyacentes transitables y libres dentro del tablero.
 
-### Razas
+### Razas y atributos
 
-Los modificadores de raza se suman a las estadísticas base de la clase.
+Cada raza reparte 5 puntos de atributos y cada clase otros 5. Cada héroe tiene 10 puntos fijos que no suben con el nivel; el equipamiento podrá modificarlos en una fase posterior.
 
-| Raza | Efecto |
-|---|---|
-| Humano | +2 PV, +1 ATQ, +1 INIC |
-| Elfo | +2 ATQ, −2 PV, +2 INIC |
-| Enano | +4 PV, +1 DEF, −1 MOV |
-| Orco | +2 PV, +2 ATQ, −1 DEF, −1 INIC |
+| Raza | Fuerza | Destreza | Inteligencia | Suerte |
+|---|---:|---:|---:|---:|
+| Humano | 1 | 1 | 1 | 2 |
+| Elfo | 1 | 2 | 1 | 1 |
+| Enano | 2 | 1 | 2 | 0 |
+| Orco | 2 | 2 | 0 | 1 |
 
-### Clases y estadísticas
+### Clases, atributos y estadísticas
 
-| Clase | PV | ATQ | DEF | MOV | INIC | Alcance | Habilidad |
-|---|---:|---:|---:|---:|---:|---|---|
-| Guerrero | 24 | 9 | 3 | 4 | 10 | 1 | Segundo aliento |
-| Arquero | 18 | 8 | 1 | 4 | 14 | 1–3 | Disparo certero |
-| Mago | 14 | 7 | 0 | 4 | 12 | 1–2 | Invocar Espíritu |
+| Clase | Fuerza | Destreza | Inteligencia | Suerte | PV base | ATQ base | DEF base | Alcance | Habilidad |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| Guerrero | 2 | 1 | 1 | 1 | 24 | 9 | 3 | 1 | Segundo aliento |
+| Arquero | 1 | 2 | 1 | 1 | 18 | 8 | 1 | 1–3 | Disparo certero |
+| Mago | 1 | 1 | 2 | 1 | 14 | 7 | 0 | 1–2 | Invocar Espíritu |
 
 Fórmulas y límites:
 
-- `PV`, `ATQ`, `DEF` y `MOV` salen de sumar clase y raza; los mínimos son 1 para PV y ATQ, 0 para DEF y 2 para MOV. La iniciativa es `max(1, INIC base + modificador de raza)`.
-- El daño de un ataque básico es `max(1, ATQ − DEF)`.
-- Las estadísticas y habilidades están en [`scripts/adventure_data.gd`](../scripts/adventure_data.gd).
+- A nivel 1: `PV = PV base + Fuerza × 2`; `ATQ = ATQ base + atributo principal` (Guerrero Fuerza, Arquero Destreza, Mago Inteligencia); `DEF = máx(1, DEF base + Destreza)`; `MOV = 4 + 1 si Destreza ≥ 4`.
+- Al subir de nivel: `stat(nivel) = stat(1) × (1 + 0,04 + atributo × 0,01)^(nivel − 1)`. PV escala con Fuerza, ATQ con el atributo principal y DEF con Destreza; MOV no crece con la fórmula. Se guardan decimales internamente y se redondea al mostrar.
+- XP para subir de nivel: `round(100 × 1,5^(nivel − 1))`. Los niveles no tienen tope.
+- El daño de un ataque básico sigue siendo determinista: `max(1, ATQ − DEF)`. Si los ataques tirarán d20 contra DEF es una decisión pendiente con el equipo.
+- Los atributos también alimentan tiradas activas (`d20 + atributo`, tope 20) y defensas pasivas (`10 + atributo`). Qué momentos y qué efecto tiene el 1 o el 20 natural están pendientes con el equipo.
+- Las estadísticas y habilidades están en [`scripts/adventure_data.gd`](../scripts/adventure_data.gd); el dado en [`scripts/dice_roll.gd`](../scripts/dice_roll.gd).
 
 Unidades especiales:
 
-| Unidad | PV | ATQ | DEF | MOV | INIC | Alcance | Notas |
-|---|---:|---:|---:|---:|---:|---|---|
-| Espíritu | 10 | 5 | 1 | 4 | 13 | 1 | Invocación del Mago; máximo 2 por dueño; turno propio |
-| Mercenario | 16 | 7 | 2 | 4 | 11 | 1 | Reservado para reclutamiento fuera de batalla; no aparece en el campo |
+| Unidad | PV | ATQ | DEF | MOV | Alcance | Notas |
+|---|---:|---:|---:|---:|---|---|
+| Espíritu | 10 | 5 | 1 | 4 | 1 | Invocación del Mago; máximo 2 por dueño; tira Destreza al aparecer |
+| Mercenario | 16 | 7 | 2 | 4 | 1 | Reservado para reclutamiento fuera de batalla; no aparece en el campo |
 
 ## IA y campo procedural
 
@@ -193,7 +199,7 @@ La IA no usa habilidades de clase actualmente. Cada turno de IA se resuelve con 
 
 - **Transporte:** ENet sobre UDP (puerto 7777 por defecto). El anfitrión crea la partida y comparte su IP; los clientes se unen con IP y puerto. Para Internet hace falta abrir o reenviar el puerto UDP o usar una VPN tipo Radmin, ZeroTier o Tailscale.
 - **Sala:** cada jugador elige raza y clase y los cambios se ven al instante; el anfitrión inicia la aventura.
-- **Autoridad:** el anfitrión es el servidor autoritativo. Valida las intenciones, rechaza acciones de unidades ajenas o fuera de turno y envía un snapshot tras cada acción con ronda, unidad activa, cola de iniciativa, `INIC`, puntos de movimiento y estado de la acción. Cualquier campo nuevo debe viajar en `to_snapshot()` y `apply_snapshot()`.
+- **Autoridad:** el anfitrión es el servidor autoritativo. Valida las intenciones, rechaza acciones de unidades ajenas o fuera de turno y envía un snapshot tras cada acción con ronda, unidad activa, cola de turno, tiradas de Destreza, atributos, nivel, XP, puntos de movimiento y estado de la acción. Cualquier campo nuevo debe viajar en `to_snapshot()` y `apply_snapshot()`.
 - **Desconexiones:** si un cliente pierde la conexión durante el combate, la partida se pausa: se detienen turnos, temporizadores e IA y nadie puede actuar. El anfitrión elige `SEGUIR ESPERANDO` o `CONTINUAR SIN EL JUGADOR` (retira al instante los héroes e invocaciones del jugador del tablero y de la cola). Mientras la pausa sigue, el cliente puede volver a `UNIRSE`: recupera su lugar y la partida se reanuda sola. Solo funciona dentro de la misma sesión del cliente; reconectar tras cerrar la app sigue pendiente. Decisión en [ADR-0003](adr/0003-gestion-de-desconexiones.md).
 - **Salida del anfitrión:** si el anfitrión sale o cierra la partida, los clientes vuelven al menú con un aviso.
 
@@ -221,7 +227,8 @@ Menú principal → Sala de espera (local u online) → Combate → Resultado �
 ```
 
 - **Menú:** pantalla propia con `MenuBackdrop` (ventanas góticas, halos cálidos y ascuas) y sin tablero ni HUD detrás. Muestra versión instalada, `AVENTURA LOCAL · 1 JUGADOR`, `CREAR PARTIDA`, `UNIRSE`, `PRUEBA LOCAL · PVP 2 JUGADORES`, `ACTUALIZAR` y `AJUSTES`. La sala de espera también oculta el tablero y el HUD; ambos vuelven al entrar en partida. Decisión en [ADR-0014](adr/0014-menu-principal-independiente.md).
-- **HUD de combate:** banner de ronda y turno, unidad activa, puntos de movimiento, registro, botones `GIRAR`, `MENÚ`, `ESPERAR UNIDAD` (aventura) o `FIN TURNO` (PVP).
+- **HUD de combate:** banner de ronda y turno, unidad activa, puntos de movimiento, registro, botones `GIRAR`, `MENÚ`, `ESPERAR UNIDAD` (aventura) o `FIN TURNO` (PVP). El panel de unidad muestra nivel, Fuerza, Destreza, Inteligencia, Suerte y stats derivadas.
+- **Tirada de Destreza:** al iniciar un combate se muestra una capa gótica con un d20 2D, rebotes, suspenso, el desglose `dado + DES = total`, aviso de empate, destello dorado en 20 y carmesí en 1, y la cola de turno. Clic o `Espacio` acelera; con «reducir destellos» se muestra una tarjeta fija. Los empates repiten solo entre las unidades empatadas.
 - **Menú contextual:** junto a la unidad activa: `MOVER (n)`, `ATACAR`, `HABILIDADES`, `ESPERAR` y `CANCELAR`. Resaltados: azul para mover, rojo para atacar, violeta para invocar y dorado para la selección.
 - **Unidad activa:** en la aventura, la casilla de la unidad a la que le toca el turno tiene un contorno dorado pulsante y un marcador dorado sobre su barra de vida, sea héroe, bot aliado o enemigo. Se ve aunque la unidad no esté seleccionada; con «reducir destellos» queda fijo y al terminar la partida se apaga. Decisión en [ADR-0012](adr/0012-resaltado-de-unidad-activa-en-tablero.md).
 
@@ -268,6 +275,19 @@ El panel `AJUSTES` tiene cuatro pestañas y guarda los cambios al instante en `u
 
 `RESTABLECER` devuelve los ajustes y teclas a los valores de fábrica. Clic, `Esc` y `Enter`/`Espacio` quedan fijos para mover, atacar, pausar y confirmar.
 
+## Decisiones pendientes con el equipo
+
+Estas decisiones están aprobadas como pendientes de discutir; no cambian el juego todavía:
+
+- **Momentos y efectos de tiradas activas y pasivas:** trampas, investigación, escape, botín,
+  condiciones y qué atributo usa cada una. Solo están implementadas la tirada de orden y la
+  de invocación.
+- **1 natural y 20 natural:** el dado los destaca, pero su efecto mecánico está por definir.
+- **Ataques y habilidades:** si tiran d20 contra DEF o si el combate sigue determinista. Por
+  ahora el daño es `max(1, ATQ − DEF)`.
+- **XP que dan los enemigos:** no será exponencial; fórmula y valores pendientes. Los
+  enemigos aún no otorgan XP en la partida.
+
 ## Validación y QA
 
 Las pruebas automatizadas vigentes y la checklist de prueba manual están en [QA y playtest](qa-playtest.md). Antes de publicar una versión se ejecutan las suites headless (`test_tactics`, `test_update`, `test_multiplayer`, `test_disconnect`), `--check-only` sobre los scripts tocados, la compilación de Windows y Android, la verificación del APK y una revisión visual en ventana real.
@@ -277,14 +297,14 @@ Las pruebas automatizadas vigentes y la checklist de prueba manual están en [QA
 Pendientes acordados en [`todo.md`](../todo.md):
 
 - **Aplazado:** Game Master estilo D&D (control de enemigos y NPCs, narración, tiradas, encuentros ajustables) y reclutamiento fuera de batalla (el Mercenario queda reservado).
-- **Pendiente:** guardado y reconexión tras reiniciar la app, firma de código en Windows y Play Store, invitación sin abrir puertos, nombres personalizados, más habilidades y clases, IA con magos y habilidades, iniciativa con dados, mapas más grandes y objetivos alternativos.
+- **Pendiente:** guardado y reconexión tras reiniciar la app, firma de código en Windows y Play Store, invitación sin abrir puertos, nombres personalizados, más habilidades y clases, IA con magos y habilidades, momentos de tiradas activas y pasivas con el equipo, mapas más grandes y objetivos alternativos.
 
 ## Decisiones registradas
 
 | ADR | Decisión |
 |---|---|
 | [ADR-0001](adr/0001-chebyshev-y-ataque-manual.md) | Distancia Chebyshev universal, Arquero 1–3, ataque manual en aventura e IA con pathfinding BFS |
-| [ADR-0002](adr/0002-iniciativa-por-unidad.md) | Turnos individuales por iniciativa determinista, con turno propio para invocaciones |
+| [ADR-0002](adr/0002-iniciativa-por-unidad.md) | Antecedente: turnos individuales con turno propio para invocaciones (sustituido en el orden por ADR-0015) |
 | [ADR-0003](adr/0003-gestion-de-desconexiones.md) | Pausa automática al desconectarse un cliente, espera o continuar sin jugador, y reconexión en la misma sesión |
 | [ADR-0004](adr/0004-actualizacion-automatica.md) | Actualización automática desde GitHub Releases con SHA-256 y política de versiones |
 | [ADR-0005](adr/0005-fuente-del-sistema.md) | Fuente del sistema por defecto en toda la interfaz; fuentes OFL conservadas sin uso activo |
@@ -296,6 +316,7 @@ Pendientes acordados en [`todo.md`](../todo.md):
 | [ADR-0011](adr/0011-actualizacion-con-changelog-y-reinicio-manual.md) | El panel de actualización espera a `REINICIAR`/`INSTALAR` con el changelog visible |
 | [ADR-0012](adr/0012-resaltado-de-unidad-activa-en-tablero.md) | Casilla dorada pulsante y marcador sobre la unidad activa en el tablero |
 | [ADR-0014](adr/0014-menu-principal-independiente.md) | Menú principal y sala como pantallas propias con fondo gótico; tablero y HUD solo en partida |
+| [ADR-0015](adr/0015-dado-d20-atributos-y-orden-de-turno.md) | Atributos y stats derivadas, orden por `d20 + Destreza` con empates y dado visual; decisiones pendientes del equipo |
 
 ## Documentos relacionados
 
@@ -313,3 +334,4 @@ Pendientes acordados en [`todo.md`](../todo.md):
 - **2026-12-25:** v0.5.1: el panel de actualización muestra el changelog y espera a `REINICIAR` o `INSTALAR`.
 - **2026-12-25:** v0.5.2: resaltado de la unidad activa en el tablero para cualquier bando.
 - **2026-12-25:** v0.5.3: menú principal y sala independientes del gameplay, con fondo gótico propio y sin tablero ni HUD.
+- **2026-12-28:** v0.6.0: se elimina `INIC`; atributos, stats derivadas con nivel, orden por `d20 + Destreza` con empates y dado visual. Las decisiones de tiradas con el equipo quedan documentadas como pendientes.

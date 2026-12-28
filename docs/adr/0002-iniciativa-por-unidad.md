@@ -1,9 +1,9 @@
 # ADR-0002: Turnos individuales por iniciativa
 
 - Fecha: 2026-12-24
-- Estado: Aceptada
+- Estado: Sustituida en el orden de turno por [ADR-0015](0015-dado-d20-atributos-y-orden-de-turno.md)
 - Versión: 0.1.1
-- Relacionado: [GDD](../GDD.md#turnos-e-iniciativa)
+- Relacionado: [GDD](../GDD.md#turnos-y-orden-por-destreza)
 
 ## Contexto
 

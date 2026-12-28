@@ -2,22 +2,21 @@ class_name AdventureGame
 extends TacticsGame
 
 ## Co-op adventure rules on top of the pure tactics core: heroes with race and class,
-## summons, initiative-based unit turns, procedural setup and full-state snapshots for online play.
+## summons, d20 + Destreza turn order, procedural setup and full-state snapshots for online play.
 
 var map_seed: int = 0
-var active_unit_id: int = -1
-var turn_order: Array[int] = []
 var turn_index: int = 0
 var inactive_owners: Array[int] = []
 
 
-func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary], p_enemy_count: int = -1) -> void:
+func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary], p_enemy_count: int = -1, rng_seed: int = -1) -> void:
 	use_movement_points = true
 	map_seed = p_seed
 	var data := BattlefieldGenerator.generate(map_seed, maxi(1, heroes_spec.size()), p_enemy_count)
 	terrain = data["terrain"]
 	units.clear()
 	turn_order.clear()
+	turn_roll_log.clear()
 	inactive_owners.clear()
 	var party_spawns: Array = data["party_spawns"]
 	for index in heroes_spec.size():
@@ -48,6 +47,7 @@ func reset_adventure(p_seed: int, heroes_spec: Array[Dictionary], p_enemy_count:
 	winner = -1
 	active_unit_id = -1
 	turn_number = 1
+	_roll_turn_order(rng_seed if rng_seed >= 0 else p_seed)
 	_begin_round(false)
 
 
@@ -160,22 +160,81 @@ func _comes_before(first: TacticsUnit, second: TacticsUnit) -> bool:
 		return false
 	if second == null:
 		return true
-	if first.initiative != second.initiative:
-		return first.initiative > second.initiative
+	if first.order_total != second.order_total:
+		return first.order_total > second.order_total
 	if first.team != second.team:
 		return first.team < second.team
 	return first.id < second.id
 
 
-func _sorted_ready_ids() -> Array[int]:
+func _order_candidate_ids() -> Array[int]:
 	var ids: Array[int] = []
 	for unit in units:
 		if unit.is_alive() and not _is_inactive_unit(unit) and not is_unowned_recruit(unit):
 			ids.append(unit.id)
+	return ids
+
+
+func _sorted_ready_ids() -> Array[int]:
+	var ids := _order_candidate_ids()
 	ids.sort_custom(func(a: int, b: int) -> bool:
 		return _comes_before(unit_by_id(a), unit_by_id(b))
 	)
 	return ids
+
+
+func _roll_die(unit: TacticsUnit, is_reroll: bool) -> int:
+	if test_roll_provider.is_valid():
+		var provided := int(test_roll_provider.call(unit, is_reroll))
+		return clampi(provided, 1, DiceRoll.SIDES)
+	return DiceRoll.roll_d20(_roll_rng)
+
+
+func _roll_turn_order(rng_seed: int = -1) -> void:
+	_roll_rng.seed = rng_seed
+	var units_for_roll: Array[TacticsUnit] = []
+	for unit_id in _order_candidate_ids():
+		var unit := unit_by_id(int(unit_id))
+		if unit != null:
+			units_for_roll.append(unit)
+	turn_roll_log = DiceRoll.roll_order(units_for_roll, _roll_rng, test_roll_provider)
+	turn_order = DiceRoll.sort_units_by_order(units_for_roll)
+
+
+func _roll_new_unit_order(unit: TacticsUnit) -> void:
+	if unit == null:
+		return
+	unit.order_tie_rerolls = 0
+	unit.order_total = 0
+	var existing: Array[TacticsUnit] = []
+	for other_id in turn_order:
+		var other := unit_by_id(int(other_id))
+		if other != null and other.id != unit.id and other.is_alive():
+			existing.append(other)
+	unit.order_die = _roll_die(unit, false)
+	unit.order_modifier = unit.dexterity
+	unit.order_total = DiceRoll.total_with_attribute(unit.order_die, unit.dexterity)
+	turn_roll_log.append({
+		"unit_id": unit.id, "die": unit.order_die, "modifier": unit.order_modifier,
+		"total": unit.order_total, "tie_round": 0,
+	})
+	var guard := 0
+	while guard < 128:
+		guard += 1
+		var tied := false
+		for other in existing:
+			if other.order_total == unit.order_total:
+				tied = true
+				break
+		if not tied:
+			break
+		unit.order_die = _roll_die(unit, true)
+		unit.order_total = DiceRoll.total_with_attribute(unit.order_die, unit.dexterity)
+		unit.order_tie_rerolls += 1
+		turn_roll_log.append({
+			"unit_id": unit.id, "die": unit.order_die, "modifier": unit.order_modifier,
+			"total": unit.order_total, "tie_round": guard,
+		})
 
 
 func _reset_unit_for_round(unit: TacticsUnit) -> void:
@@ -202,7 +261,8 @@ func _begin_round(advance_round: bool) -> void:
 		turn_number += 1
 	for unit in units:
 		_reset_unit_for_round(unit)
-	turn_order = _sorted_ready_ids()
+	if turn_order.is_empty():
+		turn_order = _sorted_ready_ids()
 	turn_index = 0
 	var next_index := _next_ready_index(0)
 	if next_index == -1:
@@ -224,7 +284,8 @@ func advance_turn() -> Dictionary:
 		turn_number += 1
 		for unit in units:
 			_reset_unit_for_round(unit)
-		turn_order = _sorted_ready_ids()
+		if turn_order.is_empty():
+			turn_order = _sorted_ready_ids()
 		turn_index = 0
 		next_index = _next_ready_index(0)
 	else:
@@ -276,6 +337,7 @@ func _insert_into_turn_order(unit: TacticsUnit) -> void:
 	if turn_order.is_empty():
 		turn_order = _sorted_ready_ids()
 		return
+	_roll_new_unit_order(unit)
 	var index := clampi(turn_index + 1, 0, turn_order.size())
 	while index < turn_order.size():
 		var other := unit_by_id(turn_order[index])
@@ -414,6 +476,11 @@ func use_ability(unit: TacticsUnit, ability_id: String, target_id: int = -1, row
 			return {
 				"ok": true, "ability": ability_id, "kind": "tile", "spirit": spirit,
 				"spirit_id": spirit.id, "square": spirit.square_index(),
+				"roll": {
+					"unit_id": spirit.id, "die": spirit.order_die,
+					"modifier": spirit.order_modifier, "total": spirit.order_total,
+					"tie_round": spirit.order_tie_rerolls,
+				},
 			}
 	return {"ok": false}
 
@@ -578,7 +645,12 @@ func to_snapshot() -> Dictionary:
 			"row": unit.row, "col": unit.col, "hp": unit.hp, "max_hp": unit.max_hp,
 			"atk": unit.atk, "def": unit.def, "move_range": unit.move_range,
 			"min_range": unit.min_range, "max_range": unit.max_range, "done": unit.done,
-			"move_left": unit.move_left, "attacked": unit.attacked, "initiative": unit.initiative,
+			"move_left": unit.move_left, "attacked": unit.attacked,
+			"strength": unit.strength, "dexterity": unit.dexterity,
+			"intelligence": unit.intelligence, "luck": unit.luck,
+			"level": unit.level, "xp": unit.xp,
+			"order_die": unit.order_die, "order_modifier": unit.order_modifier,
+			"order_total": unit.order_total, "order_tie_rerolls": unit.order_tie_rerolls,
 			"owner_id": unit.owner_id, "race": unit.race, "kind": unit.kind, "label": unit.label,
 		})
 	return {
@@ -588,6 +660,7 @@ func to_snapshot() -> Dictionary:
 		"active_team": active_team,
 		"active_unit_id": active_unit_id,
 		"turn_order": turn_order.duplicate(),
+		"turn_roll_log": turn_roll_log.duplicate(true),
 		"turn_index": turn_index,
 		"inactive_owners": inactive_owners.duplicate(),
 		"turn_number": turn_number,
@@ -615,7 +688,16 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		unit.done = bool(entry["done"])
 		unit.move_left = int(entry.get("move_left", unit.move_range))
 		unit.attacked = bool(entry.get("attacked", false))
-		unit.initiative = int(entry.get("initiative", 10))
+		unit.strength = int(entry.get("strength", 0))
+		unit.dexterity = int(entry.get("dexterity", 0))
+		unit.intelligence = int(entry.get("intelligence", 0))
+		unit.luck = int(entry.get("luck", 0))
+		unit.level = int(entry.get("level", 1))
+		unit.xp = int(entry.get("xp", 0))
+		unit.order_die = int(entry.get("order_die", 0))
+		unit.order_modifier = int(entry.get("order_modifier", unit.dexterity))
+		unit.order_total = int(entry.get("order_total", 0))
+		unit.order_tie_rerolls = int(entry.get("order_tie_rerolls", 0))
 		unit.owner_id = int(entry["owner_id"])
 		unit.race = int(entry["race"])
 		unit.kind = int(entry["kind"])
@@ -630,6 +712,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	turn_order.clear()
 	for id_variant in snapshot.get("turn_order", []):
 		turn_order.append(int(id_variant))
+	turn_roll_log.clear()
+	for log_variant in snapshot.get("turn_roll_log", []):
+		if log_variant is Dictionary:
+			turn_roll_log.append((log_variant as Dictionary).duplicate(true))
 	if turn_order.is_empty():
 		turn_order = _sorted_ready_ids()
 	turn_index = clampi(int(snapshot.get("turn_index", 0)), 0, maxi(0, turn_order.size() - 1))

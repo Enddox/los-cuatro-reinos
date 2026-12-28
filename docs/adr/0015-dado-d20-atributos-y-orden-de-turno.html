@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0015: Dado d20, atributos y orden de turno por Destreza · Los Cuatro Reinos</title>
+<meta name="description" content="La aventura ordenaba los turnos con la estadística fija INIC, calculada por raza y clase. El jugador quiere sustituirla por atributos al estilo D&amp;D y por una tirada de d20 al inicio del…">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/adr/0015-dado-d20-atributos-y-orden-de-turno.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.6.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html" aria-current="page"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.6.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.6.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">ADR-0015 · Decisión de diseño</p>
+    <h1>ADR-0015: Dado d20, atributos y orden de turno por Destreza</h1>
+    <p class="page-sub">Fuente: <code>docs/adr/0015-dado-d20-atributos-y-orden-de-turno.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul><li><a href="#contexto">Contexto</a></li><li><a href="#decisión">Decisión</a><ul><li><a href="#atributos">Atributos</a></li><li><a href="#stats-y-nivel">Stats y nivel</a></li><li><a href="#orden-de-turno-y-dado">Orden de turno y dado</a></li></ul></li><li><a href="#decisiones-pendientes-de-hablar-con-el-equipo">Decisiones pendientes de hablar con el equipo</a></li><li><a href="#alternativas-consideradas">Alternativas consideradas</a></li><li><a href="#consecuencias">Consecuencias</a></li></ul></nav><article class="prose">
+<ul><li>Fecha: 2026-12-28</li><li>Estado: Aceptada (con decisiones pendientes de hablar con el equipo)</li><li>Versión: 0.6.0 (issue #41)</li><li>Relacionado: <a href="../gdd.html#experiencia-interfaz-y-arte">GDD</a></li></ul>
+<h2 id="contexto">Contexto</h2>
+<p>La aventura ordenaba los turnos con la estadística fija <code>INIC</code>, calculada por raza y clase. El jugador quiere sustituirla por atributos al estilo D&amp;D y por una tirada de d20 al inicio del combate. Los atributos también deben servir para tareas difíciles y defensas pasivas, y las stats actuales deben derivarse de ellos y crecer con el nivel.</p>
+<h2 id="decisión">Decisión</h2>
+<h3 id="atributos">Atributos</h3>
+<ul><li>Fuerza, Destreza, Inteligencia y Suerte. Cada raza reparte 5 puntos y cada clase otros 5; cada héroe tiene 10 puntos fijos que no suben con el nivel. El equipamiento podrá modificarlos en una fase posterior.</li><li>Reparto aprobado:</li></ul>
+<div class="table-wrap"><table><thead><tr><th class="align-left">Raza</th><th class="align-right">Fuerza</th><th class="align-right">Destreza</th><th class="align-right">Inteligencia</th><th class="align-right">Suerte</th></tr></thead><tbody><tr><td class="align-left">Humano</td><td class="align-right">1</td><td class="align-right">1</td><td class="align-right">1</td><td class="align-right">2</td></tr><tr><td class="align-left">Elfo</td><td class="align-right">1</td><td class="align-right">2</td><td class="align-right">1</td><td class="align-right">1</td></tr><tr><td class="align-left">Enano</td><td class="align-right">2</td><td class="align-right">1</td><td class="align-right">2</td><td class="align-right">0</td></tr><tr><td class="align-left">Orco</td><td class="align-right">2</td><td class="align-right">2</td><td class="align-right">0</td><td class="align-right">1</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th class="align-left">Clase</th><th class="align-right">Fuerza</th><th class="align-right">Destreza</th><th class="align-right">Inteligencia</th><th class="align-right">Suerte</th></tr></thead><tbody><tr><td class="align-left">Guerrero</td><td class="align-right">2</td><td class="align-right">1</td><td class="align-right">1</td><td class="align-right">1</td></tr><tr><td class="align-left">Arquero</td><td class="align-right">1</td><td class="align-right">2</td><td class="align-right">1</td><td class="align-right">1</td></tr><tr><td class="align-left">Mago</td><td class="align-right">1</td><td class="align-right">1</td><td class="align-right">2</td><td class="align-right">1</td></tr></tbody></table></div>
+<h3 id="stats-y-nivel">Stats y nivel</h3>
+<ul><li>Stats actuales: PV, ATQ, DEF y MOV. A nivel 1:<ul><li>PV = PV base de clase + Fuerza × 2.</li><li>ATQ = ATQ base de clase + atributo principal (Guerrero Fuerza, Arquero Destreza, Mago Inteligencia).</li><li>DEF = máximo 1, DEF base de clase + Destreza.</li><li>MOV = MOV base de clase + 1 si Destreza ≥ 4.</li></ul></li><li>Crecimiento exponencial por nivel: <code>stat(nivel) = stat(1) × (1 + 0,04 + atributo × 0,01)^(nivel − 1)</code>. PV escala con Fuerza, ATQ con el atributo principal y DEF con Destreza. MOV no crece con la fórmula. El cálculo interno usa decimales y se redondea al mostrar.</li><li>XP para subir de nivel: <code>round(100 × 1,5^(nivel − 1))</code>. Los niveles no tienen tope.</li><li>El equilibrio verificado a nivel 20 deja entre 1,8 y 5,1 golpes para derrotar a otro héroe del mismo nivel con daño determinista. Se revisará cuando el equipo defina ataques, habilidades y botín.</li></ul>
+<h3 id="orden-de-turno-y-dado">Orden de turno y dado</h3>
+<ul><li>Se elimina <code>INIC</code> de datos, UI, cola, snapshots, tests y documentación.</li><li>Al iniciar el combate cada unidad tira <code>d20 + Destreza</code> con tope 20. El orden va de mayor a menor y se conserva para todas las rondas.</li><li>Si hay empate, repiten la tirada solo las unidades empatadas hasta que el orden quede definido.</li><li>El orden es individual e intercalado en todos los modos (PvE, PvP, FFA): puede actuar azul, después rojo y después azul. La Prueba local PVP conserva sus reglas clásicas de acción (mover una vez y atacar una vez, sin menú de acciones ni puntos gastables), pero cada unidad tiene su propio turno por tirada de Destreza.</li><li>Las invocaciones tiran <code>d20 + Destreza</code> al aparecer y entran en la cola sin robar el turno actual. Repiten si empatan con otra unidad.</li><li>En línea, el anfitrión hace todas las tiradas y envía atributos, nivel, XP, resultado de cada dado, cola y orden en el snapshot. Los clientes reproducen la misma tirada.</li><li>La presentación del dado es una capa gótica a pantalla completa con d20 2D, rebotes, suspenso, aviso de empate, destello dorado en 20 y carmesí en 1, salto con clic o Espacio, tarjeta fija con «reducir destellos» y salto automático en modo headless.</li></ul>
+<h2 id="decisiones-pendientes-de-hablar-con-el-equipo">Decisiones pendientes de hablar con el equipo</h2>
+<p>Estas decisiones están documentadas en la web, pero <strong>no</strong> se implementan todavía:</p>
+<ul><li><strong>Momentos y efectos de tiradas activas y pasivas:</strong> trampas, investigación, escape, botín, condiciones y qué atributo usa cada una. Solo están implementadas la tirada de orden al inicio del combate y la de invocación.</li><li><strong>1 natural y 20 natural:</strong> efecto especial pendiente de definir. El dado ya los destaca visualmente, pero no cambian reglas de juego.</li><li><strong>Ataques y habilidades:</strong> si tiran d20 contra DEF o si el combate sigue siendo determinista. Por ahora el daño sigue siendo <code>max(1, ATQ − DEF)</code>.</li><li><strong>XP que dan los enemigos:</strong> no será exponencial. Fórmula y valores pendientes; los enemigos todavía no otorgan XP en la partida.</li></ul>
+<h2 id="alternativas-consideradas">Alternativas consideradas</h2>
+<ul><li><strong>Mantener <code>INIC</code> y añadir atributos encima:</strong> duplicaba fuentes de orden y no eliminaba la estadística que el jugador pidió retirar.</li><li><strong>Desempate fijo por Destreza o id:</strong> el jugador eligió repetir la tirada solo entre empatados, como en D&amp;D.</li><li><strong>Crecimiento lineal por nivel:</strong> el jugador pidió crecimiento exponencial visible y niveles infinitos; se verificó que <code>k = 0,02</code> con atributos 0–7 desequilibraba, y se aprobó <code>4 % + atributo × 1 %</code> con atributos finales entre 0 y 4.</li></ul>
+<h2 id="consecuencias">Consecuencias</h2>
+<ul><li><code>AdventureData</code> concentra atributos, stats derivadas, XP y dificultades; <code>DiceRoll</code> resuelve d20, tope 20, pasivas y orden con empates.</li><li><code>AdventureGame</code> y <code>TacticsGame</code> rollan la cola una vez al inicio, conservan el orden entre rondas y transportan las tiradas en el snapshot.</li><li><code>DiceRollOverlay</code> presenta la tirada; los tests headless la completan sin animación.</li><li><code>tests/test_tactics.gd</code> cubre atributos, tablas, stats de nivel 1 y 20, XP, d20 con tope, empate con repetición, orden intercalado, invocaciones y snapshot.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/docs/adr/0015-dado-d20-atributos-y-orden-de-turno.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/docs/adr/0015-dado-d20-atributos-y-orden-de-turno.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.6.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

@@ -152,23 +152,23 @@ func _run() -> void:
 	if my_hero == null or host_hero == null:
 		_finish()
 		return
-	_check(adv.turn_order.size() == adv.living_units().size(), "snapshot carries the full initiative order")
+	_check(adv.turn_order.size() == adv.living_units().size(), "snapshot carries the full turn order")
 	var expected_order_ok := true
 	for index in adv.turn_order.size():
 		var unit := adv.unit_by_id(adv.turn_order[index])
-		if unit == null or not unit.is_alive() or unit.initiative <= 0:
+		if unit == null or not unit.is_alive() or unit.order_die < 1 or unit.order_total <= 0:
 			expected_order_ok = false
 		elif index > 0:
 			var prev := adv.unit_by_id(adv.turn_order[index - 1])
-			if prev != null and prev.initiative < unit.initiative:
+			if prev != null and prev.order_total < unit.order_total:
 				expected_order_ok = false
-	_check(expected_order_ok, "snapshot turn order is sorted by initiative")
-	_check(my_hero.initiative == 14 and host_hero.initiative == 10, "client and host heroes carry race/class initiative")
+	_check(expected_order_ok, "snapshot turn order is sorted by d20 + Destreza")
+	_check(my_hero.dexterity == 3 and host_hero.dexterity == 2 and my_hero.order_die >= 1 and host_hero.order_die >= 1, "client and host heroes carry race/class attributes and d20 rolls")
 
 	# Other faster AI units may act first; wait until the authoritative host reaches the client's mage turn.
 	var hero_id := my_hero.id
 	var my_turn := await _wait_until(func() -> bool: return _is_my_turn(main, hero_id), 25.0)
-	_check(my_turn, "initiative order reaches the client's Mage turn")
+	_check(my_turn, "turn order reaches the client's Mage turn")
 	if not my_turn:
 		_finish()
 		return
@@ -181,7 +181,13 @@ func _run() -> void:
 	main._on_board_square_clicked(host_hero.square_index())
 	await process_frame
 	_check(main.selected_unit == null and not main._action_menu.visible, "client cannot select another player's hero")
-	_check(main._info_title.text == "AVISO" and main._info_body.text.contains("No es el turno"), "selecting out-of-turn host hero explains initiative order")
+	_check(
+		main._info_title.text == "AVISO" and (
+			main._info_body.text.contains("No es el turno")
+			or main._info_body.text.contains("pertenece a otro jugador")
+		),
+		"selecting another player's hero is denied with a clear notice"
+	)
 
 	# Select the active client hero; the action menu opens locally from the synced state.
 	main._on_board_square_clicked(my_hero.square_index())
@@ -218,7 +224,7 @@ func _run() -> void:
 	_check(my_hero != null and my_hero.attacked and not my_hero.done, "client hero spends its action on summon but keeps remaining movement points")
 	_check(my_hero != null and my_hero.move_left == my_hero.move_range, "summoned client hero keeps its four movement points")
 	_check(main.selected_unit != null and main.selected_unit.id == my_hero.id and main._action_menu.visible, "summoned caster stays selected with the action menu for remaining movement")
-	_check(spirit != null and adv.turn_order.has(spirit.id) and spirit.initiative == 13, "synced spirit joins the initiative order with its own initiative")
+	_check(spirit != null and adv.turn_order.has(spirit.id) and spirit.order_die >= 1 and spirit.order_die <= 20 and spirit.order_total == mini(20, spirit.order_die + spirit.dexterity), "synced spirit rolls Destreza and joins the turn order")
 	_check(adv.active_unit_id == my_hero.id and adv.turn_order.find(spirit.id) > adv.turn_index, "synced spirit is scheduled for its own later turn")
 	if spirit == null or my_hero == null:
 		_finish()
@@ -242,7 +248,7 @@ func _run() -> void:
 
 	# The spirit acts on its own separate initiative turn after any faster AI units resolve.
 	var spirit_turn := await _wait_until(func() -> bool: return _is_my_turn(main, spirit_id), 25.0)
-	_check(spirit_turn, "initiative order reaches the client's summoned spirit turn")
+	_check(spirit_turn, "turn order reaches the client's summoned spirit turn")
 	if not spirit_turn:
 		_finish()
 		return
@@ -294,7 +300,7 @@ func _run() -> void:
 		return current != null and current.round_number() >= 2 and _is_my_turn(main, hero_id) and current.winner == -1
 	var my_round_two := await _wait_until(my_round_two_cond, 25.0)
 	_check(my_round_two, "client reaches round 2 and the Mage gets its refreshed turn")
-	_check(main.log_lines.has("Ronda 2 · Por iniciativa"), "client log includes round 2")
+	_check(main.log_lines.has("Ronda 2 · Por Destreza"), "client log includes round 2")
 	_check(main._mode_label.text.contains("RONDA 2"), "client HUD shows round 2")
 	_check(main._turn_banner.text == "TURNO DE ELFO MAGO", "client banner announces the active Mage unit")
 	var ready_hero := _find_owned_hero(main)

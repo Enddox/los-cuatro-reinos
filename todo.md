@@ -9,8 +9,8 @@ El Game Master queda para el final; falta decidir:
   - Controlar enemigos y NPCs de la escena (mover, atacar, invocar, saltar turno).
   - Desplegar o retirar refuerzos, ajustar PV y estadísticas, desbloquear o editar terreno.
   - Narrar: notas, mensajes a los jugadores, niebla y descubrimiento.
-- Reglas tipo D&D: iniciativa con dados, tiradas de habilidad, condiciones, experiencia y
-  botín, eventos narrados fuera de turno.
+- Reglas tipo D&D: tiradas de habilidad con atributos, condiciones, experiencia y botín,
+  eventos narrados fuera de turno.
 - Papel del GM en la victoria o derrota (encuentros ajustables, moralejas, huida).
 - Autoridad de red: el GM arbitra desde el servidor o como cliente con permisos.
 
@@ -31,16 +31,17 @@ El Game Master queda para el final; falta decidir:
   Arquero: Disparo certero; Mago: Invocar Espíritu). Queda pendiente añadir más habilidades
   por clase, costes de maná o PV, niveles y una lista de invocaciones por escuela de magia.
 - IA enemiga y aliada con magos que invoquen, uso de habilidades y dificultad escalable.
-- Iniciativa avanzada: ahora es fija y determinista por raza y clase (`INIC`); falta añadir
-  tiradas de dados, desempates configurables, retrasar o adelantar turno, reacciones y bonos
-  por equipo o arma.
+- Orden por Destreza: ya usa `d20 + Destreza` al inicio con repetición de empates; falta
+  retrasar o adelantar turno, reacciones y bonos por equipo o arma. Las decisiones de
+  tiradas activas, 1/20 natural, ataque con d20 y XP de enemigos quedan pendientes con el
+  equipo (ver ADR-0015, GDD y QA).
 - Mapas procedurales más grandes o irregulares, niebla y objetivos (escoltar, sobrevivir).
 - Sonidos y animaciones propias para invocación y muerte.
 - Música y ambiente en la sala y durante el turno enemigo.
 
 ## Salas guardadas y códigos de sala (aplazado para mucho más adelante)
 
-Se probaron en la v0.6.0 y se retiraron porque la apertura automática del puerto con UPnP
+Se probaron antes de la v0.6.0 actual y se retiraron porque la apertura automática del puerto con UPnP
 bloqueaba `CREAR PARTIDA` entre 2 y 5 segundos sin feedback de carga. Queda pendiente para
 más adelante:
 

@@ -83,6 +83,11 @@ func _run() -> void:
 		if int(id) != 1:
 			client_owner = int(id)
 	await create_timer(0.35).timeout
+	TacticsGame.test_roll_provider = func(unit: TacticsUnit, _is_reroll: bool) -> int:
+		var target := 5
+		if unit.team == TacticsGame.Team.BLUE:
+			target = 20 if unit.owner_id == client_owner else 12
+		return clampi(target - unit.dexterity, 1, 20)
 	main._lobby_start_button.pressed.emit()
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.ONLINE_ADVENTURE, "disconnect host starts the online adventure")
@@ -121,7 +126,7 @@ func _run() -> void:
 	_check(not main._server_apply_adventure_action(1, {"type": "wait", "unit_id": host_hero.id}), "no game action is accepted while paused")
 	var frozen := _unit_state(adv)
 	await create_timer(0.7).timeout
-	_check(_unit_state(adv) == frozen and main._adventure_paused, "game state and initiative stay frozen during the pause")
+	_check(_unit_state(adv) == frozen and main._adventure_paused, "game state and turn order stay frozen during the pause")
 
 	main._disconnect_wait_button.pressed.emit()
 	await process_frame

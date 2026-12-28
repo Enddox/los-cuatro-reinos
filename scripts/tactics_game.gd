@@ -32,6 +32,11 @@ const SPAWN_DATA: Array = [
 
 const WARRIOR_STATS := {"hp": 24, "atk": 9, "defense": 3, "move": 4, "min_range": 1, "max_range": 1}
 const ARCHER_STATS := {"hp": 18, "atk": 8, "defense": 1, "move": 4, "min_range": 1, "max_range": 3}
+const PVP_CLASS_ATTRIBUTES: Dictionary = {
+	UnitClass.WARRIOR: {"strength": 2, "dexterity": 1, "intelligence": 1, "luck": 1},
+	UnitClass.ARCHER: {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
+	UnitClass.MAGE: {"strength": 1, "dexterity": 1, "intelligence": 2, "luck": 1},
+}
 
 const TEAM_NAMES: Array[String] = ["Azul", "Rojo"]
 const CLASS_NAMES: Array[String] = ["Guerrero", "Arquero", "Mago"]
@@ -43,19 +48,25 @@ const MOVE_DIRECTIONS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1)
 ]
 
+static var test_roll_provider: Callable = Callable()
+
 var terrain: PackedInt32Array = PackedInt32Array()
 var units: Array[TacticsUnit] = []
 var active_team: int = Team.BLUE
 var turn_number: int = 1
 var winner: int = -1
 var use_movement_points: bool = false
+var turn_order: Array[int] = []
+var turn_roll_log: Array[Dictionary] = []
+var active_unit_id: int = -1
+var _roll_rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
 	reset()
 
 
-func reset() -> void:
+func reset(roll_seed: int = -1) -> void:
 	use_movement_points = false
 	terrain.resize(GRID_SIZE * GRID_SIZE)
 	terrain.fill(Terrain.GRASS)
@@ -69,6 +80,9 @@ func reset() -> void:
 				_: terrain[row * GRID_SIZE + col] = Terrain.GRASS
 
 	units.clear()
+	turn_order.clear()
+	turn_roll_log.clear()
+	active_unit_id = -1
 	var next_id := 1
 	for entry in SPAWN_DATA:
 		var team: int = entry[0]
@@ -84,6 +98,9 @@ func reset() -> void:
 		unit.move_range = int(stats["move"])
 		unit.min_range = int(stats["min_range"])
 		unit.max_range = int(stats["max_range"])
+		var attrs: Dictionary = PVP_CLASS_ATTRIBUTES.get(unit_class, PVP_CLASS_ATTRIBUTES[UnitClass.WARRIOR])
+		for attribute in DiceRoll.ATTRIBUTES:
+			unit.set_attribute(attribute, int(attrs.get(attribute, 0)))
 		unit.done = false
 		unit.move_left = unit.move_range
 		unit.attacked = false
@@ -92,9 +109,67 @@ func reset() -> void:
 		units.append(unit)
 		next_id += 1
 
-	active_team = Team.BLUE
 	turn_number = 1
 	winner = -1
+	_roll_turn_order(roll_seed)
+	if active_unit_id < 0 and not turn_order.is_empty():
+		active_unit_id = turn_order[0]
+	var first := active_unit()
+	active_team = first.team if first != null else Team.BLUE
+
+
+func _roll_turn_order(seed_value: int = -1) -> void:
+	if seed_value >= 0:
+		_roll_rng.seed = seed_value
+	elif not test_roll_provider.is_valid():
+		_roll_rng.randomize()
+	turn_roll_log = DiceRoll.roll_order(units, _roll_rng, test_roll_provider)
+	turn_order = DiceRoll.sort_units_by_order(units)
+
+
+func active_unit() -> TacticsUnit:
+	return unit_by_id(active_unit_id)
+
+
+func is_active_unit(unit: TacticsUnit) -> bool:
+	return unit != null and unit.is_alive() and unit.id == active_unit_id
+
+
+func _advance_turn_pvp() -> bool:
+	if winner != -1:
+		return false
+	var start_index := 0
+	if active_unit_id >= 0:
+		var current_index := turn_order.find(active_unit_id)
+		if current_index >= 0:
+			start_index = current_index + 1
+	var next_index := -1
+	for index in range(start_index, turn_order.size()):
+		var candidate := unit_by_id(turn_order[index])
+		if candidate != null and candidate.is_alive() and not candidate.done and not is_unowned_recruit(candidate):
+			next_index = index
+			break
+	if next_index == -1:
+		turn_number += 1
+		for unit in units:
+			if unit.is_alive() and not is_unowned_recruit(unit):
+				unit.done = false
+				unit.attacked = false
+				if use_movement_points:
+					unit.move_left = unit.move_range
+		for index in turn_order.size():
+			var candidate := unit_by_id(turn_order[index])
+			if candidate != null and candidate.is_alive() and not is_unowned_recruit(candidate):
+				next_index = index
+				break
+	if next_index == -1:
+		active_unit_id = -1
+		return true
+	active_unit_id = turn_order[next_index]
+	var next_unit := active_unit()
+	if next_unit != null:
+		active_team = next_unit.team
+	return true
 
 
 func next_unit_id() -> int:
@@ -337,15 +412,10 @@ static func is_unowned_recruit(unit: TacticsUnit) -> bool:
 func end_turn() -> bool:
 	if winner != -1:
 		return false
-	active_team = other_team(active_team)
-	turn_number += 1
-	for unit in units:
-		if unit.is_alive() and unit.team == active_team and not is_unowned_recruit(unit):
-			unit.done = false
-			if use_movement_points:
-				unit.move_left = unit.move_range
-				unit.attacked = false
-	return true
+	var current := active_unit()
+	if current != null and current.is_alive():
+		current.done = true
+	return _advance_turn_pvp()
 
 
 func all_team_done(team: int) -> bool:
