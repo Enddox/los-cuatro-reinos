@@ -18,7 +18,7 @@ El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están 
 | `project.godot` | Configuración de Godot 4.8 (viewport 1280×720, renderer GL Compatibility) |
 | `scenes/main.tscn` | Escena raíz |
 | `scripts/tactics_game.gd` | Reglas PVP puras: mapa, movimiento BFS, combate, tirada de orden d20 + Destreza y turnos individuales intercalados |
-| `scripts/tactics_unit.gd` | Unidad: clase, raza, dueño, tipo, etiqueta, `initiative`, `move_left`, `attacked` |
+| `scripts/tactics_unit.gd` | Unidad: clase, raza, dueño, tipo, etiqueta, atributos, nivel, XP, tirada de orden, `move_left`, `attacked` |
 | `scripts/adventure_data.gd` | Razas, clases, atributos, stats derivadas, nivel, XP, habilidades e invocaciones |
 | `scripts/dice_roll.gd` | d20 + atributo con tope 20, pasivas 10 + atributo, dificultades y orden con empates |
 | `scripts/dice_roll_overlay.gd` | Dado d20 visual gótico, empate, 20/1, salto y tarjeta fija sin destellos |
