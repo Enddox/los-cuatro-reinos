@@ -401,6 +401,23 @@ func summon_spirit(caster: TacticsUnit, row: int, col: int) -> TacticsUnit:
 	return spirit
 
 
+func _heal_targets(unit: TacticsUnit, ability: Dictionary) -> Array[TacticsUnit]:
+	var result: Array[TacticsUnit] = []
+	if unit == null or not unit.is_alive():
+		return result
+	var radius := int(ability.get("radius", 0))
+	var heal_amount := maxi(1, int(ability.get("heal", 0)))
+	for other in units:
+		if other == null or not other.is_alive() or other.team != unit.team or is_unowned_recruit(other):
+			continue
+		if other.hp >= other.max_hp or other.hp >= other.max_hp:
+			continue
+		var distance := maxi(absi(other.row - unit.row), absi(other.col - unit.col))
+		if distance <= radius and heal_amount > 0:
+			result.append(other)
+	return result
+
+
 func abilities_for_unit(unit: TacticsUnit) -> Array:
 	if unit == null:
 		return []
@@ -426,6 +443,8 @@ func can_use_ability(unit: TacticsUnit, ability_id: String) -> bool:
 		return false
 	match str(ability.get("target", "")):
 		"self":
+			if bool(ability.get("allies", false)):
+				return not _heal_targets(unit, ability).is_empty()
 			return ability.has("heal") and int(ability["heal"]) > 0 and unit.hp < unit.max_hp
 		"enemy":
 			return not attack_targets(unit).is_empty()
@@ -442,6 +461,28 @@ func use_ability(unit: TacticsUnit, ability_id: String, target_id: int = -1, row
 		return {"ok": false}
 	match str(ability.get("target", "")):
 		"self":
+			if bool(ability.get("allies", false)):
+				var targets := _heal_targets(unit, ability)
+				if targets.is_empty():
+					return {"ok": false}
+				var heal_amount := maxi(1, int(ability.get("heal", 0)))
+				var healed_entries: Array = []
+				var total_healed := 0
+				for target in targets:
+					var amount := mini(heal_amount, target.max_hp - target.hp)
+					if amount <= 0:
+						continue
+					target.hp += amount
+					total_healed += amount
+					healed_entries.append({
+						"unit_id": target.id, "healed": amount, "square": target.square_index(),
+					})
+				unit.attacked = true
+				unit.done = unit.move_left <= 0
+				return {
+					"ok": true, "ability": ability_id, "kind": "self", "healed": total_healed,
+					"healed_units": healed_entries, "allies": true, "square": unit.square_index(),
+				}
 			if not ability.has("heal") or unit.hp >= unit.max_hp:
 				return {"ok": false}
 			var healed := mini(int(ability["heal"]), unit.max_hp - unit.hp)

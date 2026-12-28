@@ -44,6 +44,9 @@ const CLASS_ORDER: Array[int] = [
 	TacticsGame.UnitClass.WARRIOR,
 	TacticsGame.UnitClass.ARCHER,
 	TacticsGame.UnitClass.MAGE,
+	TacticsGame.UnitClass.ROGUE,
+	TacticsGame.UnitClass.LANCER,
+	TacticsGame.UnitClass.HEALER,
 ]
 
 const CLASS_STATS: Dictionary = {
@@ -64,6 +67,24 @@ const CLASS_STATS: Dictionary = {
 		"primary_attribute": "intelligence",
 		"attributes": {"strength": 1, "dexterity": 1, "intelligence": 2, "luck": 1},
 		"desc": "Magia (alcance 1-2). Puede invocar Espíritus.",
+	},
+	TacticsGame.UnitClass.ROGUE: {
+		"hp": 16, "atk": 8, "def": 1, "move": 4, "min": 1, "max": 1,
+		"primary_attribute": "dexterity",
+		"attributes": {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
+		"desc": "Cuerpo a cuerpo (alcance 1). Ataque furtivo que ignora DEF.",
+	},
+	TacticsGame.UnitClass.LANCER: {
+		"hp": 22, "atk": 9, "def": 2, "move": 4, "min": 1, "max": 2,
+		"primary_attribute": "strength",
+		"attributes": {"strength": 2, "dexterity": 1, "intelligence": 1, "luck": 1},
+		"desc": "Lanza (alcance 2). Golpea desde la segunda fila.",
+	},
+	TacticsGame.UnitClass.HEALER: {
+		"hp": 16, "atk": 6, "def": 1, "move": 4, "min": 1, "max": 2,
+		"primary_attribute": "intelligence",
+		"attributes": {"strength": 0, "dexterity": 2, "intelligence": 2, "luck": 1},
+		"desc": "Apoyo (alcance 1-2). Cura a la Healer y a aliados cercanos.",
 	},
 }
 
@@ -91,6 +112,27 @@ const ABILITIES: Dictionary = {
 			"id": "summon_spirit", "name": "Invocar Espíritu",
 			"desc": "Invoca un Espíritu en una casilla adyacente libre (máx. 2 por dueño). Gasta la acción.",
 			"target": "tile",
+		},
+	],
+	TacticsGame.UnitClass.ROGUE: [
+		{
+			"id": "backstab", "name": "Ataque furtivo",
+			"desc": "Ataca a un enemigo adyacente con +3 de daño e ignora DEF. Gasta la acción.",
+			"target": "enemy", "bonus": 3, "ignore_def": true,
+		},
+	],
+	TacticsGame.UnitClass.LANCER: [
+		{
+			"id": "lance_thrust", "name": "Estocada",
+			"desc": "Ataca a un enemigo en alcance 2 con +2 de daño. Gasta la acción.",
+			"target": "enemy", "bonus": 2,
+		},
+	],
+	TacticsGame.UnitClass.HEALER: [
+		{
+			"id": "prayer", "name": "Plegaria",
+			"desc": "Cura 5 PV a la Healer y a sus aliados a 2 casillas o menos. Gasta la acción.",
+			"target": "self", "heal": 5, "allies": true, "radius": 2,
 		},
 	],
 }

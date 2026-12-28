@@ -4,7 +4,7 @@ extends RefCounted
 ## Pure turn-based PVP rules for Los Cuatro Reinos. No AI and no scene-tree dependencies.
 
 enum Team { BLUE = 0, RED = 1 }
-enum UnitClass { WARRIOR = 0, ARCHER = 1, MAGE = 2 }
+enum UnitClass { WARRIOR = 0, ARCHER = 1, MAGE = 2, ROGUE = 3, LANCER = 4, HEALER = 5 }
 enum Terrain { GRASS = 0, STONE = 1, WATER = 2, ROCK = 3 }
 
 const GRID_SIZE := 8
@@ -36,10 +36,13 @@ const PVP_CLASS_ATTRIBUTES: Dictionary = {
 	UnitClass.WARRIOR: {"strength": 2, "dexterity": 1, "intelligence": 1, "luck": 1},
 	UnitClass.ARCHER: {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
 	UnitClass.MAGE: {"strength": 1, "dexterity": 1, "intelligence": 2, "luck": 1},
+	UnitClass.ROGUE: {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
+	UnitClass.LANCER: {"strength": 2, "dexterity": 1, "intelligence": 1, "luck": 1},
+	UnitClass.HEALER: {"strength": 0, "dexterity": 2, "intelligence": 2, "luck": 1},
 }
 
 const TEAM_NAMES: Array[String] = ["Azul", "Rojo"]
-const CLASS_NAMES: Array[String] = ["Guerrero", "Arquero", "Mago"]
+const CLASS_NAMES: Array[String] = ["Guerrero", "Arquero", "Mago", "Pícaro", "Lancer", "Healer"]
 const DIRECTIONS: Array[Vector2i] = [
 	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)
 ]

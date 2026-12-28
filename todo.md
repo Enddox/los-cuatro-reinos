@@ -35,6 +35,11 @@ El Game Master queda para el final; falta decidir:
   retrasar o adelantar turno, reacciones y bonos por equipo o arma. Las decisiones de
   tiradas activas, 1/20 natural, ataque con d20 y XP de enemigos quedan pendientes con el
   equipo (ver ADR-0015, GDD y QA).
+- **Evolución y clases de Rango 2 (aplazado)**: las seis clases base de Rango 1 ya están
+  implementadas (Guerrero, Mago, Pícaro, Arquero, Lancer y Healer); falta diseñar el sistema
+  de evolución, los requisitos y las clases especializadas de Rango 2.
+- IA enemiga usando habilidades de las clases nuevas (Pícaro, Lancer, Healer) y roster enemigo
+  con las seis clases.
 - Mapas procedurales más grandes o irregulares, niebla y objetivos (escoltar, sobrevivir).
 - Sonidos y animaciones propias para invocación y muerte.
 - Música y ambiente en la sala y durante el turno enemigo.

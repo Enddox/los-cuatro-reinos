@@ -1,6 +1,6 @@
 # Los Cuatro Reinos — Documento de Diseño (GDD)
 
-**Estado:** demo jugable v0.6.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-28
+**Estado:** demo jugable v0.7.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-28
 
 Este documento describe el diseño vigente de la demo. Las decisiones de diseño están en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/README.md). La guía para ejecutar, exportar y probar el proyecto está en el [README](../README.md).
 
@@ -10,7 +10,7 @@ Los Cuatro Reinos es un juego táctico medieval por turnos pensado para jugar en
 
 La partida se juega con turnos individuales ordenados por una tirada de d20 + Destreza al inicio del combate. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
 
-Sigue siendo una **demo** (v0.6.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
+Sigue siendo una **demo** (v0.7.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
 ## Ficha del proyecto
 
@@ -51,7 +51,7 @@ Menú principal
 - **Sesión:** un encuentro local (1v1 por defecto; opcionalmente con bots aliados y enemigos extra) o en línea. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
 - **Entre sesiones:** no hay guardado persistente todavía. El menú muestra la versión instalada y ofrece actualizar cuando hay una release nueva.
 
-## Estado de la demo (v0.6.0)
+## Estado de la demo (v0.7.0)
 
 | Funcionalidad | Estado | Notas |
 |---|---|---|
@@ -61,13 +61,15 @@ Menú principal
 | Movimiento con puntos gastables y Chebyshev | Implementado | Ocho direcciones, diagonal a coste 1; [`MOVE_DIRECTIONS`](../scripts/tactics_game.gd) |
 | Arquero con alcance 1–3 | Implementado | Sin punto ciego; también en `Disparo certero` |
 | Ataque manual a cualquier casilla | Implementado | Solo aventura; enemigo, aliado o vacío |
-| Habilidades de clase | Implementado | Segundo aliento, Disparo certero, Invocar Espíritu |
+| Clases base de Rango 1 | Implementado | Guerrero, Mago, Pícaro, Arquero, Lancer y Healer; cada una con habilidad propia |
+| Habilidades de clase | Implementado | Segundo aliento, Disparo certero, Invocar Espíritu, Ataque furtivo, Estocada y Plegaria |
+| Evolución y clases de Rango 2 | Aplazado | Fuera del alcance de esta etapa; ver [roadmap](../todo.md) |
 | Espíritu invocado | Implementado | Estadísticas propias; actúa en un turno separado |
 | IA con pathfinding BFS | Implementado | Enemigos y aliados IA rodean rocas y agua |
 | Campo procedural con semilla | Implementado | Cuadrícula 8×8 con conectividad BFS garantizada |
 | Sala en línea y anfitrión autoritativo | Implementado | Raza y clase por jugador; snapshot completo |
 | Pausa, reconexión y continuar sin jugador | Implementado | Reconexión dentro de la misma sesión del cliente |
-| Prueba local PVP clásica | Implementado | Turnos por equipo, contrato separado de la aventura |
+| Prueba local PVP clásica | Implementado | Turnos individuales intercalados por Destreza y acciones clásicas, separado de la aventura |
 | Actualización automática y versión visible | Implementado | Windows y Android; verificación SHA-256 |
 | Changelog y reinicio manual al actualizar | Implementado | El panel espera a `REINICIAR` (Windows) o `INSTALAR` (Android) con las novedades visibles |
 | Resaltado de la unidad activa | Implementado | Casilla dorada pulsante y marcador sobre la unidad activa (héroe, bot o enemigo) |
@@ -141,6 +143,9 @@ Cada clase tiene una habilidad que gasta la acción del turno. Se eligen desde `
 | Guerrero | Segundo aliento | Recupera 6 PV (hasta el máximo; no disponible a PV completo) | Propia unidad |
 | Arquero | Disparo certero | Ataque a alcance 3 con +2 de daño e ignora DEF: `max(1, ATQ + 2)` | Enemigo |
 | Mago | Invocar Espíritu | Invoca un Espíritu en una casilla adyacente libre; máximo 2 por dueño | Casilla (violeta) |
+| Pícaro | Ataque furtivo | Ataque a alcance 1 con +3 de daño e ignora DEF: `max(1, ATQ + 3)` | Enemigo |
+| Lancer | Estocada | Ataque a alcance 2 con +2 de daño: `max(1, ATQ + 2 − DEF)` | Enemigo |
+| Healer | Plegaria | Cura 5 PV a la Healer y a los aliados a 2 casillas o menos; no disponible si nadie en ese radio tiene PV perdidos | Propia unidad y aliados en radio 2 |
 
 Las casillas de invocación válidas son las 8 adyacentes transitables y libres dentro del tablero.
 
@@ -157,15 +162,20 @@ Cada raza reparte 5 puntos de atributos y cada clase otros 5. Cada héroe tiene 
 
 ### Clases, atributos y estadísticas
 
-| Clase | Fuerza | Destreza | Inteligencia | Suerte | PV base | ATQ base | DEF base | Alcance | Habilidad |
-|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| Guerrero | 2 | 1 | 1 | 1 | 24 | 9 | 3 | 1 | Segundo aliento |
-| Arquero | 1 | 2 | 1 | 1 | 18 | 8 | 1 | 1–3 | Disparo certero |
-| Mago | 1 | 1 | 2 | 1 | 14 | 7 | 0 | 1–2 | Invocar Espíritu |
+| Clase | Fuerza | Destreza | Inteligencia | Suerte | PV base | ATQ base | DEF base | Alcance | Atributo principal | Habilidad |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|
+| Guerrero | 2 | 1 | 1 | 1 | 24 | 9 | 3 | 1 | Fuerza | Segundo aliento |
+| Arquero | 1 | 2 | 1 | 1 | 18 | 8 | 1 | 1–3 | Destreza | Disparo certero |
+| Mago | 1 | 1 | 2 | 1 | 14 | 7 | 0 | 1–2 | Inteligencia | Invocar Espíritu |
+| Pícaro | 1 | 2 | 1 | 1 | 16 | 8 | 1 | 1 | Destreza | Ataque furtivo |
+| Lancer | 2 | 1 | 1 | 1 | 22 | 9 | 2 | 1–2 | Fuerza | Estocada |
+| Healer | 0 | 2 | 2 | 1 | 16 | 6 | 1 | 1–2 | Inteligencia | Plegaria |
+
+Las seis son las clases base de **Rango 1**. La evolución y las clases de Rango 2 quedan fuera de esta etapa. La Prueba local PVP conserva sus unidades fijas de Guerrero y Arquero; los enemigos generados siguen usando Guerrero y Arquero hasta que la IA use habilidades.
 
 Fórmulas y límites:
 
-- A nivel 1: `PV = PV base + Fuerza × 2`; `ATQ = ATQ base + atributo principal` (Guerrero Fuerza, Arquero Destreza, Mago Inteligencia); `DEF = máx(1, DEF base + Destreza)`; `MOV = 4 + 1 si Destreza ≥ 4`.
+- A nivel 1: `PV = PV base + Fuerza × 2`; `ATQ = ATQ base + atributo principal` (Guerrero y Lancer Fuerza, Arquero y Pícaro Destreza, Mago y Healer Inteligencia); `DEF = máx(1, DEF base + Destreza)`; `MOV = 4 + 1 si Destreza ≥ 4`.
 - Al subir de nivel: `stat(nivel) = stat(1) × (1 + 0,04 + atributo × 0,01)^(nivel − 1)`. PV escala con Fuerza, ATQ con el atributo principal y DEF con Destreza; MOV no crece con la fórmula. Se guardan decimales internamente y se redondea al mostrar.
 - XP para subir de nivel: `round(100 × 1,5^(nivel − 1))`. Los niveles no tienen tope.
 - El daño de un ataque básico sigue siendo determinista: `max(1, ATQ − DEF)`. Si los ataques tirarán d20 contra DEF es una decisión pendiente con el equipo.
@@ -297,7 +307,7 @@ Las pruebas automatizadas vigentes y la checklist de prueba manual están en [QA
 Pendientes acordados en [`todo.md`](../todo.md):
 
 - **Aplazado:** Game Master estilo D&D (control de enemigos y NPCs, narración, tiradas, encuentros ajustables) y reclutamiento fuera de batalla (el Mercenario queda reservado).
-- **Pendiente:** guardado y reconexión tras reiniciar la app, firma de código en Windows y Play Store, invitación sin abrir puertos, nombres personalizados, más habilidades y clases, IA con magos y habilidades, momentos de tiradas activas y pasivas con el equipo, mapas más grandes y objetivos alternativos.
+- **Pendiente:** guardado y reconexión tras reiniciar la app, firma de código en Windows y Play Store, invitación sin abrir puertos, nombres personalizados, más habilidades y clases, IA con magos y habilidades, momentos de tiradas activas y pasivas con el equipo, evolución y clases de Rango 2, mapas más grandes y objetivos alternativos.
 
 ## Decisiones registradas
 
@@ -317,6 +327,7 @@ Pendientes acordados en [`todo.md`](../todo.md):
 | [ADR-0012](adr/0012-resaltado-de-unidad-activa-en-tablero.md) | Casilla dorada pulsante y marcador sobre la unidad activa en el tablero |
 | [ADR-0014](adr/0014-menu-principal-independiente.md) | Menú principal y sala como pantallas propias con fondo gótico; tablero y HUD solo en partida |
 | [ADR-0015](adr/0015-dado-d20-atributos-y-orden-de-turno.md) | Atributos y stats derivadas, orden por `d20 + Destreza` con empates y dado visual; decisiones pendientes del equipo |
+| [ADR-0016](adr/0016-clases-base-rango-1.md) | Seis clases base de Rango 1 con atributos, stats y habilidades propias; Rango 2 aplazado |
 
 ## Documentos relacionados
 
@@ -335,3 +346,4 @@ Pendientes acordados en [`todo.md`](../todo.md):
 - **2026-12-25:** v0.5.2: resaltado de la unidad activa en el tablero para cualquier bando.
 - **2026-12-25:** v0.5.3: menú principal y sala independientes del gameplay, con fondo gótico propio y sin tablero ni HUD.
 - **2026-12-28:** v0.6.0: se elimina `INIC`; atributos, stats derivadas con nivel, orden por `d20 + Destreza` con empates y dado visual. Las decisiones de tiradas con el equipo quedan documentadas como pendientes.
+- **2026-12-28:** v0.7.0: seis clases base de Rango 1 (Guerrero, Mago, Pícaro, Arquero, Lancer y Healer) con Plegaria, Ataque furtivo y Estocada.
