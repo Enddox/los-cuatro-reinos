@@ -20,7 +20,16 @@ var col: int = 0
 var done: bool = false
 var move_left: int = 4
 var attacked: bool = false
-var initiative: int = 10
+var strength: int = 0
+var dexterity: int = 0
+var intelligence: int = 0
+var luck: int = 0
+var level: int = 1
+var xp: int = 0
+var order_die: int = 0
+var order_modifier: int = 0
+var order_total: int = 0
+var order_tie_rerolls: int = 0
 var owner_id: int = 0
 var race: int = -1
 var kind: int = Kind.TROOP
@@ -47,3 +56,34 @@ func is_alive() -> bool:
 
 func square_index() -> int:
 	return row * 8 + col
+
+
+func get_attribute(attribute: String) -> int:
+	match attribute:
+		"strength":
+			return strength
+		"dexterity":
+			return dexterity
+		"intelligence":
+			return intelligence
+		"luck":
+			return luck
+	return 0
+
+
+func set_attribute(attribute: String, value: int) -> void:
+	match attribute:
+		"strength":
+			strength = maxi(0, value)
+		"dexterity":
+			dexterity = maxi(0, value)
+		"intelligence":
+			intelligence = maxi(0, value)
+		"luck":
+			luck = maxi(0, value)
+
+
+func attributes_summary(separator: String = " · ") -> String:
+	return "FUE %d%sDES %d%sINT %d%sSUE %d" % [
+		strength, separator, dexterity, separator, intelligence, separator, luck
+	]

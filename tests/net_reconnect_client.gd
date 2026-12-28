@@ -106,7 +106,7 @@ func _run() -> void:
 		return adv != null and adv.winner == -1 and adv.active_unit_id == hero_id \
 			and not main._adventure_busy and not main._adventure_enemy_running
 	var my_turn := await _wait_until(my_turn_cond, 25.0)
-	_check(my_turn, "reconnect client reaches its own initiative turn before disconnecting")
+	_check(my_turn, "reconnect client reaches its own Destreza turn before disconnecting")
 	if not my_turn:
 		_finish()
 		return

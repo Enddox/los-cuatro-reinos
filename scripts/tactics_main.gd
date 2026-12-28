@@ -186,6 +186,10 @@ var _hint_secondary: Label
 var _hint_tertiary: Label
 var _turn_banner: Label
 var _banner_tween: Tween = null
+var _dice_overlay: DiceRollOverlay
+var _dice_rolling: bool = false
+var _dice_done_callback: Callable = Callable()
+var _dice_auto_complete_override: bool = false
 var _auto_end_timer: Timer
 var _auto_end_pending: bool = false
 var _audio_muted: bool = false
@@ -241,6 +245,7 @@ func _ready() -> void:
 	_build_settings_overlay()
 	_build_disconnect_overlay()
 	_build_update_overlay()
+	_build_dice_overlay()
 	_setup_settings_save_timer()
 	_setup_auto_end_timer()
 	_setup_adventure_timer()
@@ -1113,8 +1118,9 @@ func _build_menu_overlay() -> void:
 			"•  Local 1 jugador: 1v1 por defecto; en la sala puedes añadir bots aliados y hasta 6 enemigos.\n" +
 			"•  En línea o 2 jugadores locales: 2v2; si el anfitrión inicia solo se añade un compañero IA.\n" +
 			"•  El Mago puede invocar Espíritus aliados. Los enemigos y aliados IA usan IA simple.\n" +
-			"•  Prueba local PVP: Azul y Rojo se alternan en el mismo equipo con 3 unidades cada uno.",
-			14,
+			"•  Turnos por Destreza (d20): cada unidad tira al inicio y los empates repiten solo entre empatados.\n" +
+			"•  Prueba local PVP: Azul y Rojo con 3 unidades cada uno y turnos individuales intercalados.",
+			13,
 			GameStyle.TEXT_MUTED
 	)
 	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1657,6 +1663,45 @@ func _apply_android_downloaded_update(info: Dictionary, download_path: String) -
 		_update_progress_bar.visible = false
 		_update_restart_button.disabled = false
 		_finish_update_flow("No se pudo abrir el instalador de Android.\n%s" % String(opened.get("error", "Error desconocido.")))
+
+
+func _build_dice_overlay() -> void:
+	_dice_overlay = DiceRollOverlay.new()
+	_dice_overlay.name = "DiceRollOverlay"
+	add_child(_dice_overlay)
+	_dice_overlay.finished.connect(_on_dice_overlay_finished)
+
+
+func _present_rolls(roll_log: Array, order: Array, units: Array, title: String, callback: Callable) -> void:
+	if _dice_overlay == null:
+		callback.call()
+		return
+	_dice_done_callback = callback
+	_dice_rolling = true
+	_sync_board()
+	_update_ui()
+	var auto_complete := _dice_auto_complete_override or DisplayServer.get_name() == "headless"
+	_dice_overlay.present(roll_log, order, units, {
+		"title": title,
+		"reduce_motion": bool(_settings.get("accessibility", {}).get("reduce_flash", false)),
+		"auto_complete": auto_complete,
+	})
+
+
+func _on_dice_overlay_finished() -> void:
+	_dice_rolling = false
+	_update_ui()
+	var callback := _dice_done_callback
+	_dice_done_callback = Callable()
+	if callback.is_valid():
+		callback.call()
+
+
+func _hide_dice_overlay() -> void:
+	_dice_done_callback = Callable()
+	_dice_rolling = false
+	if _dice_overlay != null:
+		_dice_overlay.skip()
 
 
 func _build_settings_overlay() -> void:
@@ -2322,12 +2367,14 @@ func _on_lobby_start_pressed() -> void:
 
 
 func _initial_adventure_log(adv: AdventureGame) -> Array[String]:
-	var lines: Array[String] = ["Ronda %d · Por iniciativa" % adv.round_number(), "Campo procedural · semilla %d" % adv.map_seed]
+	var lines: Array[String] = ["Ronda %d · Por Destreza" % adv.round_number(), "Campo procedural · semilla %d" % adv.map_seed]
 	var order_text: Array[String] = []
 	for unit_id in adv.turn_order:
 		var unit := adv.unit_by_id(unit_id)
 		if unit != null and unit.is_alive():
-			order_text.append("%s (INIC %d)" % [_adventure_unit_title(unit), unit.initiative])
+			order_text.append("%s (d20 %d + DES %d = %d)" % [
+				_adventure_unit_title(unit), unit.order_die, unit.order_modifier, unit.order_total
+			])
 	if not order_text.is_empty():
 		lines.append("Orden: %s." % ", ".join(order_text))
 	var ai_allies: Array[String] = []
@@ -2408,8 +2455,13 @@ func _start_local_adventure(heroes: Array[Dictionary], adv_seed: int, p_enemy_co
 	_play_sfx(_turn_player, 0.0)
 	_sync_board()
 	_update_ui()
-	_show_turn_banner_for_active()
-	_begin_adventure_turn_flow({"kind": "start"})
+	var start_generation := _adventure_generation
+	_present_rolls(adv.turn_roll_log, adv.turn_order, adv.units, "TIRADA DE DESTREZA", func() -> void:
+		if start_generation != _adventure_generation or screen != Screen.GAME or game != adv:
+			return
+		_show_turn_banner_for_active()
+		_begin_adventure_turn_flow({"kind": "start"})
+	)
 
 
 func _on_online_match_started(snapshot: Dictionary) -> void:
@@ -2430,9 +2482,14 @@ func _on_online_match_started(snapshot: Dictionary) -> void:
 	_play_sfx(_turn_player, 0.0)
 	_sync_board()
 	_update_ui()
-	_show_turn_banner_for_active()
-	if _online.is_host:
-		_begin_adventure_turn_flow({"kind": "start"})
+	var start_generation := _adventure_generation
+	_present_rolls(adv.turn_roll_log, adv.turn_order, adv.units, "TIRADA DE DESTREZA", func() -> void:
+		if start_generation != _adventure_generation or screen != Screen.GAME or game != adv:
+			return
+		_show_turn_banner_for_active()
+		if _online.is_host:
+			_begin_adventure_turn_flow({"kind": "start"})
+	)
 
 
 func _on_online_lobby_updated(_payload: Dictionary) -> void:
@@ -2781,11 +2838,16 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 						"tile":
 							var spirit := ability_result.get("spirit") as TacticsUnit
 							if spirit != null:
+								var spirit_roll: Dictionary = ability_result.get("roll", {})
 								event = {
 									"kind": "ability", "ability": ability_id, "unit_id": user.id,
 									"spirit_id": spirit.id, "square": spirit.square_index(),
+									"roll": spirit_roll,
 								}
 								_append_log("%s invoca a %s" % [_adventure_unit_title(user), spirit.label])
+								_append_log("Tirada de Destreza de %s: d20 %d + DES %d = %d" % [
+									spirit.label, int(spirit.order_die), int(spirit.order_modifier), int(spirit.order_total)
+								])
 		"wait":
 			var waiter := adv.unit_by_id(int(action.get("unit_id", -1)))
 			if _adventure_unit_owned_by(waiter, peer_id) and adv.is_active_unit(waiter) and not waiter.done:
@@ -2826,7 +2888,7 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 		var transition := adv.advance_turn()
 		turn_changed = true
 		if bool(transition.get("new_round", false)):
-			_append_log("Ronda %d · Por iniciativa" % adv.round_number())
+			_append_log("Ronda %d · Por Destreza" % adv.round_number())
 			_play_sfx(_turn_player)
 		if adv.active_unit_id != previous_active_id:
 			_show_turn_banner_for_active()
@@ -2933,6 +2995,7 @@ func _cancel_adventure_flow() -> void:
 	_adventure_enemy_running = false
 	_adventure_ally_running = false
 	_adventure_pending_phase = "human"
+	_hide_dice_overlay()
 	if _adventure_timer != null:
 		_adventure_timer.stop()
 
@@ -3045,7 +3108,7 @@ func _run_adventure_ai_turn() -> void:
 	if adv.winner == -1:
 		var transition := adv.advance_turn()
 		if bool(transition.get("new_round", false)):
-			_append_log("Ronda %d · Por iniciativa" % adv.round_number())
+			_append_log("Ronda %d · Por Destreza" % adv.round_number())
 			_play_sfx(_turn_player)
 		if adv.active_unit_id >= 0 and adv.active_unit_id != active.id:
 			_show_turn_banner_for_active()
@@ -3139,15 +3202,37 @@ func _start_game() -> void:
 	board_view.clear_effects()
 	_clear_turn_banner()
 	log_lines.clear()
-	_append_log("Turno 1 · Azul")
+	_append_log("Ronda 1 · Por Destreza")
+	for line in _pvp_order_log_lines(game):
+		_append_log(line)
 	_duck_music(false)
 	_play_music()
 	_play_sfx(_turn_player, 0.0)
 	_update_hint_labels()
 	_sync_board()
 	_update_ui()
-	_show_turn_banner(game.active_team)
-	_check_auto_end_turn()
+	var started_game := game
+	var start_generation := _adventure_generation
+	_present_rolls(game.turn_roll_log, game.turn_order, game.units, "TIRADA DE DESTREZA", func() -> void:
+		if start_generation != _adventure_generation or screen != Screen.GAME or mode != GameMode.LOCAL_PVP or game != started_game:
+			return
+		_show_turn_banner(game.active_team)
+		_check_auto_end_turn()
+	)
+
+
+func _pvp_order_log_lines(pvp: TacticsGame) -> Array[String]:
+	var lines: Array[String] = []
+	var order_text: Array[String] = []
+	for unit_id in pvp.turn_order:
+		var unit := pvp.unit_by_id(unit_id)
+		if unit != null and unit.is_alive():
+			order_text.append("%s (d20 %d + DES %d = %d)" % [
+				_piece_label(unit), unit.order_die, unit.order_modifier, unit.order_total
+			])
+	if not order_text.is_empty():
+		lines.append("Orden: %s." % ", ".join(order_text))
+	return lines
 
 
 func _clear_selection() -> void:
@@ -3168,12 +3253,16 @@ func _sync_board() -> void:
 	board_view.game = game
 	board_view.flipped = _flipped
 	var active_square := -1
-	if mode != GameMode.LOCAL_PVP and screen == Screen.GAME and game != null:
-		var adventure := game as AdventureGame
-		if adventure != null and adventure.winner == -1:
-			var active := adventure.active_unit()
-			if active != null and active.is_alive():
-				active_square = active.square_index()
+	if screen == Screen.GAME and game != null:
+		var active: TacticsUnit = null
+		if mode == GameMode.LOCAL_PVP:
+			active = game.active_unit()
+		else:
+			var adventure := game as AdventureGame
+			if adventure != null and adventure.winner == -1:
+				active = adventure.active_unit()
+		if active != null and active.is_alive():
+			active_square = active.square_index()
 	board_view.active_square = active_square
 	board_view.selected_square = selected_unit.square_index() if selected_unit != null and selected_unit.is_alive() else -1
 	board_view.reachable_tiles = reachable_tiles
@@ -3215,6 +3304,7 @@ func _apply_screen_visibility() -> void:
 		if not in_game:
 			_turn_banner.modulate.a = 0.0
 	if not in_game:
+		_hide_dice_overlay()
 		if _action_menu != null:
 			_action_menu.visible = false
 		if _ability_menu != null:
@@ -3289,11 +3379,14 @@ func _update_ui() -> void:
 	elif phase == Phase.TARGETING:
 		status = "Ataca o espera"
 		status_color = GameStyle.ACCENT
-	elif not game.team_has_actions(game.active_team):
+	elif game.active_unit() == null:
+		status = "Sin unidades"
+		status_color = GameStyle.ACCENT
+	elif not game.unit_has_action(game.active_unit()):
 		status = "Pulsa Fin del turno"
 		status_color = GameStyle.ACCENT
 	else:
-		status = "Turno de %s" % TEAM_LABELS[game.active_team]
+		status = "Turno de %s" % _piece_label(game.active_unit())
 		status_color = TEAM_COLORS[game.active_team]
 	_status_label.text = status
 	_status_label.add_theme_color_override("font_color", status_color)
@@ -3303,7 +3396,9 @@ func _update_ui() -> void:
 	elif screen == Screen.LOBBY:
 		_mode_label.text = "SALA DE HÉROES"
 	elif mode == GameMode.LOCAL_PVP:
-		_mode_label.text = "PVP LOCAL · TURNO %d · %s" % [game.turn_number, REALM_NAMES[game.active_team].to_upper()]
+		var pvp_active := game.active_unit()
+		var pvp_name := _piece_label(pvp_active).to_upper() if pvp_active != null else REALM_NAMES[game.active_team].to_upper()
+		_mode_label.text = "PVP LOCAL · RONDA %d · %s" % [game.turn_number, pvp_name]
 	else:
 		var adv := game as AdventureGame
 		var round_no := adv.round_number() if adv != null else 1
@@ -3322,7 +3417,7 @@ func _update_ui() -> void:
 		else:
 			_tag_label.text = "AVENTURA"
 
-	var active := screen == Screen.GAME and not _auto_end_pending
+	var active := screen == Screen.GAME and not _auto_end_pending and not _dice_rolling
 	if mode != GameMode.LOCAL_PVP and (_adventure_busy or _adventure_paused):
 		active = false
 	var can_end := active and game.winner == -1
@@ -3333,7 +3428,7 @@ func _update_ui() -> void:
 		_end_turn_button.tooltip_text = "Terminar el turno de la unidad activa (%s)" % _key_label(_settings_key(&"end_turn"))
 	else:
 		_end_turn_button.text = "FIN TURNO"
-		_end_turn_button.tooltip_text = "Terminar el turno del equipo actual (%s)" % _key_label(_settings_key(&"end_turn"))
+		_end_turn_button.tooltip_text = "Terminar el turno de la unidad activa (%s)" % _key_label(_settings_key(&"end_turn"))
 	_end_turn_button.disabled = not can_end
 	_flip_button.disabled = not active
 	_restart_button.disabled = not active or (mode == GameMode.ONLINE_ADVENTURE and not _online.is_host)
@@ -3387,7 +3482,11 @@ func _update_adventure_info_panel() -> void:
 		_info_title.add_theme_color_override("font_color", TEAM_COLORS[selected_unit.team])
 		var lines: Array[String] = [
 			"PV %d/%d · ATQ %d · DEF %d" % [selected_unit.hp, selected_unit.max_hp, selected_unit.atk, selected_unit.def],
-			"INIC %d · MOV %d/%d · ALC %d" % [selected_unit.initiative, selected_unit.move_left, selected_unit.move_range, selected_unit.max_range],
+			"NIVEL %d · FUE %d · DES %d · INT %d · SUE %d" % [
+				selected_unit.level, selected_unit.strength, selected_unit.dexterity,
+				selected_unit.intelligence, selected_unit.luck
+			],
+			"MOV %d/%d · ALC %d" % [selected_unit.move_left, selected_unit.move_range, selected_unit.max_range],
 		]
 		var adv_info := game as AdventureGame
 		if selected_unit.attacked:
@@ -3436,8 +3535,11 @@ func _update_adventure_info_panel() -> void:
 	var active_text := _adventure_unit_title(active_unit) if active_unit != null else "ninguna"
 	if own_hero != null:
 		body_lines.append(_adventure_unit_title(own_hero))
-		body_lines.append("PV %d/%d · ATQ %d · DEF %d · INIC %d" % [
-			own_hero.hp, own_hero.max_hp, own_hero.atk, own_hero.def, own_hero.initiative
+		body_lines.append("PV %d/%d · ATQ %d · DEF %d" % [
+			own_hero.hp, own_hero.max_hp, own_hero.atk, own_hero.def
+		])
+		body_lines.append("Nivel %d · FUE %d · DES %d · INT %d · SUE %d" % [
+			own_hero.level, own_hero.strength, own_hero.dexterity, own_hero.intelligence, own_hero.luck
 		])
 		body_lines.append("Unidad activa: %s" % active_text)
 		body_lines.append("Tus unidades: %s" % _adventure_owned_summary(adv))
@@ -3572,7 +3674,7 @@ func _adventure_unit_controlled_locally(unit: TacticsUnit) -> bool:
 	if unit == null or not unit.is_alive():
 		return false
 	if mode == GameMode.LOCAL_PVP:
-		return unit.team == game.active_team
+		return game.is_active_unit(unit)
 	var adv := game as AdventureGame
 	if adv == null or adv.is_ai_controlled(unit):
 		return false
@@ -3580,10 +3682,10 @@ func _adventure_unit_controlled_locally(unit: TacticsUnit) -> bool:
 
 
 func _can_command(unit: TacticsUnit) -> bool:
-	if unit == null or not unit.is_alive() or unit.done:
+	if unit == null or not unit.is_alive() or unit.done or _dice_rolling:
 		return false
 	if mode == GameMode.LOCAL_PVP:
-		return unit.team == game.active_team
+		return game.is_active_unit(unit)
 	if _adventure_busy or _adventure_enemy_running:
 		return false
 	var adv := game as AdventureGame
@@ -3611,7 +3713,7 @@ func _is_attack_target(unit: TacticsUnit) -> bool:
 
 
 func _on_board_square_clicked(square: int) -> void:
-	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or _auto_end_pending:
+	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or _auto_end_pending or _dice_rolling:
 		return
 	if _adventure_paused:
 		return
@@ -3624,7 +3726,7 @@ func _on_board_square_clicked(square: int) -> void:
 
 	var clicked := game.unit_at_square(square)
 	if phase == Phase.NONE:
-		if clicked != null and clicked.team == game.active_team and not clicked.done:
+		if clicked != null and game.is_active_unit(clicked) and not clicked.done:
 			_select_unit(clicked)
 		return
 	if selected_unit == null:
@@ -3634,10 +3736,10 @@ func _on_board_square_clicked(square: int) -> void:
 		return
 
 	if phase == Phase.MOVING:
-		if clicked != null and clicked.team != game.active_team and _is_attack_target(clicked):
+		if clicked != null and clicked.team != selected_unit.team and _is_attack_target(clicked):
 			_perform_attack(selected_unit, clicked)
 			return
-		if clicked != null and clicked.team == game.active_team and not clicked.done and clicked != selected_unit:
+		if clicked != null and game.is_active_unit(clicked) and clicked != selected_unit:
 			_select_unit(clicked)
 			return
 		if reachable_tiles.has(square):
@@ -3727,16 +3829,27 @@ func _cancel_auto_end() -> void:
 
 
 func _check_auto_end_turn() -> void:
-	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible:
+	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or _dice_rolling:
+		return
+	if mode != GameMode.LOCAL_PVP:
 		return
 	if game.winner != -1 or _auto_end_pending:
 		return
-	if game.team_has_actions(game.active_team):
+	var current := game.active_unit()
+	if current == null:
 		return
-	# The other team's done flags are stale from its previous turn; ignore them to see
-	# whether it will have anything to do after the switch.
-	# If neither side can act, automatic switching would bounce forever; keep the manual button.
-	if not game.team_has_actions(TacticsGame.other_team(game.active_team), true):
+	if not current.done and game.unit_has_action(current):
+		return
+	# If nobody else could act even after the next round reset, keep the manual button
+	# instead of auto-switching in an endless loop.
+	var any_other_could_act := false
+	for unit in game.living_units():
+		if unit.id == current.id:
+			continue
+		if game.unit_has_action(unit, true):
+			any_other_could_act = true
+			break
+	if not any_other_could_act:
 		return
 	_auto_end_pending = true
 	_clear_selection()
@@ -3755,7 +3868,7 @@ func _complete_auto_end_turn() -> void:
 
 
 func _on_end_turn_pressed() -> void:
-	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or game.winner != -1 or _auto_end_pending or _adventure_paused:
+	if screen != Screen.GAME or _pause_layer.visible or _result_layer.visible or game.winner != -1 or _auto_end_pending or _adventure_paused or _dice_rolling:
 		return
 	if mode != GameMode.LOCAL_PVP:
 		var adv := game as AdventureGame
@@ -3769,11 +3882,16 @@ func _on_end_turn_pressed() -> void:
 
 
 func _perform_end_turn() -> void:
+	var previous_round := game.turn_number
 	if not game.end_turn():
 		_sync_board()
 		_update_ui()
 		return
-	_append_log("Turno %d · %s" % [game.turn_number, TEAM_LABELS[game.active_team]])
+	if game.turn_number != previous_round:
+		_append_log("Ronda %d · Por Destreza" % game.turn_number)
+	var next_active := game.active_unit()
+	if next_active != null:
+		_append_log("Turno %d · %s" % [game.turn_number, _piece_label(next_active)])
 	_play_sfx(_turn_player)
 	_sync_board()
 	_update_ui()
@@ -3920,7 +4038,7 @@ func _on_disconnect_continue_pressed() -> void:
 		var verb := "abandona" if names.size() <= 1 else "abandonan"
 		_append_log("%s %s el combate; sus unidades se retiran." % [", ".join(names), verb])
 	if bool(removal.get("new_round", false)):
-		_append_log("Ronda %d · Por iniciativa" % adv.round_number())
+		_append_log("Ronda %d · Por Destreza" % adv.round_number())
 		_play_sfx(_turn_player)
 	_clear_selection()
 	_sync_board()

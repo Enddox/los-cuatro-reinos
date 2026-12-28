@@ -83,6 +83,14 @@ func _run() -> void:
 	_check(main._lobby_players_box.get_child_count() == 2, "lobby lists both players")
 	await create_timer(0.35).timeout
 
+	TacticsGame.test_roll_provider = func(unit: TacticsUnit, _is_reroll: bool) -> int:
+		var target := 5
+		if unit.team == TacticsGame.Team.BLUE:
+			if unit.owner_id == client_id:
+				target = 18 if unit.kind == TacticsUnit.Kind.SUMMON else 20
+			else:
+				target = 12
+		return clampi(target - unit.dexterity, 1, 20)
 	main._lobby_start_button.pressed.emit()
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.ONLINE_ADVENTURE, "host starts the online adventure")
@@ -104,8 +112,8 @@ func _run() -> void:
 	if host_hero == null or client_hero == null:
 		await _finish(main)
 		return
-	_check(main.log_lines.has("Ronda 1 · Por iniciativa"), "host starts on round 1 using initiative order")
-	_check(adv.turn_order.size() == adv.living_units().size(), "host initiative order includes every living unit")
+	_check(main.log_lines.has("Ronda 1 · Por Destreza"), "host starts on round 1 using Destreza order")
+	_check(adv.turn_order.size() == adv.living_units().size(), "host turn order includes every living unit")
 	var order_sorted := true
 	for index in adv.turn_order.size():
 		var unit := adv.unit_by_id(adv.turn_order[index])
@@ -113,10 +121,10 @@ func _run() -> void:
 			order_sorted = false
 		elif index > 0:
 			var prev := adv.unit_by_id(adv.turn_order[index - 1])
-			if prev != null and prev.initiative < unit.initiative:
+			if prev != null and prev.order_total < unit.order_total:
 				order_sorted = false
-	_check(order_sorted, "host turn order is sorted by initiative")
-	_check(client_hero.initiative == 14 and host_hero.initiative == 10, "host and client heroes carry race/class initiative")
+	_check(order_sorted, "host turn order is sorted by d20 + Destreza")
+	_check(client_hero.dexterity == 3 and host_hero.dexterity == 2 and client_hero.order_die >= 1 and host_hero.order_die >= 1, "host and client heroes carry race/class attributes and d20 rolls")
 	main._on_board_square_clicked(client_hero.square_index())
 	_check(main.selected_unit == null, "host cannot command the client's hero")
 
@@ -146,8 +154,8 @@ func _run() -> void:
 		return current != null and current.winner == -1 and current.active_unit_id == host_hero_id \
 			and not main._adventure_busy and not main._adventure_enemy_running
 	var host_turn := await _wait_until(host_turn_cond, 20.0)
-	_check(host_turn, "initiative order reaches the host hero's own turn")
-	_check(host_hero.done == false and main.log_lines.has("Ronda 1 · Por iniciativa"), "host hero starts ready while previous units stay finished")
+	_check(host_turn, "turn order reaches the host hero's own turn")
+	_check(host_hero.done == false and main.log_lines.has("Ronda 1 · Por Destreza"), "host hero starts ready while previous units stay finished")
 	if host_turn:
 		main._on_board_square_clicked(host_hero.square_index())
 		var host_selected := main.selected_unit != null and main.selected_unit.id == host_hero_id and main.phase == TacticsMain.Phase.MOVING
@@ -183,7 +191,7 @@ func _run() -> void:
 			and not main._adventure_busy and current.active_unit() != null and current.active_unit().owner_id > 0
 	var host_round_two_ready := await _wait_until(host_round_cond, 25.0)
 	_check(host_round_two_ready, "host resolves remaining AI turns and reaches round 2")
-	_check(main.log_lines.has("Ronda 2 · Por iniciativa"), "host log announces round 2 initiative")
+	_check(main.log_lines.has("Ronda 2 · Por Destreza"), "host log announces round 2 Destreza order")
 	_check(main._mode_label.text.contains("RONDA 2") and main._turn_banner.text.contains("TURNO DE"), "host HUD and banner show the active unit of round 2")
 	var refreshed_host := (main.game as AdventureGame).unit_by_id(host_hero_id)
 	_check(refreshed_host != null and not refreshed_host.done and not refreshed_host.attacked and refreshed_host.move_left == refreshed_host.move_range, "host hero is refreshed at the start of round 2")
@@ -202,6 +210,7 @@ func _run() -> void:
 		print(text.strip_edges())
 		client_ok = text.contains("CLIENT OK") and text.contains("failures=0")
 	_check(client_ok, "client process reports all its checks passing")
+	TacticsGame.test_roll_provider = Callable()
 	await _finish(main)
 
 

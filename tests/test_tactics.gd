@@ -14,6 +14,11 @@ func _init() -> void:
 	_run_tests()
 
 
+func _default_roll_provider(unit: TacticsUnit, _is_reroll: bool) -> int:
+	# Deterministic unique totals: id 1 -> 20, id 2 -> 19, ... regardless of Dex.
+	return clampi(21 - unit.id - unit.dexterity, 1, 20)
+
+
 func _check(condition: bool, message: String) -> void:
 	_checks += 1
 	if not condition:
@@ -22,6 +27,7 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run_tests() -> void:
+	TacticsGame.test_roll_provider = _default_roll_provider
 	_check(ProjectSettings.get_setting("application/config/name") == "Los Cuatro Reinos", "project is named Los Cuatro Reinos")
 	_check(not FileAccess.file_exists("res://scripts/chess_ai.gd"), "old chess AI file is removed")
 	_check(not FileAccess.file_exists("res://scripts/tactics_ai.gd"), "no tactics AI script exists")
@@ -37,7 +43,7 @@ func _run_tests() -> void:
 	_test_adventure_rules()
 	_test_manual_targeting_rules()
 	_test_movement_points_rules()
-	_test_initiative_turns()
+	_test_dexterity_order()
 	_test_disconnect_rules()
 	_test_enemy_ai()
 	_test_settings_store()
@@ -280,26 +286,37 @@ func _test_attacks_and_win() -> void:
 
 func _test_turns() -> void:
 	var game := TacticsGame.new()
+	var first := game.active_unit()
+	_check(first != null and first.id == game.turn_order[0], "first rolled unit starts active")
+	_check(game.turn_order.size() == 6, "all six PvP units roll Destreza at start")
 	var blue_warrior := _find_unit(game, TM.BLUE, CS.WARRIOR, 0)
-	game.finish_unit(blue_warrior)
-	_check(blue_warrior.done, "finish_unit marks unit done")
-	_check(not game.all_team_done(TM.BLUE), "team is not fully done with one unit still ready")
-	game.finish_unit(_find_unit(game, TM.BLUE, CS.WARRIOR, 1))
-	game.finish_unit(_find_unit(game, TM.BLUE, CS.ARCHER))
-	_check(game.all_team_done(TM.BLUE), "all_team_done is true when every living unit acted")
+	_check(first == blue_warrior and game.active_team == TM.BLUE and game.turn_number == 1, "blue Warrior with highest deterministic roll starts")
+	_check(game.end_turn(), "end_turn advances to the next unit in order")
+	var second := game.active_unit()
+	_check(second != null and second.id == 2 and second.team == TM.BLUE and game.turn_number == 1, "next individual unit acts in the same round")
+	_check(blue_warrior.done, "finished blue veteran stays done while another unit acts")
+	var guard := 0
+	while game.active_unit() != null and game.active_unit().team == TM.BLUE and guard < 3:
+		guard += 1
+		game.end_turn()
+	var red_units_acted := 0
+	while game.active_unit() != null and game.active_unit().team == TM.RED and red_units_acted < 4:
+		red_units_acted += 1
+		game.end_turn()
+	_check(red_units_acted == 3, "red units act on their own individual turns")
+	_check(game.turn_number == 2 and game.active_unit() != null and game.active_unit().id == game.turn_order[0], "round wraps to the first rolled unit")
+	_check(not blue_warrior.done, "units reset when the new round starts")
+	var all_blue_done := true
+	for unit in game.living_units(TM.BLUE):
+		game.finish_unit(unit)
+		if not unit.done:
+			all_blue_done = false
+	_check(all_blue_done and game.all_team_done(TM.BLUE), "all_team_done is true when every living unit acted")
 	_check(not game.all_team_done(TM.RED), "other team is not marked done")
-
-	_check(game.end_turn(), "end_turn switches to red")
-	_check(game.active_team == TM.RED and game.turn_number == 2, "red starts turn 2")
-	_check(not _find_unit(game, TM.RED, CS.WARRIOR, 0).done, "red units are ready on their turn")
-	_check(blue_warrior.done, "blue veteran stays done during red turn")
-	_check(game.end_turn(), "end_turn returns to blue")
-	_check(game.active_team == TM.BLUE and game.turn_number == 3, "blue starts turn 3")
-	_check(not blue_warrior.done, "blue units are reset at the start of their turn")
-
 	game.winner = TM.BLUE
+	var frozen_unit := game.active_unit()
 	_check(not game.end_turn(), "end_turn does nothing after a winner exists")
-	_check(game.active_team == TM.BLUE and game.turn_number == 3, "state stays frozen after victory")
+	_check(game.turn_number == 2 and game.active_unit() == frozen_unit, "state stays frozen after victory")
 
 
 func _test_auto_end_rules() -> void:
@@ -363,34 +380,112 @@ func _test_adventure_data() -> void:
 		"adventure classes include Warrior, Archer and Mage"
 	)
 	_check(TacticsGame.class_name_for(TacticsGame.UnitClass.MAGE) == "Mago", "Mage class has a Spanish name")
+	# Race + class distribute 5 + 5 attribute points = 10 fixed points.
+	var point_totals_ok := true
+	for race_index in AdventureData.RACES.size():
+		var race_total := 0
+		var race_attrs := AdventureData.race_attributes(race_index)
+		for attribute in DiceRoll.ATTRIBUTES:
+			race_total += int(race_attrs[attribute])
+		if race_total != 5:
+			point_totals_ok = false
+	for class_value in AdventureData.CLASS_ORDER:
+		var class_total := 0
+		var class_attrs := AdventureData.class_attributes(class_value)
+		for attribute in DiceRoll.ATTRIBUTES:
+			class_total += int(class_attrs[attribute])
+		if class_total != 5:
+			point_totals_ok = false
+	for race_index in AdventureData.RACES.size():
+		for class_value in AdventureData.CLASS_ORDER:
+			var total := 0
+			for attribute in DiceRoll.ATTRIBUTES:
+				total += int(AdventureData.hero_attributes(race_index, class_value)[attribute])
+			if total != 10:
+				point_totals_ok = false
+	_check(point_totals_ok, "each race and class grants 5 attribute points for 10 fixed points per hero")
+	var human_warrior_attrs := AdventureData.hero_attributes(AdventureData.Race.HUMANO, CS.WARRIOR)
+	_check(
+		int(human_warrior_attrs["strength"]) == 3 and int(human_warrior_attrs["dexterity"]) == 2
+		and int(human_warrior_attrs["intelligence"]) == 2 and int(human_warrior_attrs["luck"]) == 3,
+		"Human Warrior attributes match the approved race + class tables"
+	)
 	var human_warrior := AdventureData.hero_stats(AdventureData.Race.HUMANO, CS.WARRIOR)
 	_check(
-		int(human_warrior["hp"]) == 26 and int(human_warrior["atk"]) == 10 and int(human_warrior["def"]) == 3
+		int(human_warrior["hp"]) == 30 and int(human_warrior["atk"]) == 12 and int(human_warrior["def"]) == 5
 		and int(human_warrior["move_range"]) == 4 and int(human_warrior["min_range"]) == 1 and int(human_warrior["max_range"]) == 1,
-		"Human Warrior combines base class stats with race modifiers"
+		"Human Warrior level 1 stats derive from attributes (30/12/5/4)"
 	)
 	var dwarf_mage := AdventureData.hero_stats(AdventureData.Race.ENANO, TacticsGame.UnitClass.MAGE)
 	_check(
-		int(dwarf_mage["hp"]) == 18 and int(dwarf_mage["atk"]) == 7 and int(dwarf_mage["def"]) == 1
-		and int(dwarf_mage["move_range"]) == 3 and int(dwarf_mage["max_range"]) == 2,
-		"Dwarf Mage combines race and class stats with range 2"
+		int(dwarf_mage["hp"]) == 20 and int(dwarf_mage["atk"]) == 11 and int(dwarf_mage["def"]) == 2
+		and int(dwarf_mage["move_range"]) == 4 and int(dwarf_mage["max_range"]) == 2,
+		"Dwarf Mage level 1 stats derive from attributes (20/11/2/4, range 2)"
+	)
+	var elf_archer := AdventureData.hero_stats(AdventureData.Race.ELFO, CS.ARCHER)
+	_check(
+		int(elf_archer["hp"]) == 22 and int(elf_archer["atk"]) == 12 and int(elf_archer["def"]) == 5
+		and int(elf_archer["move_range"]) == 5,
+		"Elf Archer gets +1 MOV from Dexterity 4"
+	)
+	_check(
+		AdventureData.primary_attribute(CS.WARRIOR) == "strength"
+		and AdventureData.primary_attribute(CS.ARCHER) == "dexterity"
+		and AdventureData.primary_attribute(CS.MAGE) == "intelligence",
+		"primary attribute matches each class (Warrior STR, Archer DEX, Mage INT)"
+	)
+	# Level 20 exponential growth with approved percentages.
+	var grown_warrior := AdventureData.hero_stats(AdventureData.Race.ENANO, CS.WARRIOR, 20)
+	_check(
+		int(grown_warrior["hp"]) == 138 and int(grown_warrior["atk"]) == 56 and int(grown_warrior["def"]) == 15,
+		"level 20 exponential growth matches verified balance (138/56/15)"
+	)
+	var raw_level_1 := AdventureData.raw_hero_stats(AdventureData.Race.ENANO, CS.WARRIOR, 1)
+	var raw_level_2 := AdventureData.raw_hero_stats(AdventureData.Race.ENANO, CS.WARRIOR, 2)
+	_check(
+		is_equal_approx(float(raw_level_2["hp"]) / float(raw_level_1["hp"]), 1.08),
+		"Fuerza 4 compounds 8% PV per level"
+	)
+	_check(
+		AdventureData.xp_for_next_level(1) == 100 and AdventureData.xp_for_next_level(2) == 150
+		and AdventureData.xp_for_next_level(3) == 225 and AdventureData.xp_for_next_level(5) == 506
+		and AdventureData.xp_for_next_level(10) == 3844 and AdventureData.xp_for_next_level(20) > AdventureData.xp_for_next_level(10),
+		"XP needed for the next level grows exponentially with 100 base and 1.5 factor"
 	)
 	_check(
 		AdventureData.hero_label(AdventureData.Race.ELFO, TacticsGame.UnitClass.ARCHER) == "Elfo Arquero",
 		"hero label combines race and class names"
 	)
 	_check(
-		int(AdventureData.hero_stats(AdventureData.Race.ELFO, TacticsGame.UnitClass.ARCHER)["initiative"]) == 16
-		and int(AdventureData.hero_stats(AdventureData.Race.HUMANO, TacticsGame.UnitClass.WARRIOR)["initiative"]) == 11
-		and int(AdventureData.hero_stats(AdventureData.Race.ENANO, TacticsGame.UnitClass.MAGE)["initiative"]) == 12
-		and int(AdventureData.hero_stats(AdventureData.Race.ORCO, TacticsGame.UnitClass.WARRIOR)["initiative"]) == 9,
-		"initiative combines class base value and race modifier"
-	)
-	_check(
-		int(AdventureData.SUMMON_STATS["initiative"]) == 13 and int(AdventureData.MERCENARY_STATS["initiative"]) == 11,
-		"summons and reserved mercenaries have their own initiative values"
+		not AdventureData.SUMMON_STATS.has("initiative") and not AdventureData.MERCENARY_STATS.has("initiative")
+		and int(AdventureData.SUMMON_STATS["attributes"]["dexterity"]) == 2,
+		"summons and mercenaries use attributes and no INIC"
 	)
 	_check(AdventureData.MAX_SUMMONS_PER_OWNER == 2, "summon cap is two spirits per owner")
+	# DiceRoll helpers: d20 + attribute, cap 20, passive 10 + attribute.
+	_check(
+		DiceRoll.total_with_attribute(7, 4) == 11 and DiceRoll.total_with_attribute(18, 4) == 20
+		and DiceRoll.total_with_attribute(1, 0) == 1,
+		"attribute rolls add the attribute with a cap of 20"
+	)
+	_check(
+		DiceRoll.passive_value(4) == 14 and DiceRoll.DC_EASY == 10 and DiceRoll.DC_NORMAL == 12
+		and DiceRoll.DC_HARD == 15 and DiceRoll.DC_VERY_HARD == 18,
+		"passive defence is 10 + attribute and difficulty constants are defined"
+	)
+	var dice_rng := RandomNumberGenerator.new()
+	dice_rng.seed = 12345
+	var rolled := DiceRoll.roll_with_attribute(dice_rng, 4)
+	_check(
+		int(rolled["die"]) >= 1 and int(rolled["die"]) <= 20 and int(rolled["modifier"]) == 4
+		and int(rolled["total"]) == mini(20, int(rolled["die"]) + 4),
+		"d20 roll helper reports die, modifier and capped total"
+	)
+	_check(
+		DiceRoll.is_critical_success(20) and DiceRoll.is_critical_failure(1)
+		and not DiceRoll.is_critical_success(19),
+		"natural 20 and natural 1 helpers are available for future team rules"
+	)
 
 
 func _terrain_is_connected(terrain: PackedInt32Array, start: Vector2i, goals: Array[Vector2i]) -> bool:
@@ -515,8 +610,8 @@ func _test_adventure_rules() -> void:
 		elif hero.owner_id == 7:
 			elf_mage = hero
 	_check(human_hero != null and human_hero.team == TM.BLUE and human_hero.kind == TacticsUnit.Kind.HERO, "player one owns the Human Warrior hero")
-	_check(human_hero.max_hp == 26 and human_hero.atk == 10 and human_hero.def == 3 and human_hero.label == "Humano Guerrero", "Human Warrior hero gets race and class stats")
-	_check(elf_mage != null and elf_mage.owner_id == 7 and elf_mage.max_hp == 12 and elf_mage.atk == 9 and elf_mage.label == "Elfo Mago", "Elf Mage hero gets fragile glass-cannon stats")
+	_check(human_hero.max_hp == 30 and human_hero.atk == 12 and human_hero.def == 5 and human_hero.label == "Humano Guerrero", "Human Warrior hero gets race and class stats")
+	_check(elf_mage != null and elf_mage.owner_id == 7 and elf_mage.max_hp == 18 and elf_mage.atk == 10 and elf_mage.def == 3 and elf_mage.label == "Elfo Mago", "Elf Mage hero gets fragile glass-cannon stats")
 	var enemies := adv.living_units(TM.RED)
 	_check(enemies.size() == 2, "the two-hero demo is 2v2")
 	var solo_adv := AdventureGame.new()
@@ -892,10 +987,12 @@ func _test_movement_points_rules() -> void:
 	# Starting a new turn refreshes movement and action.
 	adv2.end_turn()
 	adv2.end_turn()
+	adv2.end_turn()
 	_check(hero2.move_left == hero2.move_range and not hero2.attacked and not hero2.done, "new round restores movement points and attack action")
 
 
-func _test_initiative_turns() -> void:
+func _test_dexterity_order() -> void:
+	# Every living unit rolls d20 + Destreza once at combat start.
 	var adv := AdventureGame.new()
 	adv.reset_adventure(4242, [
 		{"owner_id": 1, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
@@ -903,7 +1000,7 @@ func _test_initiative_turns() -> void:
 		{"owner_id": 3, "race": AdventureData.Race.ENANO, "unit_class": TacticsGame.UnitClass.MAGE},
 	])
 	var living := adv.living_units()
-	_check(adv.round_number() == 1 and adv.turn_order.size() == living.size(), "initiative round includes every living unit")
+	_check(adv.round_number() == 1 and adv.turn_order.size() == living.size(), "order roll includes every living unit")
 	var order_ok := true
 	var seen: Array[int] = []
 	for index in adv.turn_order.size():
@@ -912,12 +1009,16 @@ func _test_initiative_turns() -> void:
 			order_ok = false
 		else:
 			seen.append(unit.id)
+			if unit.order_die < 1 or unit.order_die > 20 or unit.order_modifier != unit.dexterity \
+					or unit.order_total != mini(20, unit.order_die + unit.dexterity):
+				order_ok = false
 		if index > 0:
 			var prev := adv.unit_by_id(adv.turn_order[index - 1])
-			if prev != null and unit != null and prev.initiative < unit.initiative:
+			if prev != null and unit != null and prev.order_total < unit.order_total:
 				order_ok = false
-	_check(order_ok, "turn order is sorted by initiative descending with every unit once")
-	_check(adv.active_unit_id == adv.turn_order[0] and adv.active_unit() != null, "first initiative unit starts active")
+	_check(order_ok, "turn order is sorted by d20 + Destreza descending with every unit once")
+	_check(not adv.turn_roll_log.is_empty(), "order roll log is recorded for the dice presentation")
+	_check(adv.active_unit_id == adv.turn_order[0] and adv.active_unit() != null, "first Destreza roll starts active")
 	var total := adv.turn_order.size()
 	var acted_ok := true
 	var advanced_ids: Array[int] = []
@@ -932,26 +1033,54 @@ func _test_initiative_turns() -> void:
 			acted_ok = false
 	_check(acted_ok and advanced_ids.size() == total, "each unit acts exactly once per round through its own turn")
 	_check(adv.round_number() == 2, "after every unit acts once the round advances")
-	_check(adv.turn_order.size() == total and adv.active_unit_id == adv.turn_order[0], "new round rebuilds the initiative order")
+	_check(adv.turn_order == seen and adv.active_unit_id == adv.turn_order[0], "new round keeps the rolled order")
 	var refreshed := true
 	for unit in adv.units:
 		if unit.is_alive() and (unit.done or unit.attacked or unit.move_left != unit.move_range):
 			refreshed = false
 	_check(refreshed, "new round refreshes every living unit's movement and action")
 
-	# A 3-player party: finishing one player's active unit must not end another player's unit.
+	# Tie: only tied units reroll, repeating until the order is unique.
+	TacticsGame.test_roll_provider = func(unit: TacticsUnit, is_reroll: bool) -> int:
+		if not is_reroll:
+			return clampi(10 - unit.dexterity, 1, 20)
+		return 15 if unit.team == TM.BLUE else 5
+	var tie_adv := AdventureGame.new()
+	tie_adv.reset_adventure(123, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR}], 1)
+	TacticsGame.test_roll_provider = _default_roll_provider
+	var tie_units := tie_adv.living_units()
+	_check(tie_units.size() == 2, "tie test has a hero and one enemy")
+	var tie_rerolled := true
+	for unit in tie_units:
+		if unit.order_tie_rerolls < 1:
+			tie_rerolled = false
+	_check(tie_rerolled, "tied units reroll Destreza until the tie breaks")
+	_check(
+		tie_adv.turn_order.size() == 2 and tie_adv.unit_by_id(tie_adv.turn_order[0]).order_total
+		> tie_adv.unit_by_id(tie_adv.turn_order[1]).order_total,
+		"tie reroll produces a strict descending order"
+	)
+	var tied_log_entries := 0
+	for entry in tie_adv.turn_roll_log:
+		if int(entry.get("tie_round", 0)) > 0:
+			tied_log_entries += 1
+	_check(tied_log_entries == 2 and tie_adv.turn_roll_log.size() == 4, "tie log records the extra roll only for tied units")
+
+	# Controlled provider: 3-player party with interleaved order by individual rolls.
+	TacticsGame.test_roll_provider = func(unit: TacticsUnit, _is_reroll: bool) -> int:
+		var target := 5
+		if unit.team == TM.BLUE:
+			target = 20 if unit.owner_id == 1 else (14 if unit.owner_id == 3 else 8)
+		return clampi(target - unit.dexterity, 1, 20)
 	var trio := AdventureGame.new()
 	trio.reset_adventure(999, [
 		{"owner_id": 1, "race": AdventureData.Race.ELFO, "unit_class": CS.ARCHER},
 		{"owner_id": 2, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
 		{"owner_id": 3, "race": AdventureData.Race.ENANO, "unit_class": TacticsGame.UnitClass.MAGE},
 	])
-	for unit in trio.units:
-		if unit.team == TM.RED:
-			unit.initiative = 1
-	trio._begin_round(false)
+	TacticsGame.test_roll_provider = _default_roll_provider
 	var first := trio.active_unit()
-	_check(first != null and first.owner_id == 1 and first.label == "Elfo Arquero", "3-player party starts with fastest hero (Elf Archer 16)")
+	_check(first != null and first.owner_id == 1 and first.label == "Elfo Arquero", "3-player party starts with the highest Destreza roll")
 	trio.end_turn()
 	var other_players_ready := true
 	for unit in trio.units:
@@ -959,67 +1088,77 @@ func _test_initiative_turns() -> void:
 			other_players_ready = false
 	_check(first.done and other_players_ready, "ending player 1's unit does not finish other players' units")
 	var next_hero := trio.active_unit()
-	_check(next_hero != null and next_hero.owner_id == 3 and next_hero.label == "Enano Mago", "next human hero follows initiative order (12 before 11)")
+	_check(next_hero != null and next_hero.owner_id == 3 and next_hero.label == "Enano Mago", "next human hero follows its own Destreza roll")
 	trio.end_turn()
 	var third_hero := trio.active_unit()
-	_check(third_hero != null and third_hero.owner_id == 2, "third human hero acts after its own initiative slot")
+	_check(third_hero != null and third_hero.owner_id == 2, "third human hero acts after its own slot")
 	trio.end_turn()
-	_check(third_hero.done and trio.active_unit() != null and trio.active_unit().team == TM.RED, "ending the last hero lets the enemies act")
+	_check(third_hero.done and trio.active_unit() != null and trio.active_unit().team == TM.RED, "after the last hero the enemies act individually")
 	var enemy_turns := 0
 	while trio.active_unit() != null and trio.active_unit().team == TM.RED and enemy_turns < 2:
 		enemy_turns += 1
 		trio.end_turn()
 	if trio.active_unit() != null and trio.active_unit().team == TM.RED:
 		enemy_turns += 1
-	_check(third_hero.done and enemy_turns == 3, "all three enemies get individual turns after the heroes in initiative order")
+	_check(third_hero.done and enemy_turns == 3, "all three enemies get individual turns")
 	trio.end_turn()
 	_check(trio.round_number() == 2 and trio.active_unit() != null and trio.active_unit().team == TM.BLUE, "round wraps after every enemy acted")
 
-	# Summons join the turn order with their own initiative and act separately.
+	# Summons roll Destreza when invoked and join the order without stealing the current turn.
+	TacticsGame.test_roll_provider = func(unit: TacticsUnit, _is_reroll: bool) -> int:
+		var target := 5
+		if unit.team == TM.BLUE:
+			if unit.kind == TacticsUnit.Kind.SUMMON:
+				target = 12
+			elif unit.unit_class == TacticsGame.UnitClass.MAGE:
+				target = 20
+		else:
+			target = 16 if unit.id == 2 else 5
+		return clampi(target - unit.dexterity, 1, 20)
 	var mage_adv := AdventureGame.new()
-	mage_adv.reset_adventure(602, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": TacticsGame.UnitClass.MAGE}])
+	mage_adv.reset_adventure(602, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": TacticsGame.UnitClass.MAGE}], 1)
 	var mage_hero: TacticsUnit = null
 	var mage_enemies := mage_adv.living_units(TM.RED)
 	for unit in mage_adv.units:
-		if not unit.is_alive():
-			continue
 		if unit.team == TM.BLUE:
 			mage_hero = unit
-			unit.initiative = 20
-		elif unit == mage_enemies[0]:
-			unit.initiative = 15
-		else:
-			unit.initiative = 5
-	mage_adv._begin_round(false)
-	_check(mage_adv.active_unit_id == mage_hero.id and mage_adv.turn_order.size() == 3, "controlled initiative setup starts with the Mage")
+	_check(mage_enemies.size() == 1 and mage_hero != null, "summon test has a mage and one enemy")
+	_check(mage_adv.active_unit_id == mage_hero.id and mage_adv.turn_order.size() == 2, "highest Destreza roll starts with the Mage")
 	var mage_tile: int = mage_adv.summon_tiles(mage_hero)[0]
 	var spirit := mage_adv.summon_spirit(mage_hero, mage_tile >> 3, mage_tile & 7)
 	_check(
-		spirit != null and spirit.initiative == 13 and mage_adv.turn_order.has(spirit.id),
-		"summoned spirit carries its initiative and joins the turn order"
+		spirit != null and spirit.order_die >= 1 and spirit.order_die <= 20
+		and spirit.order_modifier == spirit.dexterity and spirit.order_total == mini(20, spirit.order_die + spirit.dexterity)
+		and mage_adv.turn_order.has(spirit.id),
+		"summoned spirit rolls Destreza and joins the turn order"
 	)
 	_check(
-		spirit != null and mage_adv.turn_order.find(spirit.id) == 2,
-		"new spirit is queued after not-yet-acted units with higher initiative (20, 15, 13, 5)"
+		spirit != null and mage_adv.turn_order.find(spirit.id) > mage_adv.turn_index,
+		"new spirit is queued for a later turn without stealing the caster's current turn"
 	)
-	_check(spirit != null and not spirit.done and mage_adv.active_unit_id == mage_hero.id, "summon does not steal the caster's current turn")
+	_check(spirit != null and not spirit.done and mage_adv.active_unit_id == mage_hero.id, "summon keeps the caster active")
 	mage_adv.end_turn()
-	_check(mage_adv.active_unit_id == mage_enemies[0].id, "higher initiative enemy acts before the newly summoned spirit")
+	_check(mage_adv.active_unit_id == mage_enemies[0].id, "enemy with higher roll acts before the newly summoned spirit")
 	mage_adv.end_turn()
 	_check(mage_adv.active_unit_id == spirit.id and not spirit.done, "summoned spirit receives its own separate turn")
 	_check(mage_hero.done and mage_enemies[0].done, "previously finished units stay finished while the spirit acts")
 	mage_adv.end_turn()
-	_check(mage_adv.active_unit_id == mage_enemies[1].id, "lower initiative enemy acts after the spirit turn")
+	_check(mage_adv.active_unit_id == mage_hero.id and mage_adv.round_number() == 2, "new round begins with the same rolled order")
 	var snap := mage_adv.to_snapshot()
 	var copy := AdventureGame.new()
 	copy.apply_snapshot(snap)
 	var snap_ok := copy.active_unit_id == mage_adv.active_unit_id and copy.turn_order == mage_adv.turn_order \
-		and copy.turn_index == mage_adv.turn_index and copy.round_number() == mage_adv.round_number()
+		and copy.turn_index == mage_adv.turn_index and copy.round_number() == mage_adv.round_number() \
+		and copy.turn_roll_log.size() == mage_adv.turn_roll_log.size()
 	for unit in mage_adv.units:
 		var copied := copy.unit_by_id(unit.id)
-		if copied == null or copied.initiative != unit.initiative:
+		if copied == null or copied.dexterity != unit.dexterity or copied.strength != unit.strength \
+				or copied.intelligence != unit.intelligence or copied.luck != unit.luck \
+				or copied.level != unit.level or copied.xp != unit.xp \
+				or copied.order_die != unit.order_die or copied.order_total != unit.order_total:
 			snap_ok = false
-	_check(snap_ok, "snapshot round-trips initiative, active unit and turn order")
+	TacticsGame.test_roll_provider = _default_roll_provider
+	_check(snap_ok, "snapshot round-trips attributes, level, rolls, active unit and turn order")
 
 
 func _test_disconnect_rules() -> void:
@@ -1038,17 +1177,26 @@ func _test_disconnect_rules() -> void:
 			1: hero1 = unit
 			2: hero2 = unit
 			3: hero3 = unit
-	hero1.initiative = 20
-	hero2.initiative = 15
-	hero3.initiative = 10
-	for index in enemies.size():
-		enemies[index].initiative = 12 - index * 2
 	var spirit := adv.add_unit(TM.BLUE, CS.WARRIOR, 6, 6, 2)
 	AdventureData.apply_stats(spirit, AdventureData.SUMMON_STATS)
 	spirit.kind = TacticsUnit.Kind.SUMMON
 	spirit.label = AdventureData.SUMMON_NAME
-	spirit.initiative = 13
+	TacticsGame.test_roll_provider = func(unit: TacticsUnit, _is_reroll: bool) -> int:
+		var target := 6
+		if unit.owner_id == 1:
+			target = 20
+		elif unit.kind == TacticsUnit.Kind.SUMMON:
+			target = 14
+		elif unit.owner_id == 2:
+			target = 16
+		elif unit.owner_id == 3:
+			target = 4
+		else:
+			target = 12 - enemies.find(unit) * 2
+		return clampi(target - unit.dexterity, 1, 20)
+	adv._roll_turn_order(1)
 	adv._begin_round(false)
+	TacticsGame.test_roll_provider = _default_roll_provider
 	_check(adv.active_unit_id == hero1.id, "disconnect rules setup starts with owner 1 hero")
 	adv.end_turn()
 	_check(adv.active_unit_id == hero2.id, "owner 2 mage is active before disconnecting")
@@ -1291,12 +1439,12 @@ func _test_adventure_local_flow() -> void:
 	_check(main.game is AdventureGame, "adventure match uses AdventureGame rules")
 	var adv := main.game as AdventureGame
 	_check(adv.map_seed == 20261223, "local adventure uses the configured procedural seed")
-	_check(main.log_lines.has("Ronda 1 · Por iniciativa") and main.log_lines.has("Campo procedural · semilla 20261223"), "adventure log announces round and seed")
+	_check(main.log_lines.has("Ronda 1 · Por Destreza") and main.log_lines.has("Campo procedural · semilla 20261223"), "adventure log announces round and seed")
 	_check(adv.heroes().size() == 1 and adv.living_units(TM.RED).size() == 1, "local 1-player default is a 1v1 encounter")
 	_check(not main.log_lines.has("Compañero controlado por la IA: Elfo Arquero.") and not adv.ai_ally_has_actions(), "default 1-player adventure has no AI companion")
 	var order_logged := false
 	for line in main.log_lines:
-		if line.begins_with("Orden: ") and line.contains("INIC "):
+		if line.begins_with("Orden: ") and line.contains("DES "):
 			order_logged = true
 	_check(order_logged, "adventure log lists the initiative order")
 	_check(main._mode_label.text.contains("RONDA 1") and main._mode_label.text.contains("AVENTURA LOCAL"), "HUD shows local adventure round")
@@ -1308,7 +1456,7 @@ func _test_adventure_local_flow() -> void:
 		elif unit.owner_id == AdventureData.AI_OWNER_ID:
 			ai_heroes += 1
 	_check(hero != null and hero.label == "Elfo Mago" and hero.kind == TacticsUnit.Kind.HERO, "Elf Mage hero is created for the local player")
-	_check(hero.max_hp == 12 and hero.atk == 9 and hero.def == 0 and hero.max_range == 2, "Elf Mage hero carries race and class stats")
+	_check(hero.max_hp == 18 and hero.atk == 10 and hero.def == 3 and hero.max_range == 2, "Elf Mage hero carries race and class stats")
 	_check(hero.move_left == 4 and not hero.attacked, "hero starts with full movement points and attack available")
 	_check(ai_heroes == 0, "default 1v1 has no AI-controlled ally")
 	# Faster AI units act first on their own initiative turns; wait for the player's hero turn.
@@ -1364,7 +1512,7 @@ func _test_adventure_local_flow() -> void:
 	_check(main._action_menu_attack_button.disabled and main._action_menu_move_button.text == "MOVER (4)", "after summoning, Attack is disabled and the remaining movement is shown")
 
 	# Summoned spirits wait for their own initiative turn and cannot be commanded out of turn.
-	_check(spirit != null and adv.turn_order.has(spirit.id) and spirit.initiative == int(AdventureData.SUMMON_STATS["initiative"]), "summoned spirit joins the turn order with its own initiative")
+	_check(spirit != null and adv.turn_order.has(spirit.id) and spirit.order_die >= 1 and spirit.order_die <= 20 and spirit.order_modifier == spirit.dexterity, "summoned spirit joins the turn order with its own initiative")
 	_check(adv.active_unit_id == hero.id and adv.turn_order.find(spirit.id) > adv.turn_index, "summoned spirit is scheduled for a later separate turn")
 	await _click_board_view(main, spirit.row, spirit.col)
 	_check(main.selected_unit == null and main._info_title.text == "AVISO" and main._info_body.text.contains("No es el turno"), "summoned spirit cannot be commanded during the mage's turn")
@@ -1402,14 +1550,14 @@ func _test_adventure_local_flow() -> void:
 		_check(not spirit.done and main.selected_unit != null and main.selected_unit.id == spirit.id and main._action_menu.visible, "spirit stays selected with the action menu after moving")
 		main._action_menu_wait_button.pressed.emit()
 		await process_frame
-		_check(spirit.done and main.selected_unit == null and not main._action_menu.visible, "Wait finishes the spirit on its own turn")
+		_check((spirit.done or adv.round_number() >= 2) and main.selected_unit == null and not main._action_menu.visible, "Wait finishes the spirit on its own turn")
 
 	var enemy_labels: Array[String] = []
 	for enemy in adv.living_units(TM.RED):
 		enemy_labels.append(_unit_label_for_log(enemy))
 	var round_two_human := await _wait_for_round_human(main, 2, 12.0)
 	_check(round_two_human != null, "enemy resolves its own initiative turn into round 2")
-	_check(adv.round_number() >= 2 and main.log_lines.has("Ronda 2 · Por iniciativa"), "round 2 is reached and announced in the log")
+	_check(adv.round_number() >= 2 and main.log_lines.has("Ronda 2 · Por Destreza"), "round 2 is reached and announced in the log")
 	_check(main._mode_label.text.contains("RONDA 2"), "HUD advances to round 2")
 	_check(not hero.done and hero.move_left == hero.move_range and not hero.attacked, "hero is ready again on round 2 with restored movement points")
 	if spirit != null and spirit.is_alive():
@@ -1436,7 +1584,7 @@ func _test_adventure_local_flow() -> void:
 	await process_frame
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and main.mode == TacticsMain.GameMode.LOCAL_ADVENTURE, "restart stays in local adventure")
-	_check(main.game is AdventureGame and (main.game as AdventureGame).turn_number == 1 and main.log_lines.has("Ronda 1 · Por iniciativa"), "restart creates a fresh adventure round")
+	_check(main.game is AdventureGame and (main.game as AdventureGame).turn_number == 1 and main.log_lines.has("Ronda 1 · Por Destreza"), "restart creates a fresh adventure round")
 	_check(
 		(main.game as AdventureGame).heroes().size() == 1 and (main.game as AdventureGame).living_units(TM.RED).size() == 1,
 		"restart keeps the 1v1 configuration"
@@ -1598,10 +1746,10 @@ func _test_adventure_local_modes_flow() -> void:
 	_check(hero1 != null and hero1.label == "Humano Guerrero", "player 1 hero is owned by player 1")
 	_check(hero2 != null and hero2.label == "Elfo Mago", "player 2 hero uses the second slot race and class")
 	_check(not adv.ai_ally_has_actions(), "local 2-player match has no AI companion")
-	_check(main.log_lines.has("Ronda 1 · Por iniciativa") and main._info_body.text.contains("Elfo Mago"), "local 2-player HUD lists both local heroes")
-	_check(hero2.initiative > hero1.initiative and hero2.initiative == 14 and hero1.initiative == 11, "local heroes have race/class initiative values")
+	_check(main.log_lines.has("Ronda 1 · Por Destreza") and main._info_body.text.contains("Elfo Mago"), "local 2-player HUD lists both local heroes")
+	_check(hero2.dexterity == 3 and hero1.dexterity == 2 and hero2.order_total >= 1 and hero1.order_total >= 1, "local heroes roll d20 + Destreza with their race/class attributes")
 	var first_human := await _wait_for_human_active(main, -1, 8.0)
-	_check(first_human != null and first_human.id == hero2.id, "faster local hero (Elfo Mago) acts first by initiative")
+	_check(first_human != null and (first_human.id == hero1.id or first_human.id == hero2.id), "highest Destreza roll among local heroes acts first")
 	var first_id := first_human.id if first_human != null else hero2.id
 	var other_hero: TacticsUnit = hero1 if first_id == hero2.id else hero2
 	var started_with := first_human if first_human != null else hero2
@@ -1737,7 +1885,7 @@ func _test_adventure_movement_points_flow() -> void:
 	_check(main._action_focus == "attack", "pressing Attack enters attack targeting")
 	_check(main.attack_targets_by_square.has(enemy.square_index()), "adjacent enemy is highlighted as attack target")
 	main._on_adventure_square_clicked(enemy.square_index())
-	_check(enemy.hp == 17 and hero.attacked, "attack deals damage and spends the attack action")
+	_check(enemy.hp == 15 and hero.attacked, "attack deals damage and spends the attack action")
 	_check(hero.move_left == 2 and not hero.done, "attacking with movement left does not end the unit turn")
 	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "attacker stays selected with the menu after attacking")
 	_check(main._action_menu_attack_button.disabled and main._action_menu_move_button.text == "MOVER (2)", "after attacking, Attack is disabled and the remaining movement is still shown")
@@ -1751,7 +1899,7 @@ func _test_adventure_movement_points_flow() -> void:
 	_check(hero.done and main.selected_unit == null and not main._action_menu.visible, "unit finishes automatically when movement is exhausted after attacking")
 	var attack_logged := false
 	for line in main.log_lines:
-		if line.begins_with("Humano Guerrero ataca a ") and line.contains("(-7 PV)"):
+		if line.begins_with("Humano Guerrero ataca a ") and line.contains("(-9 PV)"):
 			attack_logged = true
 	_check(attack_logged, "attack is written to the log")
 	main._on_adventure_square_clicked(hero.square_index())
@@ -2019,6 +2167,12 @@ func _unit_label_for_log(unit: TacticsUnit) -> String:
 	return "%s %s" % [TacticsGame.class_name_for(unit.unit_class), TacticsGame.team_name(unit.team)]
 
 
+func _wait_pvp_auto(main: TacticsMain) -> void:
+	if main._auto_end_pending:
+		await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
+		await process_frame
+
+
 func _wait_for_human_active(main: TacticsMain, owner_id: int = -1, timeout: float = 10.0) -> TacticsUnit:
 	var waited := 0.0
 	while waited < timeout:
@@ -2215,11 +2369,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.5.3", "project version is 0.5.3 for the updater")
+	_check(UpdateService.current_version() == "0.6.0", "project version is 0.6.0 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.5.3\"") and presets.contains("version/code=11"),
-		"Android export version matches project version 0.5.3 (code 11)"
+		presets.contains("version/name=\"0.6.0\"") and presets.contains("version/code=12"),
+		"Android export version matches project version 0.6.0 (code 12)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
@@ -2390,16 +2544,18 @@ func _test_scene_flow() -> void:
 		if not panel.visible:
 			match_hud_visible = false
 	_check(match_hud_visible, "starting a match shows all gameplay HUD panels")
-	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "new match starts with blue turn 1")
+	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "new match starts on round 1")
+	_check(main.game.active_unit() != null and main.game.active_unit().id == 1, "first rolled PvP unit starts active")
 	_check(main._turn_banner.text == "TURNO DEL ALBA", "turn banner announces the blue realm")
-	_check(main._status_label.text == "Turno de Azul" and main._mode_label.text.contains("TURNO 1"), "HUD shows blue turn 1")
-	_check(main._end_turn_button.disabled == false and main.log_lines.has("Turno 1 · Azul"), "end turn enabled and initial log recorded")
-	_check(main.log_lines.size() == 1 and main._info_title.text == "CLASES" and main._info_body.text.contains("ARQUERO"), "initial info shows both classes")
+	_check(main._status_label.text == "Turno de Guerrero Azul" and main._mode_label.text.contains("RONDA 1"), "HUD shows the active individual unit")
+	_check(main._end_turn_button.disabled == false and main.log_lines.has("Ronda 1 · Por Destreza"), "end turn enabled and round log recorded")
+	_check(main.log_lines.size() == 2 and main._info_title.text == "CLASES" and main._info_body.text.contains("ARQUERO"), "initial log lists order and info shows both classes")
+	_check(main._dice_overlay != null and main._dice_overlay.has_signal("finished"), "dice overlay exists for the roll presentation")
 
-	# Selecting a unit through the real isometric click path.
+	# Selecting the active unit through the real isometric click path.
 	var blue_warrior := _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
 	await _click_board_view(main, blue_warrior.row, blue_warrior.col)
-	_check(main.selected_unit == blue_warrior and main.phase == TacticsMain.Phase.MOVING, "clicking blue warrior selects it")
+	_check(main.selected_unit == blue_warrior and main.phase == TacticsMain.Phase.MOVING, "clicking active blue warrior selects it")
 	_check(main.reachable_tiles.size() > 0 and main.board_view.reachable_tiles.size() == main.reachable_tiles.size(), "selection shows movement range")
 	_check(main.board_view.selected_square == blue_warrior.square_index(), "board highlights selected square")
 	_check(main._status_label.text == "Mueve o ataca", "status switches to move or attack")
@@ -2410,7 +2566,7 @@ func _test_scene_flow() -> void:
 	_check(main.selected_unit == null and main.phase == TacticsMain.Phase.NONE, "clicking an unreachable water tile deselects")
 	_check(blue_warrior.row == 6 and blue_warrior.col == 2 and not blue_warrior.done, "deselecting does not move or spend the unit")
 
-	# Move a warrior: no target in range, so it waits automatically.
+	# Move a warrior: no target in range, so it waits automatically and the next unit advances.
 	await _click_board_view(main, 6, 2)
 	_check(main.selected_unit == blue_warrior, "blue warrior selected again")
 	await _click_board_view(main, 5, 2)
@@ -2419,23 +2575,26 @@ func _test_scene_flow() -> void:
 	_check(blue_warrior.done and main.phase == TacticsMain.Phase.NONE and main.selected_unit == null, "unit waits automatically when no target is in range")
 	_check(main.log_lines.has("Guerrero Azul se mueve"), "movement is written to log")
 	_check(main.board_view.selected_square == -1 and main.reachable_tiles.is_empty(), "highlights cleared after action")
+	await _wait_pvp_auto(main)
+	_check(main.game.active_unit() != null and main.game.active_unit().id == 2 and main.game.turn_number == 1, "auto-end advances to the next individual unit")
 
-	# End turn switches to red and increments the turn.
+	# Finish the next blue warrior and archer to reach the red warrior's own turn.
 	main._end_turn_button.pressed.emit()
 	await process_frame
-	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "end turn switches to red turn 2")
-	_check(main._status_label.text == "Turno de Rojo" and main._mode_label.text.contains("TURNO 2"), "HUD shows red turn 2")
-	_check(main._mode_label.text.contains("REINO DEL OCASO"), "HUD names the red realm")
+	_check(main.game.active_unit() != null and main.game.active_unit().id == 3, "second blue unit hands over to the blue archer")
+	main._end_turn_button.pressed.emit()
+	await process_frame
+	_check(main.game.active_unit() != null and main.game.active_unit().id == 4 and main.game.active_team == TM.RED, "red warrior acts on its own interleaved turn")
+	_check(main._status_label.text == "Turno de Guerrero Rojo" and main._mode_label.text.contains("RONDA 1"), "HUD shows red warrior turn")
+	_check(main._mode_label.text.contains("GUERRERO ROJO"), "HUD names the active red unit")
 	_check(main._turn_banner.text == "TURNO DEL OCASO", "turn banner announces the red realm")
-	_check(main.log_lines.has("Turno 2 · Rojo"), "new turn recorded in log")
+	_check(main.log_lines.has("Turno 1 · Guerrero Rojo"), "individual turn recorded in log")
 	_check(main._status_label.get_theme_color("font_color") == GameStyle.TEAM_RED, "red turn status uses red team color")
-
-	# Red units can act on their turn; blue done unit cannot.
 	await _click_board_view(main, 6, 2)
 	_check(main.selected_unit == null, "done blue unit cannot be selected during red turn")
 	var red_warrior := _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
 	await _click_board_view(main, red_warrior.row, red_warrior.col)
-	_check(main.selected_unit == red_warrior and main.phase == TacticsMain.Phase.MOVING, "red warrior can be selected on red turn")
+	_check(main.selected_unit == red_warrior and main.phase == TacticsMain.Phase.MOVING, "red warrior can be selected on its turn")
 
 	# Escape cancels a selection; Escape again opens pause; Escape closes pause.
 	await _send_action("back")
@@ -2446,7 +2605,6 @@ func _test_scene_flow() -> void:
 	_check(not main._pause_layer.visible, "resume button closes pause")
 
 	# Restart resets everything and flip toggles camera orientation.
-	var blue_archer := _find_unit(main.game, TM.BLUE, CS.ARCHER)
 	main._flip_button.pressed.emit()
 	_check(main.board_view.flipped, "flip button toggles board orientation")
 	main._flip_button.pressed.emit()
@@ -2454,9 +2612,9 @@ func _test_scene_flow() -> void:
 	main._restart_button.pressed.emit()
 	await process_frame
 	_check(main.game.turn_number == 1 and main.game.active_team == TM.BLUE and main.game.living_units().size() == 6, "restart resets match state")
-	_check(main.log_lines == ["Turno 1 · Azul"] and not main.board_view.flipped, "restart resets log and orientation")
+	_check(main.log_lines.has("Ronda 1 · Por Destreza") and main.log_lines.size() == 2 and not main.board_view.flipped, "restart resets log and orientation")
 
-	# UI attack without moving: blue warrior hits adjacent red warrior.
+	# UI attack without moving: active blue warrior hits adjacent red warrior.
 	blue_warrior = _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
 	red_warrior = _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
 	red_warrior.row = 5
@@ -2472,6 +2630,7 @@ func _test_scene_flow() -> void:
 	_check(not main.board_view._popups.is_empty() and main.board_view._trauma > 0.0, "attack starts damage popup, particles and shake feedback")
 	_check(main.board_view._popups[0]["text"] == "-6", "damage popup shows the damage dealt")
 	_check(main.log_lines.has("Guerrero Azul ataca a Guerrero Rojo (-6 PV)"), "attack is logged with damage")
+	await _wait_pvp_auto(main)
 
 	# Move then attack flow: moving next to an enemy enters targeting phase.
 	main._restart_button.pressed.emit()
@@ -2492,8 +2651,9 @@ func _test_scene_flow() -> void:
 	await _click_board_view(main, 4, 1)
 	_check(red_warrior.hp == 18 and blue_warrior.done and main.phase == TacticsMain.Phase.NONE, "clicking red target after moving attacks")
 	_check(main.log_lines.has("Guerrero Azul ataca a Guerrero Rojo (-6 PV)"), "move-then-attack logged")
+	await _wait_pvp_auto(main)
 
-	# Move then wait with Escape marks the unit done.
+	# Move then wait with Escape marks the unit done; E ends the next active unit turn.
 	main._restart_button.pressed.emit()
 	await process_frame
 	blue_warrior = _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
@@ -2508,24 +2668,33 @@ func _test_scene_flow() -> void:
 	await _send_action("back")
 	_check(main.phase == TacticsMain.Phase.NONE and blue_warrior.done and not main._pause_layer.visible, "Escape waits instead of pausing during targeting")
 	_check(main.log_lines.has("Guerrero Azul espera"), "waiting is logged")
+	await _wait_pvp_auto(main)
+	var before_e := main.game.active_unit_id
 	await _send_action("end_turn")
-	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "E key ends turn")
+	_check(main.game.active_unit_id != before_e, "E key ends the active unit's turn")
 
-	# Archer attacks from distance 2 through the UI.
+	# Archer attacks from distance 2 through the UI once its turn arrives.
 	main._restart_button.pressed.emit()
 	await process_frame
-	blue_archer = _find_unit(main.game, TM.BLUE, CS.ARCHER)
+	var blue_archer := _find_unit(main.game, TM.BLUE, CS.ARCHER)
 	red_warrior = _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
 	red_warrior.row = 5
 	red_warrior.col = 2
+	main._sync_board()
+	main._update_ui()
+	main.game.finish_unit(_find_unit(main.game, TM.BLUE, CS.WARRIOR, 0))
+	main.game.finish_unit(_find_unit(main.game, TM.BLUE, CS.WARRIOR, 1))
+	main.game.active_unit_id = blue_archer.id
+	main.game.active_team = blue_archer.team
 	main._sync_board()
 	main._update_ui()
 	await _click_board_view(main, 5, 4)
 	_check(main.selected_unit == blue_archer and main.attack_targets_by_square.has(red_warrior.square_index()), "archer targets enemy at distance 2")
 	await _click_board_view(main, 5, 2)
 	_check(red_warrior.hp == 19 and blue_archer.done, "archer attack deals 5 at range 2")
+	await _wait_pvp_auto(main)
 
-	# Win condition and result overlay.
+	# Win condition and result overlay with interleaved individual turns.
 	main._restart_button.pressed.emit()
 	await process_frame
 	var blue_units := main.game.living_units(TM.BLUE)
@@ -2549,9 +2718,11 @@ func _test_scene_flow() -> void:
 	await _click_board_view(main, 6, 2)
 	await _click_board_view(main, 5, 2)
 	_check(not red_units[0].is_alive() and main.game.winner == -1, "first red unit defeated, match continues")
+	await _wait_pvp_auto(main)
 	await _click_board_view(main, 6, 5)
 	await _click_board_view(main, 5, 5)
 	_check(not red_units[1].is_alive() and main.game.winner == -1, "second red unit defeated, match continues")
+	await _wait_pvp_auto(main)
 	await _click_board_view(main, 5, 4)
 	_check(main.attack_targets_by_square.has(red_units[2].square_index()), "blue archer can target last red unit at distance 2")
 	await _click_board_view(main, 5, 6)
@@ -2566,8 +2737,8 @@ func _test_scene_flow() -> void:
 	main._result_new_button.pressed.emit()
 	await process_frame
 	_check(main.screen == TacticsMain.Screen.GAME and not main._result_layer.visible, "new match button hides result overlay")
-	_check(main.game.winner == -1 and main.game.turn_number == 1 and main.game.living_units().size() == 6, "new match resets six units and turn 1")
-	_check(main.log_lines == ["Turno 1 · Azul"], "new match resets log")
+	_check(main.game.winner == -1 and main.game.turn_number == 1 and main.game.living_units().size() == 6, "new match resets six units and round 1")
+	_check(main.log_lines.has("Ronda 1 · Por Destreza") and main.log_lines.size() == 2, "new match resets log")
 
 	# Pause menu button opens pause; settings can be opened over pause and resume returns to game.
 	main._menu_button.pressed.emit()
@@ -2594,7 +2765,6 @@ func _test_scene_flow() -> void:
 	await process_frame
 	_cleanup_settings_files(test_settings_path)
 
-
 func _test_auto_end_flow() -> void:
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: TacticsMain = scene.instantiate()
@@ -2608,100 +2778,83 @@ func _test_auto_end_flow() -> void:
 	main._menu_play_button.pressed.emit()
 	await process_frame
 	_check(is_equal_approx(TacticsMain.AUTO_END_DELAY, 0.45), "auto end delay is 0.45 seconds")
-	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "auto-end test starts on blue turn 1")
+	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "auto-end test starts on round 1 with blue unit active")
 
-	# Last action is a move with no target: auto-wait, schedule automatic end of turn.
+	# Last action is a move with no target: auto-wait, schedule automatic advance to next unit.
 	var blue_warrior := _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
-	for unit in main.game.living_units(TM.BLUE):
-		if unit != blue_warrior:
-			main.game.finish_unit(unit)
 	main._sync_board()
 	main._update_ui()
 	await _click_board_view(main, 6, 2)
 	await _click_board_view(main, 5, 2)
-	_check(blue_warrior.done and main._auto_end_pending, "last move with no target schedules automatic end of turn")
-	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "turn stays blue during the short auto-end delay")
+	_check(blue_warrior.done and main._auto_end_pending, "move with no target schedules automatic turn advance")
+	_check(main.game.active_unit_id == blue_warrior.id and main.game.turn_number == 1, "active unit stays briefly during auto-end delay")
 	_check(main._status_label.text == "Cambiando de turno...", "HUD announces the automatic turn change")
 	_check(main._end_turn_button.disabled and main._menu_button.disabled, "turn actions lock during automatic switch")
 	main._on_end_turn_pressed()
 	await _click_board_view(main, 6, 5)
 	_check(
-		main.game.active_team == TM.BLUE and main.game.turn_number == 1 and main.selected_unit == null,
+		main.game.active_unit_id == blue_warrior.id and main.game.turn_number == 1 and main.selected_unit == null,
 		"manual end turn and board clicks are ignored during automatic switch"
 	)
 	await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
 	await process_frame
 	_check(not main._auto_end_pending, "automatic switch finishes after its delay")
-	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "automatic end turn passes to red turn 2")
-	_check(main._turn_banner.text == "TURNO DEL OCASO", "automatic switch announces the red turn banner")
-	_check(main.log_lines.has("Turno 2 · Rojo"), "automatic switch is written to the log")
-	_check(not main._end_turn_button.disabled, "turn actions unlock for the new active team")
-	var red_ready := true
-	for unit in main.game.living_units(TM.RED):
-		if unit.done:
-			red_ready = false
-	_check(red_ready, "new active team starts with fresh units")
+	_check(main.game.active_unit_id == 2 and main.game.turn_number == 1, "automatic end passes to the next individual unit")
+	_check(main.log_lines.has("Turno 1 · Guerrero Azul"), "automatic switch is written to the log")
+	_check(not main._end_turn_button.disabled, "turn actions unlock for the next active unit")
 
-	# Red's last move must also auto-end even though blue still carries stale done flags.
-	var red_leader := _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
-	for unit in main.game.living_units(TM.RED):
-		if unit != red_leader:
-			main.game.finish_unit(unit)
-	main._sync_board()
-	main._update_ui()
-	await _click_board_view(main, 1, 2)
-	await _click_board_view(main, 2, 2)
-	_check(red_leader.done and main._auto_end_pending, "red's last move also schedules automatic end of turn")
-	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "red turn stays active during its auto-end delay")
-	await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
-	await process_frame
-	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 3, "automatic end turn passes back to blue turn 3")
-	_check(main._turn_banner.text == "TURNO DEL ALBA", "automatic red end announces the blue turn banner")
-	_check(main.log_lines.has("Turno 3 · Azul"), "automatic red end is written to the log")
-
-	# Last action is an attack: feedback plays, then the turn switches by itself.
+	# Last action is an attack: feedback plays, then the next unit advances by itself.
 	main._restart_button.pressed.emit()
 	await process_frame
 	blue_warrior = _find_unit(main.game, TM.BLUE, CS.WARRIOR, 0)
 	var red_warrior := _find_unit(main.game, TM.RED, CS.WARRIOR, 0)
 	red_warrior.row = 5
 	red_warrior.col = 2
-	for unit in main.game.living_units(TM.BLUE):
-		if unit != blue_warrior:
-			main.game.finish_unit(unit)
 	main._sync_board()
 	main._update_ui()
 	await _click_board_view(main, 6, 2)
 	await _click_board_view(main, 5, 2)
-	_check(red_warrior.hp == 18 and main._auto_end_pending, "last action as an attack schedules automatic end of turn")
-	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 1, "attack keeps the turn briefly before auto ending")
+	_check(red_warrior.hp == 18 and main._auto_end_pending, "attack schedules automatic turn advance")
+	_check(main.game.active_unit_id == blue_warrior.id and main.game.turn_number == 1, "attack keeps the active unit briefly before auto ending")
 	await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
 	await process_frame
-	_check(main.game.active_team == TM.RED and main.game.turn_number == 2, "automatic end after an attack switches to red turn 2")
+	_check(main.game.active_unit_id == 2 and main.game.turn_number == 1, "automatic end after an attack passes to the next unit")
 
-	# Ending a turn by hand still skips a team that is structurally unable to act.
+	# Finishing every unit wraps to round 2 and resets the rolled order.
+	main._restart_button.pressed.emit()
+	await process_frame
+	for i in 6:
+		main.game.end_turn()
+	main._sync_board()
+	main._update_ui()
+	_check(main.game.turn_number == 2 and main.game.active_unit() != null and main.game.active_unit().id == main.game.turn_order[0], "finishing all units wraps to round 2 at the first rolled unit")
+	_check(main.game.active_unit().done == false, "new round resets the first unit")
+	var blue_ready := true
+	for unit in main.game.living_units(TM.BLUE):
+		if unit.done:
+			blue_ready = false
+	_check(blue_ready, "new round resets all units")
+
+	# A blocked active unit auto-advances when others can still act.
 	main._restart_button.pressed.emit()
 	await process_frame
 	main.game.terrain.fill(TacticsGame.Terrain.ROCK)
 	for row in range(4, 8):
 		for col in range(8):
 			main.game.terrain[row * TacticsGame.GRID_SIZE + col] = TacticsGame.Terrain.GRASS
-	var walled_reds := main.game.living_units(TM.RED)
-	var red_cells: Array[Vector2i] = [Vector2i(0, 7), Vector2i(0, 6), Vector2i(1, 7)]
-	for index in walled_reds.size():
-		walled_reds[index].row = red_cells[index].x
-		walled_reds[index].col = red_cells[index].y
-	_check(main.game.team_has_actions(TM.BLUE) and not main.game.team_has_actions(TM.RED), "red is walled in while blue keeps moves")
-	main._end_turn_button.pressed.emit()
-	await process_frame
-	_check(main.game.active_team == TM.RED and main.game.turn_number == 2 and main._auto_end_pending, "walled-in red turn starts then schedules automatic skip")
+	var walled_active := main.game.active_unit()
+	walled_active.row = 0
+	walled_active.col = 0
+	main._sync_board()
+	main._update_ui()
+	_check(not main.game.unit_has_action(walled_active), "active unit walled in has no action")
+	main._check_auto_end_turn()
+	_check(main._auto_end_pending, "blocked active unit schedules automatic advance when others can act")
 	await create_timer(TacticsMain.AUTO_END_DELAY + 0.15).timeout
 	await process_frame
-	_check(main.game.active_team == TM.BLUE and main.game.turn_number == 3, "walled-in team is skipped automatically back to blue")
-	_check(main._turn_banner.text == "TURNO DEL ALBA", "skip chain announces the blue turn banner")
-	_check(main.log_lines.has("Turno 2 · Rojo") and main.log_lines.has("Turno 3 · Azul"), "skip chain logs both turn changes")
+	_check(main.game.active_unit() != null and main.game.active_unit().id != walled_active.id, "blocked unit is skipped automatically")
 
-	# If neither team can act, automatic switching would loop forever: keep the manual button.
+	# If nobody can act even after reset, keep the manual button to avoid an endless loop.
 	main._restart_button.pressed.emit()
 	await process_frame
 	main.game.terrain.fill(TacticsGame.Terrain.ROCK)
@@ -2715,21 +2868,18 @@ func _test_auto_end_flow() -> void:
 		stale_red_units[index].col = 7 - index
 	main._check_auto_end_turn()
 	main._update_ui()
-	_check(not main._auto_end_pending, "two fully blocked teams do not auto-switch in a loop")
+	_check(not main._auto_end_pending, "fully blocked sides do not auto-switch in a loop")
 	_check(main._status_label.text == "Pulsa Fin del turno", "stalemate asks for manual end turn")
+	var before_manual := main.game.active_unit_id
 	main._end_turn_button.pressed.emit()
 	await process_frame
-	_check(
-		main.game.active_team == TM.RED and main.game.turn_number == 2 and not main._auto_end_pending,
-		"stalemate manual end turn switches once without chaining"
-	)
+	_check(main.game.active_unit_id != before_manual and not main._auto_end_pending, "stalemate manual end turn advances once without chaining")
 
 	main.queue_free()
 	await create_timer(0.25).timeout
 	await process_frame
 	await process_frame
 	_cleanup_settings_files(test_settings_path)
-
 
 func _test_local_skirmish_lobby() -> void:
 	var scene: PackedScene = load("res://scenes/main.tscn")
