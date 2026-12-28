@@ -2831,6 +2831,7 @@ func _server_apply_adventure_action(peer_id: int, action: Dictionary) -> bool:
 							event = {
 								"kind": "ability", "ability": ability_id, "unit_id": user.id,
 								"healed": healed, "square": int(ability_result["square"]),
+								"healed_units": ability_result.get("healed_units", []),
 							}
 							_append_log("%s usa %s (+%d PV)" % [
 								_adventure_unit_title(user), AdventureData.ability_name(user.unit_class, ability_id), healed
@@ -2982,7 +2983,18 @@ func _play_adventure_event(event: Dictionary) -> void:
 				)
 			elif event.has("healed"):
 				_play_sfx(_select_player, 0.03)
-				board_view.play_text_popup(int(event.get("square", -1)), "+%d" % int(event.get("healed", 0)), Color("9fe0a0"))
+				var healed_units: Array = event.get("healed_units", [])
+				if healed_units.is_empty():
+					board_view.play_text_popup(int(event.get("square", -1)), "+%d" % int(event.get("healed", 0)), Color("9fe0a0"))
+				else:
+					for healed_variant in healed_units:
+						if healed_variant is Dictionary:
+							var healed_entry: Dictionary = healed_variant
+							board_view.play_text_popup(
+								int(healed_entry.get("square", -1)),
+								"+%d" % int(healed_entry.get("healed", 0)),
+								Color("9fe0a0")
+							)
 			else:
 				_play_sfx(_select_player, 0.03)
 		"end":

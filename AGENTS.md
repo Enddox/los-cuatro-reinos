@@ -2,7 +2,7 @@
 
 ## Qué es este proyecto
 
-Táctica cooperativa medieval **Dark Gothic** hecha en **Godot 4.8** con GDScript. La demo es un duelo por turnos entre héroes (cada uno con raza y clase) y enemigos controlados por IA, con campo procedural y juego en línea por ENet (anfitrión autoritativo) o local. En local con 1 jugador la aventura empieza como **1v1** por defecto y la sala permite añadir bots aliados y enemigos extra; en línea es **2v2** (hasta 4 héroes, con compañero IA si el anfitrión inicia solo). La aventura usa **turnos individuales ordenados por una tirada de `d20 + Destreza`** al inicio del combate, atributos (Fuerza, Destreza, Inteligencia y Suerte), puntos de movimiento gastables y habilidades de clase. También conserva una **Prueba local PVP** clásica, ahora con turnos individuales intercalados por Destreza y sus reglas clásicas de acción.
+Táctica cooperativa medieval **Dark Gothic** hecha en **Godot 4.8** con GDScript. La demo es un duelo por turnos entre héroes (cada uno con raza y clase) y enemigos controlados por IA, con campo procedural y juego en línea por ENet (anfitrión autoritativo) o local. En local con 1 jugador la aventura empieza como **1v1** por defecto y la sala permite añadir bots aliados y enemigos extra; en línea es **2v2** (hasta 4 héroes, con compañero IA si el anfitrión inicia solo). La aventura usa **turnos individuales ordenados por una tirada de `d20 + Destreza`** al inicio del combate, atributos (Fuerza, Destreza, Inteligencia y Suerte), puntos de movimiento gastables y seis clases base de **Rango 1** (Guerrero, Mago, Pícaro, Arquero, Lancer y Healer). La evolución y el Rango 2 están aplazados. También conserva una **Prueba local PVP** clásica, ahora con turnos individuales intercalados por Destreza y sus reglas clásicas de acción.
 
 El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están aplazados en `todo.md`.
 
@@ -19,7 +19,7 @@ El rol de **Game Master** estilo D&D y el reclutamiento fuera de batalla están 
 | `scenes/main.tscn` | Escena raíz |
 | `scripts/tactics_game.gd` | Reglas PVP puras: mapa, movimiento BFS, combate, tirada de orden d20 + Destreza y turnos individuales intercalados |
 | `scripts/tactics_unit.gd` | Unidad: clase, raza, dueño, tipo, etiqueta, atributos, nivel, XP, tirada de orden, `move_left`, `attacked` |
-| `scripts/adventure_data.gd` | Razas, clases, atributos, stats derivadas, nivel, XP, habilidades e invocaciones |
+| `scripts/adventure_data.gd` | Razas, seis clases de Rango 1, atributos, stats derivadas, nivel, XP, habilidades e invocaciones |
 | `scripts/dice_roll.gd` | d20 + atributo con tope 20, pasivas 10 + atributo, dificultades y orden con empates |
 | `scripts/dice_roll_overlay.gd` | Dado d20 visual gótico, empate, 20/1, salto y tarjeta fija sin destellos |
 | `scripts/update_service.gd` | Actualizador GitHub Releases: versiones, descarga SHA-256, ZIP, script Windows y Android |

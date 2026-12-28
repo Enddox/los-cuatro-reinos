@@ -1,6 +1,6 @@
 # QA y playtest de la demo
 
-Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.6.0**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
+Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.7.0**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
 
 ## Cómo reportar un bug
 
@@ -26,7 +26,7 @@ Estado de las pruebas manuales, los reportes del equipo y la verificación autom
 
 Los reportes nuevos se añaden a esta tabla cuando se confirmen y se enlazan con su issue.
 
-## Checklist de prueba manual (v0.6.0)
+## Checklist de prueba manual (v0.7.0)
 
 Las casillas se marcan cuando se prueban en la versión publicada; hasta entonces quedan sin marcar. Las pruebas automatizadas cubren la lógica y esta lista cubre lo que pide ojos, ratón o un dispositivo real.
 
@@ -63,6 +63,16 @@ Las casillas se marcan cuando se prueban en la versión publicada; hasta entonce
 - [ ] Por Internet con reenvío del puerto UDP 7777 o VPN: la conexión funciona y el anfitrión recibe el aviso del firewall.
 - [ ] Cierre o salida del anfitrión: los clientes vuelven al menú con aviso.
 
+### Clases de Rango 1
+
+- [ ] La sala local y en línea permite ciclar seis clases: Guerrero, Mago, Pícaro, Arquero, Lancer y Healer.
+- [ ] Pícaro: Ataque furtivo golpea a un enemigo adyacente con +3 de daño e ignora DEF; no alcanza a distancia 2.
+- [ ] Lancer: Estocada alcanza a distancia 2 con +2 de daño y falla al intentar distancia 3.
+- [ ] Healer: Plegaria cura 5 PV a la Healer y a los aliados a 2 casillas o menos; no cura enemigos ni aliados a distancia 3; se desactiva si nadie en radio tiene PV perdidos.
+- [ ] Guerrero, Arquero y Mago conservan sus habilidades y stats.
+- [ ] La Prueba local PVP mantiene sus unidades fijas de Guerrero y Arquero.
+- [ ] El Rango 2 y la evolución de clases no aparecen en esta versión.
+
 ### Dado, atributos y orden de turno
 
 - [ ] La sala y el panel de héroe muestran Fuerza, Destreza, Inteligencia y Suerte; raza + clase suman 10 puntos fijos.
@@ -80,20 +90,20 @@ Las casillas se marcan cuando se prueban en la versión publicada; hasta entonce
 - [ ] Windows x64: descomprimir el ZIP de la release, abrir `LosCuatroReinos.exe` y jugar una aventura local completa.
 - [ ] Android arm64: instalar el APK, jugar en horizontal con controles táctiles y confirmar que se ve legible.
 - [ ] Menú principal y sala de espera: solo su contenido y el fondo gótico; no se ve el tablero ni el HUD de combate. Al iniciar una partida aparecen tablero y HUD, y al volver al menú desaparecen otra vez.
-- [ ] Menú: `VERSIÓN ACTUAL · v0.6.0` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
+- [ ] Menú: `VERSIÓN ACTUAL · v0.7.0` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
 - [ ] Al terminar la descarga, el panel sigue abierto con el changelog desplazable y el botón `REINICIAR` (Windows) o `INSTALAR` (Android); el juego no se cierra ni instala hasta pulsarlo.
-- [ ] Actualización desde v0.5.3 a v0.6.0: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
+- [ ] Actualización desde v0.6.0 a v0.7.0: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
 - [ ] Ajustes: cambios de audio, vídeo, sacudida/destellos y reasignación de teclas; se guardan al reabrir el juego y `RESTABLECER` los devuelve a fábrica.
 - [ ] Fuente del sistema legible en títulos, HUD, registro y ajustes; identidad Dark Gothic sin cian ni rejilla.
 - [ ] `GIRAR`/`F`, `M`, `F11`, `N`/`REINICIAR`, pausa con `Esc`.
 
 ## Verificación automatizada vigente
 
-Ejecutada el 2026-12-28 sobre la v0.6.0:
+Ejecutada el 2026-12-28 sobre la v0.7.0:
 
 | Suite | Resultado |
 |---|---|
-| `tests/test_tactics.gd` | 941 comprobaciones, 0 fallos |
+| `tests/test_tactics.gd` | 958 comprobaciones, 0 fallos |
 | `tests/test_update.gd` + `tests/update_fixture_server.py` | 83 comprobaciones, 0 fallos |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | 36 + 52 comprobaciones, 0 fallos |
 | `tests/test_disconnect.gd` + `tests/net_reconnect_client.gd` | 42 + 14 comprobaciones, 0 fallos |
@@ -122,3 +132,4 @@ Estas decisiones están documentadas y no se implementan hasta hablarlas con el 
 - Probar la escaramuza local con bots aliados y enemigos extra en Windows y Android.
 - Revisar la animación del dado d20 en Windows y Android y confirmar que «reducir destellos» muestra la tarjeta fija.
 - Confirmar tiradas de Destreza, empates y orden intercalado en una partida en línea entre dos equipos.
+- Jugar una aventura completa con Pícaro, Lancer y Healer en Windows y Android.

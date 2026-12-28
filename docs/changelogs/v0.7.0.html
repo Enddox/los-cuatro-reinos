@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog v0.7.0 · Los Cuatro Reinos</title>
+<meta name="description" content="Disponibles en la sala local y en línea: Guerrero, Mago, Pícaro, Arquero, Lancer y Healer.">
+<link rel="canonical" href="https://enddox.github.io/los-cuatro-reinos/changelogs/v0.7.0.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="frame">
+<header class="topbar">
+  <a class="brand" href="../index.html">
+    <img src="../assets/logo.svg" alt="" width="36" height="40">
+    <span class="brand-text"><strong>Los Cuatro Reinos</strong><small>Documentación de diseño · Demo v0.7.0</small></span>
+  </a>
+  <form class="top-search" action="../search.html" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar en GDD, ADR, QA, changelogs…" aria-label="Buscar en la documentación">
+  </form>
+  <div class="top-links">
+    <a href="../releases.html">Releases</a>
+    <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+  </div>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+</header>
+<div class="shell">
+<nav class="sidebar" id="sidebar" aria-label="Navegación de la documentación">
+  <p class="nav-title">Explorar</p>
+  <ul class="nav-list">
+    <li><a href="../index.html"><span>Inicio</span><small>Portada y accesos</small></a></li><li><a href="../gdd.html"><span>GDD</span><small>Documento de diseño</small></a></li><li><a href="../adr/index.html"><span>ADRs</span><small>Decisiones de diseño</small></a></li><li><a href="../qa.html"><span>QA y playtest</span><small>Checklist y reportes</small></a></li><li><a href="../roadmap.html"><span>Roadmap</span><small>Pendientes</small></a></li><li><a href="../changelogs/index.html" aria-current="page"><span>Changelogs</span><small>Historial de versiones</small></a></li><li><a href="../releases.html"><span>Versiones y releases</span><small>Descargas y API de GitHub</small></a></li><li><a href="../search.html"><span>Buscar</span><small>Buscar en la documentación</small></a></li>
+  </ul>
+  <p class="nav-title">Repositorio</p>
+  <ul class="nav-list">
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener"><span>Repositorio en GitHub</span><small>Código y fuentes</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener"><span>Issues</span><small>Bugs y propuestas</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/pulls" rel="noopener"><span>Pull requests</span><small>Cambios en revisión</small></a></li>
+    <li><a href="https://github.com/Enddox/los-cuatro-reinos/releases/latest" rel="noopener"><span>Última release</span><small>Descargar demo v0.7.0</small></a></li>
+  </ul>
+  <div class="status-card">
+    <span class="badge badge-gold">Demo v0.7.0</span>
+    <p>Este proyecto sigue siendo una demo. No hay versión 1.0 hasta que el equipo lo decida.</p>
+  </div>
+</nav>
+<main class="main" id="contenido">
+  <header class="page-head">
+    <p class="eyebrow">Changelog · v0.7.0</p>
+    <h1>Changelog v0.7.0</h1>
+    <p class="page-sub">Fuente: <code>changelogs/game/v0.7.0.md</code> · Se edita por pull request y se regenera con <code>python tools/build_docs.py</code>.</p>
+  </header>
+  <article class="prose">
+<ul><li>Fecha: 2026-12-28</li><li>Componente: juego (Windows x64 / Android arm64)</li><li>Versión: 0.7.0 (sigue siendo demo)</li><li>Rama: <code>feat/clases-rango-1</code></li><li>Issue: #44</li><li>Release: https://github.com/Enddox/los-cuatro-reinos/releases/tag/v0.7.0</li></ul>
+<h2 id="seis-clases-base-de-rango-1">Seis clases base de Rango 1</h2>
+<ul><li>Disponibles en la sala local y en línea: Guerrero, Mago, Pícaro, Arquero, Lancer y Healer.</li><li><strong>Pícaro</strong>: cuerpo a cuerpo ágil (PV 16, ATQ 8, DEF 1, MOV 4, alcance 1) con Ataque furtivo: +3 de daño e ignora DEF.</li><li><strong>Lancer</strong>: lanza de alcance 2 (PV 22, ATQ 9, DEF 2, MOV 4) con Estocada: +2 de daño.</li><li><strong>Healer</strong>: apoyo de alcance 1–2 (PV 16, ATQ 6, DEF 1, MOV 4) con Plegaria: cura 5 PV a la Healer y a los aliados a 2 casillas o menos.</li><li>Guerrero, Arquero y Mago mantienen sus stats y habilidades.</li><li>Cada clase aporta 5 puntos de atributo y usa las fórmulas de PV/ATQ/DEF/MOV, crecimiento exponencial y orden por <code>d20 + Destreza</code> ya existentes.</li><li>La Prueba local PVP clásica mantiene sus unidades fijas de Guerrero y Arquero.</li><li>El sistema de evolución y las clases de Rango 2 quedan fuera de esta versión.</li><li>Versión 0.7.0 (Android <code>versionCode=13</code>).</li></ul>
+<h3 id="verificación">Verificación</h3>
+<ul><li><code>tests/test_tactics.gd</code>: 958 comprobaciones, 0 fallos.</li><li><code>tests/test_update.gd</code> + <code>tests/update_fixture_server.py</code>: 83 comprobaciones, 0 fallos.</li><li><code>tests/test_multiplayer.gd</code> + <code>tests/net_client.gd</code>: 36 + 52 comprobaciones, 0 fallos.</li><li><code>tests/test_disconnect.gd</code> + <code>tests/net_reconnect_client.gd</code>: 42 + 14 comprobaciones, 0 fallos.</li><li><code>--check-only</code> correcto en los scripts tocados.</li><li>Revisión visual en ventana real de la sala con la clase Healer y su descripción.</li><li>APK exportado con <code>versionName 0.7.0</code>, <code>versionCode 13</code>, <code>REQUEST_INSTALL_PACKAGES</code>, <code>arm64-v8a</code> y firma debug.</li></ul>
+</article>
+  <footer class="page-foot">
+    <div class="page-actions"><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/edit/main/changelogs/game/v0.7.0.md" rel="noopener">Editar en GitHub</a><a class="btn btn-ghost" href="https://github.com/Enddox/los-cuatro-reinos/blob/main/changelogs/game/v0.7.0.md" rel="noopener">Ver fuente Markdown</a></div>
+    <p>Documentación de <strong>Los Cuatro Reinos</strong> · Demo v0.7.0. Generada desde el repositorio con <code>python tools/build_docs.py</code> y publicada con GitHub Pages.</p>
+  </footer>
+</main>
+</div>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>Los Cuatro Reinos · demo táctica medieval Dark Gothic · Godot 4.8</span>
+    <nav aria-label="Enlaces del repositorio">
+      <a href="https://github.com/Enddox/los-cuatro-reinos" rel="noopener">GitHub</a>
+      <a href="https://github.com/Enddox/los-cuatro-reinos/issues" rel="noopener">Issues</a>
+      <a href="../changelogs/index.html">Changelogs</a>
+      <a href="../releases.html">Releases</a>
+    </nav>
+  </div>
+</footer>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

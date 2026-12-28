@@ -46,6 +46,7 @@ func _run_tests() -> void:
 	_test_dexterity_order()
 	_test_disconnect_rules()
 	_test_enemy_ai()
+	_test_rank_one_class_abilities()
 	_test_settings_store()
 	_test_gothic_identity()
 	_test_update_metadata()
@@ -375,11 +376,22 @@ func _test_auto_end_rules() -> void:
 func _test_adventure_data() -> void:
 	_check(AdventureData.RACES.size() == 4, "adventure defines four races")
 	_check(
-		AdventureData.CLASS_ORDER.size() == 3
-		and AdventureData.CLASS_ORDER.has(TacticsGame.UnitClass.MAGE),
-		"adventure classes include Warrior, Archer and Mage"
+		AdventureData.CLASS_ORDER.size() == 6
+		and AdventureData.CLASS_ORDER.has(TacticsGame.UnitClass.WARRIOR)
+		and AdventureData.CLASS_ORDER.has(TacticsGame.UnitClass.ARCHER)
+		and AdventureData.CLASS_ORDER.has(TacticsGame.UnitClass.MAGE)
+		and AdventureData.CLASS_ORDER.has(TacticsGame.UnitClass.ROGUE)
+		and AdventureData.CLASS_ORDER.has(TacticsGame.UnitClass.LANCER)
+		and AdventureData.CLASS_ORDER.has(TacticsGame.UnitClass.HEALER),
+		"adventure classes include the six Rank 1 base classes"
 	)
-	_check(TacticsGame.class_name_for(TacticsGame.UnitClass.MAGE) == "Mago", "Mage class has a Spanish name")
+	_check(
+		TacticsGame.class_name_for(TacticsGame.UnitClass.MAGE) == "Mago"
+		and TacticsGame.class_name_for(TacticsGame.UnitClass.ROGUE) == "Pícaro"
+		and TacticsGame.class_name_for(TacticsGame.UnitClass.LANCER) == "Lancer"
+		and TacticsGame.class_name_for(TacticsGame.UnitClass.HEALER) == "Healer",
+		"base classes have their expected names"
+	)
 	# Race + class distribute 5 + 5 attribute points = 10 fixed points.
 	var point_totals_ok := true
 	for race_index in AdventureData.RACES.size():
@@ -396,14 +408,20 @@ func _test_adventure_data() -> void:
 			class_total += int(class_attrs[attribute])
 		if class_total != 5:
 			point_totals_ok = false
+	var final_range_ok := true
 	for race_index in AdventureData.RACES.size():
 		for class_value in AdventureData.CLASS_ORDER:
 			var total := 0
+			var attrs := AdventureData.hero_attributes(race_index, class_value)
 			for attribute in DiceRoll.ATTRIBUTES:
-				total += int(AdventureData.hero_attributes(race_index, class_value)[attribute])
+				var value := int(attrs[attribute])
+				total += value
+				if value < 1 or value > 4:
+					final_range_ok = false
 			if total != 10:
 				point_totals_ok = false
 	_check(point_totals_ok, "each race and class grants 5 attribute points for 10 fixed points per hero")
+	_check(final_range_ok, "every race + class combination keeps final attributes between 1 and 4")
 	var human_warrior_attrs := AdventureData.hero_attributes(AdventureData.Race.HUMANO, CS.WARRIOR)
 	_check(
 		int(human_warrior_attrs["strength"]) == 3 and int(human_warrior_attrs["dexterity"]) == 2
@@ -428,11 +446,38 @@ func _test_adventure_data() -> void:
 		and int(elf_archer["move_range"]) == 5,
 		"Elf Archer gets +1 MOV from Dexterity 4"
 	)
+	var human_rogue := AdventureData.hero_stats(AdventureData.Race.HUMANO, CS.ROGUE)
+	_check(
+		int(human_rogue["hp"]) == 20 and int(human_rogue["atk"]) == 11 and int(human_rogue["def"]) == 4
+		and int(human_rogue["move_range"]) == 4 and int(human_rogue["max_range"]) == 1,
+		"Human Rogue level 1 stats derive from attributes (20/11/4/4, range 1)"
+	)
+	var dwarf_lancer := AdventureData.hero_stats(AdventureData.Race.ENANO, CS.LANCER)
+	_check(
+		int(dwarf_lancer["hp"]) == 30 and int(dwarf_lancer["atk"]) == 13 and int(dwarf_lancer["def"]) == 4
+		and int(dwarf_lancer["move_range"]) == 4 and int(dwarf_lancer["max_range"]) == 2,
+		"Dwarf Lancer level 1 stats derive from attributes (30/13/4/4, range 2)"
+	)
+	var elf_healer := AdventureData.hero_stats(AdventureData.Race.ELFO, CS.HEALER)
+	_check(
+		int(elf_healer["hp"]) == 18 and int(elf_healer["atk"]) == 9 and int(elf_healer["def"]) == 5
+		and int(elf_healer["move_range"]) == 5 and int(elf_healer["max_range"]) == 2,
+		"Elf Healer level 1 stats derive from attributes (18/9/5/5, range 2)"
+	)
 	_check(
 		AdventureData.primary_attribute(CS.WARRIOR) == "strength"
 		and AdventureData.primary_attribute(CS.ARCHER) == "dexterity"
-		and AdventureData.primary_attribute(CS.MAGE) == "intelligence",
-		"primary attribute matches each class (Warrior STR, Archer DEX, Mage INT)"
+		and AdventureData.primary_attribute(CS.MAGE) == "intelligence"
+		and AdventureData.primary_attribute(CS.ROGUE) == "dexterity"
+		and AdventureData.primary_attribute(CS.LANCER) == "strength"
+		and AdventureData.primary_attribute(CS.HEALER) == "intelligence",
+		"primary attribute matches each of the six base classes"
+	)
+	_check(
+		String(AdventureData.abilities_for(CS.ROGUE)[0]["id"]) == "backstab"
+		and String(AdventureData.abilities_for(CS.LANCER)[0]["id"]) == "lance_thrust"
+		and String(AdventureData.abilities_for(CS.HEALER)[0]["id"]) == "prayer",
+		"Rogue, Lancer and Healer have their own base ability"
 	)
 	# Level 20 exponential growth with approved percentages.
 	var grown_warrior := AdventureData.hero_stats(AdventureData.Race.ENANO, CS.WARRIOR, 20)
@@ -1389,6 +1434,120 @@ func _test_enemy_ai() -> void:
 		str(adjacent_archer_plan["type"]) == "attack" and int(adjacent_archer_plan["target_id"]) == maze_prey.id,
 		"archer AI attacks an adjacent enemy without a dead zone"
 	)
+
+
+func _test_rank_one_class_abilities() -> void:
+	# Healer Plegaria: heals self and allied units within 2 tiles (Chebyshev).
+	var heal_adv := AdventureGame.new()
+	heal_adv.reset_adventure(321, [
+		{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.HEALER},
+		{"owner_id": 2, "race": AdventureData.Race.ELFO, "unit_class": CS.WARRIOR},
+		{"owner_id": 3, "race": AdventureData.Race.HUMANO, "unit_class": CS.WARRIOR},
+	], 1)
+	heal_adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var healer: TacticsUnit = null
+	var ally_near: TacticsUnit = null
+	var ally_far: TacticsUnit = null
+	for hero in heal_adv.heroes():
+		if hero.owner_id == 1:
+			healer = hero
+		elif hero.owner_id == 2:
+			ally_near = hero
+		else:
+			ally_far = hero
+	var heal_enemy: TacticsUnit = heal_adv.living_units(TM.RED)[0]
+	_check(healer != null and ally_near != null and ally_far != null, "Healer party has three heroes")
+	healer.row = 4
+	healer.col = 4
+	ally_near.row = 4
+	ally_near.col = 5
+	ally_far.row = 4
+	ally_far.col = 7
+	heal_enemy.row = 0
+	heal_enemy.col = 0
+	for unit in [healer, ally_near, ally_far]:
+		unit.hp = maxi(1, unit.max_hp - 5)
+		unit.attacked = false
+		unit.done = false
+		unit.move_left = unit.move_range
+	heal_enemy.hp = maxi(1, heal_enemy.max_hp - 5)
+	var enemy_hp_before := heal_enemy.hp
+	_check(heal_adv.can_use_ability(healer, "prayer"), "Healer Plegaria is available when allies are wounded")
+	var prayer := heal_adv.use_ability(healer, "prayer")
+	_check(
+		bool(prayer.get("ok", false)) and int(prayer.get("healed", 0)) == 10
+		and (prayer.get("healed_units", []) as Array).size() == 2,
+		"Plegaria heals the Healer and one nearby ally for 5 each"
+	)
+	_check(
+		healer.hp == healer.max_hp and ally_near.hp == ally_near.max_hp
+		and ally_far.hp == ally_far.max_hp - 5 and heal_enemy.hp == enemy_hp_before,
+		"Plegaria reaches radius 2, not distance 3, and ignores enemies"
+	)
+	_check(healer.attacked and not heal_adv.can_use_ability(healer, "prayer"), "Plegaria spends the Healer action")
+	healer.attacked = false
+	healer.hp = healer.max_hp
+	ally_near.hp = ally_near.max_hp
+	ally_far.hp = ally_far.max_hp
+	_check(not heal_adv.can_use_ability(healer, "prayer"), "Plegaria is disabled when nobody in range is wounded")
+
+	# Rogue backstab: melee attack that ignores DEF with +3 damage.
+	var rogue_adv := AdventureGame.new()
+	rogue_adv.reset_adventure(322, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.ROGUE}], 1)
+	rogue_adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var rogue: TacticsUnit = rogue_adv.heroes()[0]
+	var rogue_enemy: TacticsUnit = rogue_adv.living_units(TM.RED)[0]
+	rogue.row = 4
+	rogue.col = 4
+	rogue_enemy.row = 4
+	rogue_enemy.col = 5
+	rogue_enemy.max_hp = 50
+	rogue_enemy.hp = 50
+	rogue_enemy.def = 50
+	rogue.attacked = false
+	rogue.done = false
+	rogue.move_left = rogue.move_range
+	_check(rogue_adv.can_use_ability(rogue, "backstab"), "Rogue backstab is available on an adjacent enemy")
+	var backstab := rogue_adv.use_ability(rogue, "backstab", rogue_enemy.id)
+	var expected_backstab := rogue.atk + 3
+	_check(
+		bool(backstab.get("ok", false)) and int(backstab.get("damage", 0)) == expected_backstab
+		and rogue_enemy.hp == 50 - expected_backstab and rogue.attacked,
+		"backstab adds +3 damage, ignores DEF and spends the action"
+	)
+	rogue_enemy.col = 6
+	rogue.attacked = false
+	rogue.done = false
+	_check(not rogue_adv.can_use_ability(rogue, "backstab"), "Rogue backstab requires an adjacent target")
+
+	# Lancer thrust: reach 2 attack with +2 damage.
+	var lancer_adv := AdventureGame.new()
+	lancer_adv.reset_adventure(323, [{"owner_id": 1, "race": AdventureData.Race.HUMANO, "unit_class": CS.LANCER}], 1)
+	lancer_adv.terrain.fill(TacticsGame.Terrain.GRASS)
+	var lancer: TacticsUnit = lancer_adv.heroes()[0]
+	var lancer_enemy: TacticsUnit = lancer_adv.living_units(TM.RED)[0]
+	lancer.row = 4
+	lancer.col = 4
+	lancer_enemy.row = 4
+	lancer_enemy.col = 6
+	lancer_enemy.max_hp = 50
+	lancer_enemy.hp = 50
+	lancer_enemy.def = 3
+	lancer.attacked = false
+	lancer.done = false
+	lancer.move_left = lancer.move_range
+	_check(lancer_adv.can_use_ability(lancer, "lance_thrust"), "Lancer Estocada reaches a target at distance 2")
+	var thrust := lancer_adv.use_ability(lancer, "lance_thrust", lancer_enemy.id)
+	var expected_thrust := maxi(1, lancer.atk + 2 - lancer_enemy.def)
+	_check(
+		bool(thrust.get("ok", false)) and int(thrust.get("damage", 0)) == expected_thrust
+		and lancer_enemy.hp == 50 - expected_thrust and lancer.attacked,
+		"Estocada adds +2 damage at range 2 and spends the action"
+	)
+	lancer_enemy.col = 7
+	lancer.attacked = false
+	lancer.done = false
+	_check(not lancer_adv.can_use_ability(lancer, "lance_thrust"), "Estocada cannot reach distance 3")
 
 
 func _test_adventure_local_flow() -> void:
@@ -2369,11 +2528,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.6.0", "project version is 0.6.0 for the updater")
+	_check(UpdateService.current_version() == "0.7.0", "project version is 0.7.0 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.6.0\"") and presets.contains("version/code=12"),
-		"Android export version matches project version 0.6.0 (code 12)"
+		presets.contains("version/name=\"0.7.0\"") and presets.contains("version/code=13"),
+		"Android export version matches project version 0.7.0 (code 13)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
