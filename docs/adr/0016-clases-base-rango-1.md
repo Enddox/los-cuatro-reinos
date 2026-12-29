@@ -15,19 +15,21 @@ y las clases especializadas de Rango 2 quedan fuera de esta etapa.
 
 - Las seis clases están en `AdventureData.CLASS_ORDER` y en `TacticsGame.UnitClass`, por lo
   que se pueden elegir al crear héroes locales y en línea.
-- Cada clase aporta 5 puntos de atributo (sumados a los 5 de la raza), un atributo
-  principal, stats base, alcance y una habilidad propia que gasta la acción.
+- Cada clase aporta 5 puntos de atributo repartidos solo entre Fuerza, Destreza e
+  Inteligencia (sumados a los 5 de la raza), un atributo principal, stats base, alcance y una
+  habilidad propia que gasta la acción. Suerte queda siempre en 0 salvo equipamiento.
 
 | Clase | Fue | Des | Int | Suer | PV | ATQ | DEF | MOV | Alcance | Atributo principal | Habilidad |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|
-| Guerrero | 2 | 1 | 1 | 1 | 24 | 9 | 3 | 4 | 1 | Fuerza | Segundo aliento: cura 6 PV a sí mismo |
-| Arquero | 1 | 2 | 1 | 1 | 18 | 8 | 1 | 4 | 1–3 | Destreza | Disparo certero: +2 de daño e ignora DEF |
-| Mago | 1 | 1 | 2 | 1 | 14 | 7 | 0 | 4 | 1–2 | Inteligencia | Invocar Espíritu en casilla adyacente |
-| Pícaro | 1 | 2 | 1 | 1 | 16 | 8 | 1 | 4 | 1 | Destreza | Ataque furtivo: +3 de daño e ignora DEF |
-| Lancer | 2 | 1 | 1 | 1 | 22 | 9 | 2 | 4 | 1–2 | Fuerza | Estocada: ataque a alcance 2 con +2 de daño |
-| Healer | 0 | 2 | 2 | 1 | 16 | 6 | 1 | 4 | 1–2 | Inteligencia | Plegaria: cura 5 PV a la Healer y a aliados a 2 casillas o menos |
+| Guerrero | 2 | 1 | 2 | 0 | 24 | 9 | 3 | 4 | 1 | Fuerza | Segundo aliento: cura 6 PV a sí mismo |
+| Arquero | 1 | 2 | 2 | 0 | 18 | 8 | 1 | 4 | 1–3 | Destreza | Disparo certero: +2 de daño e ignora DEF |
+| Mago | 2 | 1 | 2 | 0 | 14 | 7 | 0 | 4 | 1–2 | Inteligencia | Invocar Espíritu en casilla adyacente |
+| Pícaro | 2 | 2 | 1 | 0 | 16 | 8 | 1 | 4 | 1 | Destreza | Ataque furtivo: +3 de daño e ignora DEF |
+| Lancer | 2 | 2 | 1 | 0 | 22 | 9 | 2 | 4 | 1–2 | Fuerza | Estocada: ataque a alcance 2 con +2 de daño |
+| Healer | 1 | 2 | 2 | 0 | 16 | 6 | 1 | 4 | 1–2 | Inteligencia | Plegaria: cura 5 PV a la Healer y a aliados a 2 casillas o menos |
 
-- Las fórmulas de stats, crecimiento exponencial, XP y orden por `d20 + Destreza` de
+- Las fórmulas de stats (que usan Fuerza, Destreza e Inteligencia), crecimiento exponencial,
+  XP y orden por `d20 + Destreza` de
   [ADR-0015](0015-dado-d20-atributos-y-orden-de-turno.md) se aplican igual a las seis clases.
 - **Plegaria** usa el objetivo propio (`self`) y cura a todas las unidades aliadas vivas
   dentro de un radio Chebyshev de 2, incluida la Healer. Se desactiva si nadie en ese radio

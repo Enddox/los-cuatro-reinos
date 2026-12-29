@@ -95,27 +95,29 @@ revisan por issue, rama y pull request; ver [Documentación y web del proyecto](
 
 ### Razas y atributos
 
-Cada raza reparte 5 puntos de atributo y cada clase aporta otros 5; cada héroe tiene 10 puntos fijos que no suben con el nivel. El equipamiento podrá modificarlos en una fase posterior.
+Cada raza reparte 5 puntos y cada clase otros 5 solo entre Fuerza, Destreza e Inteligencia; cada héroe tiene 10 puntos fijos que no suben con el nivel. Suerte no recibe puntos de raza ni de clase: siempre empieza en 0 y solo el equipamiento podrá modificarla en una fase posterior.
 
 | Raza | Fuerza | Destreza | Inteligencia | Suerte |
 | --- | ---: | ---: | ---: | ---: |
-| Humano | 1 | 1 | 1 | 2 |
-| Elfo | 1 | 2 | 1 | 1 |
+| Humano | 2 | 1 | 2 | 0 |
+| Elfo | 1 | 2 | 2 | 0 |
 | Enano | 2 | 1 | 2 | 0 |
-| Orco | 2 | 2 | 0 | 1 |
+| Orco | 2 | 2 | 1 | 0 |
 
 ### Clases y estadísticas derivadas
 
 | Clase | Fuerza | Destreza | Inteligencia | Suerte | PV base | ATQ base | DEF base | Alcance | Habilidad (gasta la acción) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Guerrero | 2 | 1 | 1 | 1 | 24 | 9 | 3 | 1 (cuerpo a cuerpo) | Segundo aliento: recupera 6 PV |
-| Arquero | 1 | 2 | 1 | 1 | 18 | 8 | 1 | 1–3 (sin punto ciego) | Disparo certero: ataque a alcance 3 con +2 de daño e ignora DEF |
-| Mago | 1 | 1 | 2 | 1 | 14 | 7 | 0 | 1–2 (magia) | Invocar Espíritu (10 PV, 5 ATQ, 1 DEF, 4 MOV, alcance 1; máx. 2) |
-| Pícaro | 1 | 2 | 1 | 1 | 16 | 8 | 1 | 1 (cuerpo a cuerpo) | Ataque furtivo: +3 de daño e ignora DEF |
-| Lancer | 2 | 1 | 1 | 1 | 22 | 9 | 2 | 1–2 (lanza) | Estocada: ataque a alcance 2 con +2 de daño |
-| Healer | 0 | 2 | 2 | 1 | 16 | 6 | 1 | 1–2 (apoyo) | Plegaria: cura 5 PV a la Healer y a aliados a 2 casillas o menos |
+| Guerrero | 2 | 1 | 2 | 0 | 24 | 9 | 3 | 1 (cuerpo a cuerpo) | Segundo aliento: recupera 6 PV |
+| Arquero | 1 | 2 | 2 | 0 | 18 | 8 | 1 | 1–3 (sin punto ciego) | Disparo certero: ataque a alcance 3 con +2 de daño e ignora DEF |
+| Mago | 2 | 1 | 2 | 0 | 14 | 7 | 0 | 1–2 (magia) | Invocar Espíritu (10 PV, 5 ATQ, 1 DEF, 4 MOV, alcance 1; máx. 2) |
+| Pícaro | 2 | 2 | 1 | 0 | 16 | 8 | 1 | 1 (cuerpo a cuerpo) | Ataque furtivo: +3 de daño e ignora DEF |
+| Lancer | 2 | 2 | 1 | 0 | 22 | 9 | 2 | 1–2 (lanza) | Estocada: ataque a alcance 2 con +2 de daño |
+| Healer | 1 | 2 | 2 | 0 | 16 | 6 | 1 | 1–2 (apoyo) | Plegaria: cura 5 PV a la Healer y a aliados a 2 casillas o menos |
 
 Las seis son las clases base de Rango 1; la evolución y las clases de Rango 2 quedan fuera de esta etapa. La Prueba local PVP mantiene sus unidades fijas de Guerrero y Arquero y los enemigos generados siguen usando Guerrero y Arquero por ahora.
+
+Suerte siempre empieza en 0 desde la creación (solo equipamiento podrá cambiarla más adelante).
 
 Fórmulas de nivel 1:
 
@@ -390,12 +392,12 @@ El botón `AJUSTES` del menú principal o de la pausa abre un panel con cuatro p
 
 ## Validación
 
-- `test_tactics.gd`: 970 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con atributos, stats derivadas, crecimiento exponencial y XP, d20 con tope y empates, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con orden por Destreza y cola estable, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con atributos, tiradas, unidad activa y cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con sala de bots aliados y enemigos extra, reinicio que conserva la configuración, clases base de Rango 1 con sus habilidades (Plegaria, Ataque furtivo y Estocada) y sprites propios en ambos equipos, orden de turno por Destreza intercalado en PvP y aventura, dado visual y reducción de destellos, resaltado de la unidad activa en turnos de héroe, bot y enemigo, menú principal y sala propios con tablero y HUD ocultos fuera de partida, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, sala local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
+- `test_tactics.gd`: 971 comprobaciones, 0 fallos (reglas PVP y auto-pase, razas/clases con atributos, stats derivadas, crecimiento exponencial y XP, d20 con tope y empates, distancia Chebyshev y movimiento diagonal, arquero alcance 1-3, ataque manual a casillas vacías y aliados, generador procedural con conectividad y 1–6 enemigos explícitos, IA con pathfinding BFS alrededor de muros y arquero sin punto ciego, turnos por unidad con orden por Destreza y cola estable, partida de 3 jugadores donde terminar una unidad no termina las demás, invocaciones con turno separado insertadas en la cola, retirada de héroe e invocaciones del combate y cola, snapshot con atributos, tiradas, unidad activa y cola y sin unidades retiradas, puntos de movimiento gastables en varios tramos con ataque intermedio, PVP local, aventura local 1v1 por defecto con sala de bots aliados y enemigos extra, reinicio que conserva la configuración, clases base de Rango 1 con sus habilidades (Plegaria, Ataque furtivo y Estocada), Suerte 0 desde raza/clase y sprites propios en ambos equipos, orden de turno por Destreza intercalado en PvP y aventura, dado visual y reducción de destellos, resaltado de la unidad activa en turnos de héroe, bot y enemigo, menú principal y sala propios con tablero y HUD ocultos fuera de partida, aventura local con Mago y ronda, modo local de 2 jugadores en la misma PC con 2v2 por defecto y selección solo en el turno activo, menú contextual de acciones y submenú Habilidades con Segundo aliento, Disparo certero e Invocar Espíritu, sala local y hosting, ajustes, audio, picking, identidad gótica con fuente del sistema por defecto, versión visible en el menú, metadatos de actualización y botón ACTUALIZAR).
 - `test_multiplayer.gd` + `net_client.gd`: integración en línea anfitrión + cliente headless (36 + 52 comprobaciones, 0 fallos): sala, elección de raza/clase por RPC, inicio con tiradas de Destreza y cola sincronizadas, propiedad de unidades y selección solo en turno activo, menú de acciones y submenú Habilidades en cliente, Invocar Espíritu en el turno del Mago, espíritu en su turno separado posterior (mover/esperar), esperar al Mago, resolución de turnos IA, héroe del anfitrión en su propio turno, ronda 2 sincronizada con unidad activa, puntos y acción restaurados, cierre del anfitrión y vuelta al menú.
 - `test_disconnect.gd` + `net_reconnect_client.gd`: integración en línea real (42 + 14 comprobaciones, 0 fallos): desconexión en combate, pausa automática, estado congelado, botones `SEGUIR ESPERANDO` y `CONTINUAR SIN EL JUGADOR`, reconexión con el mismo cliente y reanudación automática, segunda desconexión y retirada inmediata de todas las unidades del jugador de `units` y `turn_order`.
 - `test_update.gd` + `update_fixture_server.py`: 83 comprobaciones, 0 fallos: versiones, parseo de release y digest/notas SHA-256, descarga HTTP local con progreso y rechazo de hash incorrecto, extracción ZIP, script actualizador de Windows ejecutado sobre carpetas temporales, comprobación automática al entrar al menú (resaltado del botón, aviso, estilo primario y estados al día/error) y flujo manual de `ACTUALIZAR` en Windows y Android (espera al botón `REINICIAR`/`INSTALAR`, changelog visible y aplicación una sola vez).
 - `--check-only` en todos los scripts, importación headless y escena headless sin errores.
-- `python tools/build_docs.py --check`: 37 páginas HTML, 15 ADR y 14 changelogs generados, versión 0.7.1 y 0 enlaces internos rotos.
+- `python tools/build_docs.py --check`: 38 páginas HTML, 15 ADR y 15 changelogs generados, versión 0.7.2 y 0 enlaces internos rotos.
 - `asset_report.py` (skill create-game-assets): 17/17 texturas de UI con alfa real y paleta ≤ 96 colores.
 - Revisión visual en ventana real de la Healer visible en el tablero y la sala con las seis clases de Rango 1, la tirada de dado d20 en PvP y aventura, el menú principal y la sala sin tablero ni HUD, partida con tablero y HUD, panel de actualización con changelog y botón `REINICIAR`, sala de espera, resaltado de la unidad activa, menú de acciones/submenú Habilidades, pausa por desconexión y PVP local con turnos intercalados.
 

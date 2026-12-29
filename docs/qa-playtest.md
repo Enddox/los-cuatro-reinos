@@ -1,6 +1,6 @@
 # QA y playtest de la demo
 
-Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.7.1**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
+Estado de las pruebas manuales, los reportes del equipo y la verificación automatizada de la demo vigente (**v0.7.2**). Los bugs concretos se registran como issues en GitHub; este documento resume el estado y la checklist de prueba.
 
 ## Cómo reportar un bug
 
@@ -26,9 +26,11 @@ Estado de las pruebas manuales, los reportes del equipo y la verificación autom
 
 | Pícaro, Lancer y Healer invisibles | v0.7.0 | Las tres clases nuevas no tenían textura y no se dibujaban en el tablero | Corregido en v0.7.1 (issue #46) | Sprites propios en Azul y Rojo; `UnitArt` carga las seis clases |
 
+| Suerte sumaba en raza y clase | v0.7.1 | Suerte recibía puntos de raza/clase y no debía | Corregido en v0.7.2 (issue #48) | Suerte siempre 0 desde raza/clase; los 5 puntos van a Fuerza, Destreza e Inteligencia |
+
 Los reportes nuevos se añaden a esta tabla cuando se confirmen y se enlazan con su issue.
 
-## Checklist de prueba manual (v0.7.1)
+## Checklist de prueba manual (v0.7.2)
 
 Las casillas se marcan cuando se prueban en la versión publicada; hasta entonces quedan sin marcar. Las pruebas automatizadas cubren la lógica y esta lista cubre lo que pide ojos, ratón o un dispositivo real.
 
@@ -78,7 +80,7 @@ Las casillas se marcan cuando se prueban en la versión publicada; hasta entonce
 
 ### Dado, atributos y orden de turno
 
-- [ ] La sala y el panel de héroe muestran Fuerza, Destreza, Inteligencia y Suerte; raza + clase suman 10 puntos fijos.
+- [ ] La sala y el panel de héroe muestran Fuerza, Destreza, Inteligencia y Suerte; raza + clase suman 10 puntos fijos solo entre Fuerza, Destreza e Inteligencia, y Suerte siempre vale 0.
 - [ ] El panel de unidad muestra nivel, atributos y PV/ATQ/DEF/MOV derivados (por ejemplo, Elfo Arquero: 22/12/5/5).
 - [ ] Al iniciar cualquier combate aparece la tirada de Destreza con dado d20, desglose `dado + DES = total` y tope 20.
 - [ ] Si dos unidades empatan, solo ellas repiten la tirada hasta romper el empate y el orden final queda visible.
@@ -93,20 +95,20 @@ Las casillas se marcan cuando se prueban en la versión publicada; hasta entonce
 - [ ] Windows x64: descomprimir el ZIP de la release, abrir `LosCuatroReinos.exe` y jugar una aventura local completa.
 - [ ] Android arm64: instalar el APK, jugar en horizontal con controles táctiles y confirmar que se ve legible.
 - [ ] Menú principal y sala de espera: solo su contenido y el fondo gótico; no se ve el tablero ni el HUD de combate. Al iniciar una partida aparecen tablero y HUD, y al volver al menú desaparecen otra vez.
-- [ ] Menú: `VERSIÓN ACTUAL · v0.7.1` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
+- [ ] Menú: `VERSIÓN ACTUAL · v0.7.2` visible; `ACTUALIZAR` se resalta y muestra aviso si hay una versión nueva; sin novedad o sin red queda normal.
 - [ ] Al terminar la descarga, el panel sigue abierto con el changelog desplazable y el botón `REINICIAR` (Windows) o `INSTALAR` (Android); el juego no se cierra ni instala hasta pulsarlo.
-- [ ] Actualización desde v0.7.0 a v0.7.1: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
+- [ ] Actualización desde v0.7.1 a v0.7.2: leer el changelog y pulsar `REINICIAR` (Windows) o `INSTALAR` (Android); tras reiniciar, el menú muestra la versión nueva.
 - [ ] Ajustes: cambios de audio, vídeo, sacudida/destellos y reasignación de teclas; se guardan al reabrir el juego y `RESTABLECER` los devuelve a fábrica.
 - [ ] Fuente del sistema legible en títulos, HUD, registro y ajustes; identidad Dark Gothic sin cian ni rejilla.
 - [ ] `GIRAR`/`F`, `M`, `F11`, `N`/`REINICIAR`, pausa con `Esc`.
 
 ## Verificación automatizada vigente
 
-Ejecutada el 2026-12-28 sobre la v0.7.1:
+Ejecutada el 2026-12-28 sobre la v0.7.2:
 
 | Suite | Resultado |
 |---|---|
-| `tests/test_tactics.gd` | 970 comprobaciones, 0 fallos |
+| `tests/test_tactics.gd` | 971 comprobaciones, 0 fallos |
 | `tests/test_update.gd` + `tests/update_fixture_server.py` | 83 comprobaciones, 0 fallos |
 | `tests/test_multiplayer.gd` + `tests/net_client.gd` | 36 + 52 comprobaciones, 0 fallos |
 | `tests/test_disconnect.gd` + `tests/net_reconnect_client.gd` | 42 + 14 comprobaciones, 0 fallos |
