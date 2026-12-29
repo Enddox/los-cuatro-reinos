@@ -253,6 +253,199 @@ def build_mage(team: dict) -> Image.Image:
     return image
 
 
+def build_rogue(team: dict) -> Image.Image:
+    image = Image.new("RGBA", (ART, ART), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+
+    # Slim legs and soft boots.
+    rect(d, 8, 17, 10, 21, LEATHER_DARK)
+    rect(d, 13, 17, 15, 21, LEATHER_DARK)
+    rect(d, 7, 21, 11, 22, LEATHER_DARK)
+    rect(d, 13, 21, 17, 22, LEATHER_DARK)
+    rect(d, 7, 22, 10, 22, OUTLINE)
+    rect(d, 14, 22, 16, 22, OUTLINE)
+
+    # Short hooded cloak behind the body.
+    poly(d, [(4, 9), (8, 8), (8, 18), (4, 18), (2, 14)], team["dark"])
+    rect(d, 4, 9, 5, 16, team["main"])
+    rect(d, 3, 12, 4, 14, team["light"])
+
+    # Light leather jerkin, belt and split skirt.
+    rect(d, 8, 9, 15, 16, team["main"])
+    rect(d, 8, 10, 9, 15, team["light"])
+    rect(d, 14, 10, 15, 16, team["dark"])
+    rect(d, 9, 10, 13, 15, LEATHER)
+    rect(d, 10, 10, 11, 14, LEATHER_DARK)
+    poly(d, [(10, 10), (12, 10), (15, 15), (13, 16)], LEATHER_DARK)
+    rect(d, 8, 15, 15, 16, LEATHER_DARK)
+    rect(d, 11, 15, 12, 16, GOLD)
+    poly(d, [(7, 16), (16, 16), (16, 19), (13, 18), (11, 19), (8, 19)], team["dark"])
+
+    # Hood and half mask.
+    poly(d, [(6, 5), (8, 2), (14, 2), (17, 5), (16, 9), (14, 10), (8, 10)], team["main"])
+    poly(d, [(6, 5), (8, 2), (12, 2), (10, 4), (8, 6)], team["light"])
+    rect(d, 12, 2, 15, 3, team["trim"])
+    rect(d, 9, 4, 10, 8, team["light"])
+    rect(d, 14, 4, 16, 8, team["dark"])
+    rect(d, 10, 5, 15, 8, SKIN)
+    rect(d, 10, 8, 14, 9, LEATHER_DARK)
+    rect(d, 12, 6, 13, 7, OUTLINE)
+    rect(d, 15, 5, 16, 8, team["dark"])
+    rect(d, 8, 5, 9, 8, team["dark"])
+
+    # Dagger arm on the right, small blade ready.
+    rect(d, 15, 10, 17, 12, LEATHER)
+    rect(d, 17, 10, 18, 11, SKIN)
+    rect(d, 14, 9, 16, 10, team["main"])
+    rect(d, 18, 10, 19, 11, GOLD)
+    poly(d, [(18, 9), (22, 5), (23, 6), (19, 11)], STEEL_LIGHT)
+    rect(d, 21, 5, 22, 6, WHITE)
+
+    # Off-hand dagger low on the left.
+    rect(d, 5, 12, 7, 14, LEATHER)
+    rect(d, 3, 15, 4, 16, SKIN)
+    poly(d, [(2, 17), (0, 21), (1, 22), (4, 18)], STEEL)
+    rect(d, 2, 16, 4, 17, GOLD_DARK)
+
+    return image
+
+
+def build_lancer(team: dict) -> Image.Image:
+    image = Image.new("RGBA", (ART, ART), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+
+    # Legs and boots.
+    rect(d, 8, 17, 10, 21, LEATHER_DARK)
+    rect(d, 13, 17, 15, 21, LEATHER_DARK)
+    rect(d, 7, 21, 11, 22, LEATHER_DARK)
+    rect(d, 13, 21, 17, 22, LEATHER_DARK)
+    rect(d, 7, 22, 10, 22, OUTLINE)
+    rect(d, 14, 22, 16, 22, OUTLINE)
+
+    # Tunic skirt and scale torso.
+    poly(d, [(6, 16), (17, 16), (18, 19), (13, 20), (11, 20), (5, 19)], team["dark"])
+    rect(d, 10, 16, 13, 19, team["main"])
+    rect(d, 7, 9, 16, 16, team["main"])
+    rect(d, 7, 10, 8, 15, team["light"])
+    rect(d, 16, 10, 16, 16, team["dark"])
+    rect(d, 9, 10, 14, 15, STEEL)
+    rect(d, 9, 10, 14, 11, STEEL_LIGHT)
+    rect(d, 13, 12, 14, 14, STEEL_DARK)
+    rect(d, 10, 12, 12, 12, STEEL_DARK)
+    rect(d, 11, 14, 12, 14, STEEL_DARK)
+    rect(d, 8, 15, 15, 16, LEATHER)
+    rect(d, 11, 15, 12, 16, GOLD)
+
+    # Round pauldrons.
+    rect(d, 4, 8, 7, 11, STEEL)
+    rect(d, 4, 8, 6, 9, STEEL_LIGHT)
+    rect(d, 4, 11, 7, 11, STEEL_DARK)
+    rect(d, 5, 7, 7, 8, team["light"])
+    rect(d, 16, 8, 19, 10, STEEL)
+    rect(d, 16, 8, 18, 9, STEEL_LIGHT)
+    rect(d, 16, 10, 19, 10, STEEL_DARK)
+    rect(d, 16, 7, 18, 8, team["light"])
+
+    # Small round shield on the left.
+    d.ellipse((1, 10, 8, 17), fill=STEEL_DARK)
+    d.ellipse((2, 11, 7, 16), fill=team["main"])
+    d.ellipse((3, 12, 6, 15), fill=team["dark"])
+    rect(d, 4, 13, 5, 14, GOLD)
+
+    # Helmet, face and crest.
+    rect(d, 9, 5, 14, 9, SKIN)
+    rect(d, 9, 8, 11, 9, SKIN_SHADE)
+    rect(d, 12, 6, 13, 7, OUTLINE)
+    rect(d, 11, 8, 12, 8, SKIN_SHADE)
+    rect(d, 8, 5, 9, 9, STEEL_DARK)
+    rect(d, 14, 5, 15, 9, STEEL_DARK)
+    rect(d, 8, 3, 15, 6, STEEL)
+    rect(d, 9, 3, 12, 4, STEEL_LIGHT)
+    rect(d, 13, 4, 15, 5, STEEL_DARK)
+    rect(d, 12, 3, 13, 8, STEEL_DARK)
+    rect(d, 9, 2, 13, 3, team["light"])
+    rect(d, 8, 1, 10, 2, team["light"])
+    rect(d, 9, 0, 11, 1, team["trim"])
+
+    # Right arm grips the long spear.
+    rect(d, 16, 11, 18, 13, team["main"])
+    rect(d, 18, 11, 19, 13, SKIN)
+    rect(d, 15, 10, 17, 11, team["light"])
+
+    # Long spear with steel tip and banner tassel.
+    rect(d, 21, 4, 22, 22, WOOD)
+    rect(d, 21, 4, 21, 21, (198, 150, 94, 255))
+    poly(d, [(21, 0), (19, 4), (21, 5), (23, 4)], STEEL_LIGHT)
+    rect(d, 21, 2, 21, 4, WHITE)
+    rect(d, 20, 5, 22, 6, team["trim"])
+    rect(d, 20, 6, 20, 9, team["main"])
+    rect(d, 22, 6, 22, 8, team["dark"])
+
+    return image
+
+
+def build_healer(team: dict) -> Image.Image:
+    image = Image.new("RGBA", (ART, ART), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+
+    # Boots.
+    rect(d, 8, 21, 11, 22, LEATHER_DARK)
+    rect(d, 13, 21, 16, 22, LEATHER_DARK)
+
+    # Long robe with pale apron and gold trim.
+    poly(d, [(7, 13), (15, 13), (18, 21), (12, 21), (11, 21), (5, 21)], team["dark"])
+    rect(d, 8, 13, 15, 20, team["main"])
+    rect(d, 8, 14, 9, 20, team["light"])
+    rect(d, 14, 14, 15, 20, team["dark"])
+    rect(d, 10, 12, 13, 20, BONE)
+    rect(d, 11, 13, 12, 19, WHITE)
+    rect(d, 11, 16, 12, 17, GOLD_DARK)
+    rect(d, 10, 19, 13, 20, team["trim"])
+    rect(d, 8, 14, 15, 15, LEATHER_DARK)
+    rect(d, 11, 14, 12, 15, GOLD)
+
+    # Left arm with satchel.
+    rect(d, 6, 11, 8, 14, team["main"])
+    rect(d, 6, 11, 7, 12, team["light"])
+    rect(d, 6, 15, 7, 15, SKIN)
+    rect(d, 4, 16, 6, 19, LEATHER)
+    rect(d, 4, 16, 6, 16, LEATHER_DARK)
+    rect(d, 5, 17, 5, 18, GOLD_DARK)
+
+    # Right arm holding the staff.
+    rect(d, 14, 11, 18, 13, team["main"])
+    rect(d, 14, 11, 16, 11, team["light"])
+    rect(d, 18, 11, 19, 13, SKIN)
+
+    # Hood, face and pale veil.
+    rect(d, 10, 5, 14, 9, SKIN)
+    rect(d, 10, 8, 12, 9, SKIN_SHADE)
+    rect(d, 13, 6, 14, 7, OUTLINE)
+    rect(d, 11, 8, 12, 8, SKIN_SHADE)
+    poly(d, [(7, 8), (9, 3), (13, 1), (17, 4), (17, 8), (15, 9), (12, 6), (9, 9)], team["dark"])
+    poly(d, [(9, 5), (13, 2), (14, 5), (11, 7)], team["main"])
+    rect(d, 9, 4, 10, 5, team["light"])
+    rect(d, 9, 9, 15, 11, BONE)
+    rect(d, 10, 10, 14, 11, WHITE)
+    rect(d, 7, 8, 17, 9, team["main"])
+    rect(d, 8, 8, 11, 8, team["light"])
+    rect(d, 14, 8, 17, 9, team["dark"])
+    rect(d, 12, 1, 13, 2, team["trim"])
+    rect(d, 12, 10, 13, 13, GOLD)
+
+    # Staff with a warm lantern-like orb.
+    rect(d, 20, 4, 21, 21, WOOD)
+    rect(d, 20, 4, 20, 20, (198, 150, 94, 255))
+    rect(d, 20, 21, 21, 22, WOOD)
+    d.ellipse((18, 1, 23, 5), fill=GOLD_DARK)
+    d.ellipse((19, 1, 22, 4), fill=GOLD)
+    rect(d, 20, 2, 20, 2, WHITE)
+    rect(d, 21, 3, 21, 3, WHITE)
+    rect(d, 21, 4, 21, 7, team["trim"])
+
+    return image
+
+
 def add_outline(image: Image.Image) -> Image.Image:
     pixels = image.load()
     result = image.copy()
@@ -272,8 +465,11 @@ def add_outline(image: Image.Image) -> Image.Image:
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     sheet = Image.new("RGBA", (ART * 6, ART * 2), (48, 78, 69, 255))
-    names = ["warrior", "archer", "mage"]
-    builders = {"warrior": build_warrior, "archer": build_archer, "mage": build_mage}
+    names = ["warrior", "archer", "mage", "rogue", "lancer", "healer"]
+    builders = {
+        "warrior": build_warrior, "archer": build_archer, "mage": build_mage,
+        "rogue": build_rogue, "lancer": build_lancer, "healer": build_healer,
+    }
     x_pos = 0
     for team_name, team in TEAMS.items():
         for cls_name in names:

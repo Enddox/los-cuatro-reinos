@@ -1,6 +1,6 @@
 # Los Cuatro Reinos — Documento de Diseño (GDD)
 
-**Estado:** demo jugable v0.7.0 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-28
+**Estado:** demo jugable v0.7.1 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-28
 
 Este documento describe el diseño vigente de la demo. Las decisiones de diseño están en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/README.md). La guía para ejecutar, exportar y probar el proyecto está en el [README](../README.md).
 
@@ -10,7 +10,7 @@ Los Cuatro Reinos es un juego táctico medieval por turnos pensado para jugar en
 
 La partida se juega con turnos individuales ordenados por una tirada de d20 + Destreza al inicio del combate. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
 
-Sigue siendo una **demo** (v0.7.0). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
+Sigue siendo una **demo** (v0.7.1). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
 ## Ficha del proyecto
 
@@ -51,7 +51,7 @@ Menú principal
 - **Sesión:** un encuentro local (1v1 por defecto; opcionalmente con bots aliados y enemigos extra) o en línea. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
 - **Entre sesiones:** no hay guardado persistente todavía. El menú muestra la versión instalada y ofrece actualizar cuando hay una release nueva.
 
-## Estado de la demo (v0.7.0)
+## Estado de la demo (v0.7.1)
 
 | Funcionalidad | Estado | Notas |
 |---|---|---|
@@ -61,7 +61,7 @@ Menú principal
 | Movimiento con puntos gastables y Chebyshev | Implementado | Ocho direcciones, diagonal a coste 1; [`MOVE_DIRECTIONS`](../scripts/tactics_game.gd) |
 | Arquero con alcance 1–3 | Implementado | Sin punto ciego; también en `Disparo certero` |
 | Ataque manual a cualquier casilla | Implementado | Solo aventura; enemigo, aliado o vacío |
-| Clases base de Rango 1 | Implementado | Guerrero, Mago, Pícaro, Arquero, Lancer y Healer; cada una con habilidad propia |
+| Clases base de Rango 1 | Implementado | Guerrero, Mago, Pícaro, Arquero, Lancer y Healer; cada una con habilidad y sprite propios en Azul y Rojo |
 | Habilidades de clase | Implementado | Segundo aliento, Disparo certero, Invocar Espíritu, Ataque furtivo, Estocada y Plegaria |
 | Evolución y clases de Rango 2 | Aplazado | Fuera del alcance de esta etapa; ver [roadmap](../todo.md) |
 | Espíritu invocado | Implementado | Estadísticas propias; actúa en un turno separado |
@@ -347,3 +347,4 @@ Pendientes acordados en [`todo.md`](../todo.md):
 - **2026-12-25:** v0.5.3: menú principal y sala independientes del gameplay, con fondo gótico propio y sin tablero ni HUD.
 - **2026-12-28:** v0.6.0: se elimina `INIC`; atributos, stats derivadas con nivel, orden por `d20 + Destreza` con empates y dado visual. Las decisiones de tiradas con el equipo quedan documentadas como pendientes.
 - **2026-12-28:** v0.7.0: seis clases base de Rango 1 (Guerrero, Mago, Pícaro, Arquero, Lancer y Healer) con Plegaria, Ataque furtivo y Estocada.
+- **2026-12-28:** v0.7.1: sprites propios para Pícaro, Lancer y Healer en Azul y Rojo; `UnitArt` carga las seis clases.
