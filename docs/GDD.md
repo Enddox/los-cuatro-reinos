@@ -1,6 +1,6 @@
 # Los Cuatro Reinos — Documento de Diseño (GDD)
 
-**Estado:** demo jugable v0.7.1 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-28
+**Estado:** demo jugable v0.7.2 · **Motor:** Godot 4.8 (GDScript, renderer GL Compatibility) · **Actualizado:** 2026-12-28
 
 Este documento describe el diseño vigente de la demo. Las decisiones de diseño están en los [ADR](adr/0001-chebyshev-y-ataque-manual.md); el historial de versiones, en los [changelogs](../changelogs/README.md). La guía para ejecutar, exportar y probar el proyecto está en el [README](../README.md).
 
@@ -10,7 +10,7 @@ Los Cuatro Reinos es un juego táctico medieval por turnos pensado para jugar en
 
 La partida se juega con turnos individuales ordenados por una tirada de d20 + Destreza al inicio del combate. En cada turno la unidad activa gasta puntos de movimiento, ejecuta una acción (atacar o usar su habilidad de clase) y pasa el turno. Para ganar hay que derrotar a todos los enemigos; se pierde si caen todos los héroes.
 
-Sigue siendo una **demo** (v0.7.1). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
+Sigue siendo una **demo** (v0.7.2). No hay versión 1.0 hasta que el responsable del proyecto lo decida.
 
 ## Ficha del proyecto
 
@@ -51,7 +51,7 @@ Menú principal
 - **Sesión:** un encuentro local (1v1 por defecto; opcionalmente con bots aliados y enemigos extra) o en línea. En línea, la partida se pausa si un cliente se desconecta y puede reanudarse al reconectarse.
 - **Entre sesiones:** no hay guardado persistente todavía. El menú muestra la versión instalada y ofrece actualizar cuando hay una release nueva.
 
-## Estado de la demo (v0.7.1)
+## Estado de la demo (v0.7.2)
 
 | Funcionalidad | Estado | Notas |
 |---|---|---|
@@ -74,7 +74,7 @@ Menú principal
 | Changelog y reinicio manual al actualizar | Implementado | El panel espera a `REINICIAR` (Windows) o `INSTALAR` (Android) con las novedades visibles |
 | Resaltado de la unidad activa | Implementado | Casilla dorada pulsante y marcador sobre la unidad activa (héroe, bot o enemigo) |
 | Menú principal independiente | Implementado | Fondo gótico propio (`MenuBackdrop`); tablero y HUD ocultos fuera de la partida |
-| Atributos, nivel y d20 | Implementado | Fuerza, Destreza, Inteligencia y Suerte; stats derivadas; orden por `d20 + Destreza` con empates y dado visual |
+| Atributos, nivel y d20 | Implementado | Fuerza, Destreza e Inteligencia en el reparto; Suerte 0 salvo equipamiento; stats derivadas; orden por `d20 + Destreza` con empates y dado visual |
 | Decisiones de tiradas con el equipo | Pendiente | Momentos de tiradas activas, 1/20 natural, ataque con d20 y XP de enemigos (ver más abajo) |
 | Fuente del sistema en toda la interfaz | Implementado | `SystemFont`; archivos OFL conservados sin uso |
 | Game Master estilo D&D | Aplazado | Pendiente de diseño en el [roadmap](../todo.md) |
@@ -151,25 +151,25 @@ Las casillas de invocación válidas son las 8 adyacentes transitables y libres 
 
 ### Razas y atributos
 
-Cada raza reparte 5 puntos de atributos y cada clase otros 5. Cada héroe tiene 10 puntos fijos que no suben con el nivel; el equipamiento podrá modificarlos en una fase posterior.
+Cada raza reparte 5 puntos y cada clase otros 5 **solo entre Fuerza, Destreza e Inteligencia**. Cada héroe tiene 10 puntos fijos que no suben con el nivel. **Suerte no recibe puntos de raza ni de clase: siempre empieza en 0 y solo el equipamiento podrá modificarla** en una fase posterior.
 
 | Raza | Fuerza | Destreza | Inteligencia | Suerte |
 |---|---:|---:|---:|---:|
-| Humano | 1 | 1 | 1 | 2 |
-| Elfo | 1 | 2 | 1 | 1 |
+| Humano | 2 | 1 | 2 | 0 |
+| Elfo | 1 | 2 | 2 | 0 |
 | Enano | 2 | 1 | 2 | 0 |
-| Orco | 2 | 2 | 0 | 1 |
+| Orco | 2 | 2 | 1 | 0 |
 
 ### Clases, atributos y estadísticas
 
 | Clase | Fuerza | Destreza | Inteligencia | Suerte | PV base | ATQ base | DEF base | Alcance | Atributo principal | Habilidad |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|
-| Guerrero | 2 | 1 | 1 | 1 | 24 | 9 | 3 | 1 | Fuerza | Segundo aliento |
-| Arquero | 1 | 2 | 1 | 1 | 18 | 8 | 1 | 1–3 | Destreza | Disparo certero |
-| Mago | 1 | 1 | 2 | 1 | 14 | 7 | 0 | 1–2 | Inteligencia | Invocar Espíritu |
-| Pícaro | 1 | 2 | 1 | 1 | 16 | 8 | 1 | 1 | Destreza | Ataque furtivo |
-| Lancer | 2 | 1 | 1 | 1 | 22 | 9 | 2 | 1–2 | Fuerza | Estocada |
-| Healer | 0 | 2 | 2 | 1 | 16 | 6 | 1 | 1–2 | Inteligencia | Plegaria |
+| Guerrero | 2 | 1 | 2 | 0 | 24 | 9 | 3 | 1 | Fuerza | Segundo aliento |
+| Arquero | 1 | 2 | 2 | 0 | 18 | 8 | 1 | 1–3 | Destreza | Disparo certero |
+| Mago | 2 | 1 | 2 | 0 | 14 | 7 | 0 | 1–2 | Inteligencia | Invocar Espíritu |
+| Pícaro | 2 | 2 | 1 | 0 | 16 | 8 | 1 | 1 | Destreza | Ataque furtivo |
+| Lancer | 2 | 2 | 1 | 0 | 22 | 9 | 2 | 1–2 | Fuerza | Estocada |
+| Healer | 1 | 2 | 2 | 0 | 16 | 6 | 1 | 1–2 | Inteligencia | Plegaria |
 
 Las seis son las clases base de **Rango 1**. La evolución y las clases de Rango 2 quedan fuera de esta etapa. La Prueba local PVP conserva sus unidades fijas de Guerrero y Arquero; los enemigos generados siguen usando Guerrero y Arquero hasta que la IA use habilidades.
 
@@ -348,3 +348,4 @@ Pendientes acordados en [`todo.md`](../todo.md):
 - **2026-12-28:** v0.6.0: se elimina `INIC`; atributos, stats derivadas con nivel, orden por `d20 + Destreza` con empates y dado visual. Las decisiones de tiradas con el equipo quedan documentadas como pendientes.
 - **2026-12-28:** v0.7.0: seis clases base de Rango 1 (Guerrero, Mago, Pícaro, Arquero, Lancer y Healer) con Plegaria, Ataque furtivo y Estocada.
 - **2026-12-28:** v0.7.1: sprites propios para Pícaro, Lancer y Healer en Azul y Rojo; `UnitArt` carga las seis clases.
+- **2026-12-28:** v0.7.2: Suerte queda fuera de los 5 puntos de raza y clase; siempre 0 salvo equipamiento. Los 5 puntos se reparten entre Fuerza, Destreza e Inteligencia.

@@ -33,12 +33,12 @@ const SPAWN_DATA: Array = [
 const WARRIOR_STATS := {"hp": 24, "atk": 9, "defense": 3, "move": 4, "min_range": 1, "max_range": 1}
 const ARCHER_STATS := {"hp": 18, "atk": 8, "defense": 1, "move": 4, "min_range": 1, "max_range": 3}
 const PVP_CLASS_ATTRIBUTES: Dictionary = {
-	UnitClass.WARRIOR: {"strength": 2, "dexterity": 1, "intelligence": 1, "luck": 1},
-	UnitClass.ARCHER: {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
-	UnitClass.MAGE: {"strength": 1, "dexterity": 1, "intelligence": 2, "luck": 1},
-	UnitClass.ROGUE: {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
-	UnitClass.LANCER: {"strength": 2, "dexterity": 1, "intelligence": 1, "luck": 1},
-	UnitClass.HEALER: {"strength": 0, "dexterity": 2, "intelligence": 2, "luck": 1},
+	UnitClass.WARRIOR: {"strength": 2, "dexterity": 1, "intelligence": 2, "luck": 0},
+	UnitClass.ARCHER: {"strength": 1, "dexterity": 2, "intelligence": 2, "luck": 0},
+	UnitClass.MAGE: {"strength": 2, "dexterity": 1, "intelligence": 2, "luck": 0},
+	UnitClass.ROGUE: {"strength": 2, "dexterity": 2, "intelligence": 1, "luck": 0},
+	UnitClass.LANCER: {"strength": 2, "dexterity": 2, "intelligence": 1, "luck": 0},
+	UnitClass.HEALER: {"strength": 1, "dexterity": 2, "intelligence": 2, "luck": 0},
 }
 
 const TEAM_NAMES: Array[String] = ["Azul", "Rojo"]

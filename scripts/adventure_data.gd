@@ -23,23 +23,22 @@ const XP_GROWTH := 1.5
 
 const RACES: Array[Dictionary] = [
 	{
-		"name": "Humano", "desc": "Equilibrado: +1 Fuerza, +1 Destreza, +1 Inteligencia, +2 Suerte.",
-		"attributes": {"strength": 1, "dexterity": 1, "intelligence": 1, "luck": 2},
-	},
-	{
-		"name": "Elfo", "desc": "Ágil: +1 Fuerza, +2 Destreza, +1 Inteligencia, +1 Suerte.",
-		"attributes": {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
-	},
-	{
-		"name": "Enano", "desc": "Robusto: +2 Fuerza, +1 Destreza, +2 Inteligencia.",
+		"name": "Humano", "desc": "Equilibrado: +2 Fuerza, +1 Destreza, +2 Inteligencia.",
 		"attributes": {"strength": 2, "dexterity": 1, "intelligence": 2, "luck": 0},
 	},
 	{
-		"name": "Orco", "desc": "Feroz: +2 Fuerza, +2 Destreza, +1 Suerte.",
-		"attributes": {"strength": 2, "dexterity": 2, "intelligence": 0, "luck": 1},
+		"name": "Elfo", "desc": "Ágil y sabio: +1 Fuerza, +2 Destreza, +2 Inteligencia.",
+		"attributes": {"strength": 1, "dexterity": 2, "intelligence": 2, "luck": 0},
+	},
+	{
+		"name": "Enano", "desc": "Robusto y sabio: +2 Fuerza, +1 Destreza, +2 Inteligencia.",
+		"attributes": {"strength": 2, "dexterity": 1, "intelligence": 2, "luck": 0},
+	},
+	{
+		"name": "Orco", "desc": "Feroz: +2 Fuerza, +2 Destreza, +1 Inteligencia.",
+		"attributes": {"strength": 2, "dexterity": 2, "intelligence": 1, "luck": 0},
 	},
 ]
-
 const CLASS_ORDER: Array[int] = [
 	TacticsGame.UnitClass.WARRIOR,
 	TacticsGame.UnitClass.ARCHER,
@@ -53,37 +52,37 @@ const CLASS_STATS: Dictionary = {
 	TacticsGame.UnitClass.WARRIOR: {
 		"hp": 24, "atk": 9, "def": 3, "move": 4, "min": 1, "max": 1,
 		"primary_attribute": "strength",
-		"attributes": {"strength": 2, "dexterity": 1, "intelligence": 1, "luck": 1},
+		"attributes": {"strength": 2, "dexterity": 1, "intelligence": 2, "luck": 0},
 		"desc": "Cuerpo a cuerpo (alcance 1).",
 	},
 	TacticsGame.UnitClass.ARCHER: {
 		"hp": 18, "atk": 8, "def": 1, "move": 4, "min": 1, "max": 3,
 		"primary_attribute": "dexterity",
-		"attributes": {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
+		"attributes": {"strength": 1, "dexterity": 2, "intelligence": 2, "luck": 0},
 		"desc": "A distancia (alcance 3, también adyacente).",
 	},
 	TacticsGame.UnitClass.MAGE: {
 		"hp": 14, "atk": 7, "def": 0, "move": 4, "min": 1, "max": 2,
 		"primary_attribute": "intelligence",
-		"attributes": {"strength": 1, "dexterity": 1, "intelligence": 2, "luck": 1},
+		"attributes": {"strength": 2, "dexterity": 1, "intelligence": 2, "luck": 0},
 		"desc": "Magia (alcance 1-2). Puede invocar Espíritus.",
 	},
 	TacticsGame.UnitClass.ROGUE: {
 		"hp": 16, "atk": 8, "def": 1, "move": 4, "min": 1, "max": 1,
 		"primary_attribute": "dexterity",
-		"attributes": {"strength": 1, "dexterity": 2, "intelligence": 1, "luck": 1},
+		"attributes": {"strength": 2, "dexterity": 2, "intelligence": 1, "luck": 0},
 		"desc": "Cuerpo a cuerpo (alcance 1). Ataque furtivo que ignora DEF.",
 	},
 	TacticsGame.UnitClass.LANCER: {
 		"hp": 22, "atk": 9, "def": 2, "move": 4, "min": 1, "max": 2,
 		"primary_attribute": "strength",
-		"attributes": {"strength": 2, "dexterity": 1, "intelligence": 1, "luck": 1},
+		"attributes": {"strength": 2, "dexterity": 2, "intelligence": 1, "luck": 0},
 		"desc": "Lanza (alcance 2). Golpea desde la segunda fila.",
 	},
 	TacticsGame.UnitClass.HEALER: {
 		"hp": 16, "atk": 6, "def": 1, "move": 4, "min": 1, "max": 2,
 		"primary_attribute": "intelligence",
-		"attributes": {"strength": 0, "dexterity": 2, "intelligence": 2, "luck": 1},
+		"attributes": {"strength": 1, "dexterity": 2, "intelligence": 2, "luck": 0},
 		"desc": "Apoyo (alcance 1-2). Cura a la Healer y a aliados cercanos.",
 	},
 }

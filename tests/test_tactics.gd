@@ -409,36 +409,48 @@ func _test_adventure_data() -> void:
 		if class_total != 5:
 			point_totals_ok = false
 	var final_range_ok := true
+	var luck_zero_ok := true
 	for race_index in AdventureData.RACES.size():
+		if int(AdventureData.race_attributes(race_index)["luck"]) != 0:
+			luck_zero_ok = false
 		for class_value in AdventureData.CLASS_ORDER:
+			if int(AdventureData.class_attributes(class_value)["luck"]) != 0:
+				luck_zero_ok = false
 			var total := 0
 			var attrs := AdventureData.hero_attributes(race_index, class_value)
+			if int(attrs["luck"]) != 0:
+				luck_zero_ok = false
 			for attribute in DiceRoll.ATTRIBUTES:
 				var value := int(attrs[attribute])
 				total += value
+				if attribute == "luck":
+					if value != 0:
+						luck_zero_ok = false
+					continue
 				if value < 1 or value > 4:
 					final_range_ok = false
 			if total != 10:
 				point_totals_ok = false
 	_check(point_totals_ok, "each race and class grants 5 attribute points for 10 fixed points per hero")
 	_check(final_range_ok, "every race + class combination keeps final attributes between 1 and 4")
+	_check(luck_zero_ok, "Suerte is always 0 from race and class; only equipment changes it later")
 	var human_warrior_attrs := AdventureData.hero_attributes(AdventureData.Race.HUMANO, CS.WARRIOR)
 	_check(
-		int(human_warrior_attrs["strength"]) == 3 and int(human_warrior_attrs["dexterity"]) == 2
-		and int(human_warrior_attrs["intelligence"]) == 2 and int(human_warrior_attrs["luck"]) == 3,
+		int(human_warrior_attrs["strength"]) == 4 and int(human_warrior_attrs["dexterity"]) == 2
+		and int(human_warrior_attrs["intelligence"]) == 4 and int(human_warrior_attrs["luck"]) == 0,
 		"Human Warrior attributes match the approved race + class tables"
 	)
 	var human_warrior := AdventureData.hero_stats(AdventureData.Race.HUMANO, CS.WARRIOR)
 	_check(
-		int(human_warrior["hp"]) == 30 and int(human_warrior["atk"]) == 12 and int(human_warrior["def"]) == 5
+		int(human_warrior["hp"]) == 32 and int(human_warrior["atk"]) == 13 and int(human_warrior["def"]) == 5
 		and int(human_warrior["move_range"]) == 4 and int(human_warrior["min_range"]) == 1 and int(human_warrior["max_range"]) == 1,
-		"Human Warrior level 1 stats derive from attributes (30/12/5/4)"
+		"Human Warrior level 1 stats derive from attributes (32/13/5/4)"
 	)
 	var dwarf_mage := AdventureData.hero_stats(AdventureData.Race.ENANO, TacticsGame.UnitClass.MAGE)
 	_check(
-		int(dwarf_mage["hp"]) == 20 and int(dwarf_mage["atk"]) == 11 and int(dwarf_mage["def"]) == 2
+		int(dwarf_mage["hp"]) == 22 and int(dwarf_mage["atk"]) == 11 and int(dwarf_mage["def"]) == 2
 		and int(dwarf_mage["move_range"]) == 4 and int(dwarf_mage["max_range"]) == 2,
-		"Dwarf Mage level 1 stats derive from attributes (20/11/2/4, range 2)"
+		"Dwarf Mage level 1 stats derive from attributes (22/11/2/4, range 2)"
 	)
 	var elf_archer := AdventureData.hero_stats(AdventureData.Race.ELFO, CS.ARCHER)
 	_check(
@@ -448,21 +460,21 @@ func _test_adventure_data() -> void:
 	)
 	var human_rogue := AdventureData.hero_stats(AdventureData.Race.HUMANO, CS.ROGUE)
 	_check(
-		int(human_rogue["hp"]) == 20 and int(human_rogue["atk"]) == 11 and int(human_rogue["def"]) == 4
+		int(human_rogue["hp"]) == 24 and int(human_rogue["atk"]) == 11 and int(human_rogue["def"]) == 4
 		and int(human_rogue["move_range"]) == 4 and int(human_rogue["max_range"]) == 1,
-		"Human Rogue level 1 stats derive from attributes (20/11/4/4, range 1)"
+		"Human Rogue level 1 stats derive from attributes (24/11/4/4, range 1)"
 	)
 	var dwarf_lancer := AdventureData.hero_stats(AdventureData.Race.ENANO, CS.LANCER)
 	_check(
-		int(dwarf_lancer["hp"]) == 30 and int(dwarf_lancer["atk"]) == 13 and int(dwarf_lancer["def"]) == 4
+		int(dwarf_lancer["hp"]) == 30 and int(dwarf_lancer["atk"]) == 13 and int(dwarf_lancer["def"]) == 5
 		and int(dwarf_lancer["move_range"]) == 4 and int(dwarf_lancer["max_range"]) == 2,
-		"Dwarf Lancer level 1 stats derive from attributes (30/13/4/4, range 2)"
+		"Dwarf Lancer level 1 stats derive from attributes (30/13/5/4, range 2)"
 	)
 	var elf_healer := AdventureData.hero_stats(AdventureData.Race.ELFO, CS.HEALER)
 	_check(
-		int(elf_healer["hp"]) == 18 and int(elf_healer["atk"]) == 9 and int(elf_healer["def"]) == 5
+		int(elf_healer["hp"]) == 20 and int(elf_healer["atk"]) == 10 and int(elf_healer["def"]) == 5
 		and int(elf_healer["move_range"]) == 5 and int(elf_healer["max_range"]) == 2,
-		"Elf Healer level 1 stats derive from attributes (18/9/5/5, range 2)"
+		"Elf Healer level 1 stats derive from attributes (20/10/5/5, range 2)"
 	)
 	_check(
 		AdventureData.primary_attribute(CS.WARRIOR) == "strength"
@@ -655,8 +667,8 @@ func _test_adventure_rules() -> void:
 		elif hero.owner_id == 7:
 			elf_mage = hero
 	_check(human_hero != null and human_hero.team == TM.BLUE and human_hero.kind == TacticsUnit.Kind.HERO, "player one owns the Human Warrior hero")
-	_check(human_hero.max_hp == 30 and human_hero.atk == 12 and human_hero.def == 5 and human_hero.label == "Humano Guerrero", "Human Warrior hero gets race and class stats")
-	_check(elf_mage != null and elf_mage.owner_id == 7 and elf_mage.max_hp == 18 and elf_mage.atk == 10 and elf_mage.def == 3 and elf_mage.label == "Elfo Mago", "Elf Mage hero gets fragile glass-cannon stats")
+	_check(human_hero.max_hp == 32 and human_hero.atk == 13 and human_hero.def == 5 and human_hero.label == "Humano Guerrero", "Human Warrior hero gets race and class stats")
+	_check(elf_mage != null and elf_mage.owner_id == 7 and elf_mage.max_hp == 20 and elf_mage.atk == 11 and elf_mage.def == 3 and elf_mage.luck == 0 and elf_mage.label == "Elfo Mago", "Elf Mage hero gets fragile glass-cannon stats and zero luck")
 	var enemies := adv.living_units(TM.RED)
 	_check(enemies.size() == 2, "the two-hero demo is 2v2")
 	var solo_adv := AdventureGame.new()
@@ -1615,7 +1627,7 @@ func _test_adventure_local_flow() -> void:
 		elif unit.owner_id == AdventureData.AI_OWNER_ID:
 			ai_heroes += 1
 	_check(hero != null and hero.label == "Elfo Mago" and hero.kind == TacticsUnit.Kind.HERO, "Elf Mage hero is created for the local player")
-	_check(hero.max_hp == 18 and hero.atk == 10 and hero.def == 3 and hero.max_range == 2, "Elf Mage hero carries race and class stats")
+	_check(hero.max_hp == 20 and hero.atk == 11 and hero.def == 3 and hero.luck == 0 and hero.max_range == 2, "Elf Mage hero carries race and class stats")
 	_check(hero.move_left == 4 and not hero.attacked, "hero starts with full movement points and attack available")
 	_check(ai_heroes == 0, "default 1v1 has no AI-controlled ally")
 	# Faster AI units act first on their own initiative turns; wait for the player's hero turn.
@@ -2044,7 +2056,7 @@ func _test_adventure_movement_points_flow() -> void:
 	_check(main._action_focus == "attack", "pressing Attack enters attack targeting")
 	_check(main.attack_targets_by_square.has(enemy.square_index()), "adjacent enemy is highlighted as attack target")
 	main._on_adventure_square_clicked(enemy.square_index())
-	_check(enemy.hp == 15 and hero.attacked, "attack deals damage and spends the attack action")
+	_check(enemy.hp == 14 and hero.attacked, "attack deals damage and spends the attack action")
 	_check(hero.move_left == 2 and not hero.done, "attacking with movement left does not end the unit turn")
 	_check(main.selected_unit != null and main.selected_unit.id == hero.id and main._action_menu.visible, "attacker stays selected with the menu after attacking")
 	_check(main._action_menu_attack_button.disabled and main._action_menu_move_button.text == "MOVER (2)", "after attacking, Attack is disabled and the remaining movement is still shown")
@@ -2058,7 +2070,7 @@ func _test_adventure_movement_points_flow() -> void:
 	_check(hero.done and main.selected_unit == null and not main._action_menu.visible, "unit finishes automatically when movement is exhausted after attacking")
 	var attack_logged := false
 	for line in main.log_lines:
-		if line.begins_with("Humano Guerrero ataca a ") and line.contains("(-9 PV)"):
+		if line.begins_with("Humano Guerrero ataca a ") and line.contains("(-10 PV)"):
 			attack_logged = true
 	_check(attack_logged, "attack is written to the log")
 	main._on_adventure_square_clicked(hero.square_index())
@@ -2535,11 +2547,11 @@ func _test_gothic_identity() -> void:
 
 
 func _test_update_metadata() -> void:
-	_check(UpdateService.current_version() == "0.7.1", "project version is 0.7.1 for the updater")
+	_check(UpdateService.current_version() == "0.7.2", "project version is 0.7.2 for the updater")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	_check(
-		presets.contains("version/name=\"0.7.1\"") and presets.contains("version/code=14"),
-		"Android export version matches project version 0.7.1 (code 14)"
+		presets.contains("version/name=\"0.7.2\"") and presets.contains("version/code=15"),
+		"Android export version matches project version 0.7.2 (code 15)"
 	)
 	_check(
 		presets.contains("android.permission.REQUEST_INSTALL_PACKAGES"),
